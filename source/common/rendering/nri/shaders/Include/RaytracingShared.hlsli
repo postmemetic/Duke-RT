@@ -1225,9 +1225,8 @@ float4 SampleMaterialBaseColor(uint materialIndex, uint dataSource, float2 uv)
 	return SampleMaterialColor(material, material.textureIndex, uv, indexed, true, true);
 }
 
-float4 SampleMaterialBaseColorLevel(uint materialIndex, uint dataSource, float2 uv, float lod)
+float4 SampleMaterialBaseColorLevelWithMaterial(MaterialData material, float2 uv, float lod)
 {
-	MaterialData material = GetMaterialData(materialIndex, dataSource);
 	if (IsPlainMirrorMaterial(material))
 	{
 		return float4(0.92, 0.92, 0.92, 1.0);
@@ -1237,9 +1236,13 @@ float4 SampleMaterialBaseColorLevel(uint materialIndex, uint dataSource, float2 
 	return SampleMaterialColorLevel(material, material.textureIndex, uv, lod, indexed, true, true);
 }
 
-float4 SampleMaterialBaseColorRaw(uint materialIndex, uint dataSource, float2 uv)
+float4 SampleMaterialBaseColorLevel(uint materialIndex, uint dataSource, float2 uv, float lod)
 {
-	MaterialData material = GetMaterialData(materialIndex, dataSource);
+	return SampleMaterialBaseColorLevelWithMaterial(GetMaterialData(materialIndex, dataSource), uv, lod);
+}
+
+float4 SampleMaterialBaseColorRawWithMaterial(MaterialData material, float2 uv)
+{
 	if (IsPlainMirrorMaterial(material))
 	{
 		return float4(0.92, 0.92, 0.92, 1.0);
@@ -1247,6 +1250,11 @@ float4 SampleMaterialBaseColorRaw(uint materialIndex, uint dataSource, float2 uv
 
 	const bool indexed = (material.flags & MATERIAL_FLAG_INDEXED) != 0;
 	return SampleMaterialColor(material, material.textureIndex, uv, indexed, false, false);
+}
+
+float4 SampleMaterialBaseColorRaw(uint materialIndex, uint dataSource, float2 uv)
+{
+	return SampleMaterialBaseColorRawWithMaterial(GetMaterialData(materialIndex, dataSource), uv);
 }
 
 float3 SampleMaterialEmissionSource(uint materialIndex, uint dataSource, float2 uv)
@@ -1296,9 +1304,8 @@ float4 SampleSurfaceColorRaw(uint materialIndex, uint dataSource, float2 uv)
 	return SampleMaterialBaseColorRaw(materialIndex, dataSource, uv);
 }
 
-bool IsTransparentSurfaceSample(uint materialIndex, uint dataSource, float2 uv)
+bool IsTransparentSurfaceSampleWithMaterial(MaterialData material, float2 uv)
 {
-	const MaterialData material = GetMaterialData(materialIndex, dataSource);
 	// These layers are resolved by effect composition, never as opaque hits.
 	if ((material.flags & MATERIAL_FLAG_TRANSLUCENT_EFFECT) != 0u)
 		return true;
@@ -1310,7 +1317,7 @@ bool IsTransparentSurfaceSample(uint materialIndex, uint dataSource, float2 uv)
 		return false;
 	}
 
-	const float4 rawSample = SampleMaterialBaseColorRaw(materialIndex, dataSource, uv);
+	const float4 rawSample = SampleMaterialBaseColorRawWithMaterial(material, uv);
 	if (indexed)
 	{
 		// In the paletted path, only explicitly alpha-clipped carriers treat
@@ -1320,6 +1327,11 @@ bool IsTransparentSurfaceSample(uint materialIndex, uint dataSource, float2 uv)
 	}
 
 	return rawSample.a < 0.5;
+}
+
+bool IsTransparentSurfaceSample(uint materialIndex, uint dataSource, float2 uv)
+{
+	return IsTransparentSurfaceSampleWithMaterial(GetMaterialData(materialIndex, dataSource), uv);
 }
 
 uint GetPortalTraversalDepth()
@@ -2520,12 +2532,16 @@ bool TraceClosestSurfaceRoute(float3 startOrigin, float3 direction, float maxDis
 		(gTraceConstants.Flags & NRI_FLAG_SPATIAL_ABSENCE_GATE) != 0u;
 	const bool spatialActorGateActive = gateSpatialAbsence &&
 		(gTraceConstants.Flags & NRI_FLAG_SPATIAL_ACTOR_OCCURRENCE_GATE) != 0u;
+#if NRI_SHADER_DIAGNOSTICS
 	uint probeExpectedChunk = 0xffffffffu;
 	SpatialAbsenceRecord probeHeader;
 	float3 probeOrigin;
 	float probeRadius;
 	const bool spatialProbeRay = forceSpatialProbeRay &&
 		GetSpatialAbsenceProbeConfig(probeHeader, probeExpectedChunk, probeOrigin, probeRadius);
+#else
+	const bool spatialProbeRay = false;
+#endif
 	uint spatialCandidateRecordCount = 0u;
 	uint spatialCandidateRecordStride = 0u;
 	uint spatialCandidateChunkCount = 0u;
@@ -2581,12 +2597,14 @@ bool TraceClosestSurfaceRoute(float3 startOrigin, float3 direction, float maxDis
 		}
 	#endif
 	}
+#if NRI_SHADER_DIAGNOSTICS
 	bool spatialProbeOwnsRecord = false;
 	uint spatialProbeRecordBase = 0u;
 	if (spatialProbeRay)
 	{
 		RecordSpatialAbsenceProbeRayCall(statsKind);
 	}
+#endif
 
 	const bool filterCandidateQueryEnabled = !forceLegacyTraversal &&
 		(gTraceConstants.ReservedTrace1 & NRI_TRACE_AUX_FILTER_QUERY) != 0u;
@@ -2708,26 +2726,24 @@ bool TraceClosestSurfaceRoute(float3 startOrigin, float3 direction, float maxDis
 						continue;
 					}
 
-					const float3 candidateGeometricNormal = TransformSceneInstanceNormal(
-						candidateInstance,
-						candidatePrimitive.normal,
-						false);
-					if (candidateOneWay &&
-						ShouldIgnoreOneWayHit(
-							candidateMaterialIndex,
-							candidateInstance.dataSource,
-							candidateGeometricNormal,
-							direction))
+					if (candidateOneWay)
 					{
-						TraceShaderStatAdd(TRACE_STAT_FILTER_SKIPS, 1u);
-						TraceShaderStatAdd(TRACE_STAT_REJECT_ONEWAY, 1u);
-						TracePerfAuditRayAdd(statsKind, 6u);
-						TraceShaderStatSource(
-							TRACE_STAT_REJECT_STATIC,
-							TRACE_STAT_REJECT_DYNAMIC,
-							TRACE_STAT_REJECT_VOXEL,
-							candidateInstance.dataSource);
-						continue;
+						const float3 candidateGeometricNormal = TransformSceneInstanceNormal(
+							candidateInstance,
+							candidatePrimitive.normal,
+							false);
+						if (dot(normalize(candidateGeometricNormal), direction) > 0.0)
+						{
+							TraceShaderStatAdd(TRACE_STAT_FILTER_SKIPS, 1u);
+							TraceShaderStatAdd(TRACE_STAT_REJECT_ONEWAY, 1u);
+							TracePerfAuditRayAdd(statsKind, 6u);
+							TraceShaderStatSource(
+								TRACE_STAT_REJECT_STATIC,
+								TRACE_STAT_REJECT_DYNAMIC,
+								TRACE_STAT_REJECT_VOXEL,
+								candidateInstance.dataSource);
+							continue;
+						}
 					}
 
 					if (ignoreNoShadowCast && candidateNoShadow)
@@ -2754,9 +2770,8 @@ bool TraceClosestSurfaceRoute(float3 startOrigin, float3 direction, float maxDis
 							candidatePrimitive.uv0 * candidateWeights.x +
 							candidatePrimitive.uv1 * candidateWeights.y +
 							candidatePrimitive.uv2 * candidateWeights.z;
-						if (IsTransparentSurfaceSample(
-							candidateMaterialIndex,
-							candidateInstance.dataSource,
+						if (IsTransparentSurfaceSampleWithMaterial(
+							candidateMaterial,
 							candidateUv))
 						{
 							TraceShaderStatAdd(TRACE_STAT_FILTER_SKIPS, 1u);
@@ -3041,12 +3056,16 @@ bool TraceClosestSurfaceRoute(float3 startOrigin, float3 direction, float maxDis
 				committedSpatialOutcome = SPATIAL_PROBE_OUTCOME_DISABLED;
 			}
 		}
+#if NRI_SHADER_DIAGNOSTICS
 		// Target-pixel actor characterization must see the separately instanced
 		// persistent voxel before a future locality filter rejects it.  Static
 		// candidates retain the exact expected-chunk selector.
 		const bool probeCandidate = spatialProbeRay &&
 			(visibilityChunk == probeExpectedChunk ||
 			 actorSpatialOwner);
+#else
+		const bool probeCandidate = false;
+#endif
 		uint spatialOutcome = committedSpatialOutcome;
 		uint matchedPositiveChunk = 0xffffffffu;
 		uint spatialCandidateMaterialFlags = 0xffffffffu;
@@ -3075,6 +3094,7 @@ bool TraceClosestSurfaceRoute(float3 startOrigin, float3 direction, float maxDis
 				matchedPositiveChunk,
 				footprintProbeDetails);
 		}
+#if NRI_SHADER_DIAGNOSTICS
 		if (probeCandidate)
 		{
 			uint candidateRecordBase = 0u;
@@ -3095,6 +3115,7 @@ bool TraceClosestSurfaceRoute(float3 startOrigin, float3 direction, float maxDis
 				spatialProbeRecordBase = candidateRecordBase;
 			}
 		}
+#endif
 		if (spatialAbsenceGateActive && spatialOutcome == SPATIAL_PROBE_OUTCOME_REJECT)
 		{
 #if NRI_SHADER_DIAGNOSTICS
@@ -3124,24 +3145,28 @@ bool TraceClosestSurfaceRoute(float3 startOrigin, float3 direction, float maxDis
 			continue;
 		}
 
-		const float3 geometricNormal = TransformSceneInstanceNormal(instanceData, primitive.normal, false);
-		if (ShouldIgnoreOneWayHit(materialIndex, instanceData.dataSource, geometricNormal, direction))
+		const MaterialData committedMaterial = GetMaterialData(materialIndex, instanceData.dataSource);
+		if ((committedMaterial.flags & MATERIAL_FLAG_ONE_WAY) != 0)
 		{
-			TraceShaderStatAdd(TRACE_STAT_FILTER_SKIPS, 1u);
-			TraceShaderStatMax(TRACE_STAT_MAX_SKIP, skipCount + 1u);
-			TraceShaderStatAdd(TRACE_STAT_REJECT_ONEWAY, 1u);
-			TracePerfAuditRayAdd(statsKind, 6u);
-			TraceShaderStatSource(TRACE_STAT_REJECT_STATIC, TRACE_STAT_REJECT_DYNAMIC, TRACE_STAT_REJECT_VOXEL, instanceData.dataSource);
-			accumulatedDistance = useAcceptFirstHit ? 0.0 : committedDistance;
-			useAcceptFirstHit = false;
-			TraceShaderStatAdd(TRACE_STAT_FILTER_POSTCOMMIT_RESTARTS, 1u);
-			TracePerfAuditRayAdd(statsKind, 3u);
-			continue;
+			const float3 geometricNormal = TransformSceneInstanceNormal(instanceData, primitive.normal, false);
+			if (dot(normalize(geometricNormal), direction) > 0.0)
+			{
+				TraceShaderStatAdd(TRACE_STAT_FILTER_SKIPS, 1u);
+				TraceShaderStatMax(TRACE_STAT_MAX_SKIP, skipCount + 1u);
+				TraceShaderStatAdd(TRACE_STAT_REJECT_ONEWAY, 1u);
+				TracePerfAuditRayAdd(statsKind, 6u);
+				TraceShaderStatSource(TRACE_STAT_REJECT_STATIC, TRACE_STAT_REJECT_DYNAMIC, TRACE_STAT_REJECT_VOXEL, instanceData.dataSource);
+				accumulatedDistance = useAcceptFirstHit ? 0.0 : committedDistance;
+				useAcceptFirstHit = false;
+				TraceShaderStatAdd(TRACE_STAT_FILTER_POSTCOMMIT_RESTARTS, 1u);
+				TracePerfAuditRayAdd(statsKind, 3u);
+				continue;
+			}
 		}
 
 		// Shadow visibility only needs to know that this committed material does
 		// not block light. Reject it before barycentric/UV and alpha-sample work.
-		if (ignoreNoShadowCast && !MaterialCastsShadow(GetMaterialData(materialIndex, instanceData.dataSource)))
+		if (ignoreNoShadowCast && !MaterialCastsShadow(committedMaterial))
 		{
 			TraceShaderStatAdd(TRACE_STAT_FILTER_SKIPS, 1u);
 			TraceShaderStatMax(TRACE_STAT_MAX_SKIP, skipCount + 1u);
@@ -3158,7 +3183,7 @@ bool TraceClosestSurfaceRoute(float3 startOrigin, float3 direction, float maxDis
 		const float2 bary = committedBarycentrics;
 		const float3 weights = float3(1.0 - bary.x - bary.y, bary.x, bary.y);
 		const float2 uv = primitive.uv0 * weights.x + primitive.uv1 * weights.y + primitive.uv2 * weights.z;
-		if (IsTransparentSurfaceSample(materialIndex, instanceData.dataSource, uv))
+		if (IsTransparentSurfaceSampleWithMaterial(committedMaterial, uv))
 		{
 			TraceShaderStatAdd(TRACE_STAT_FILTER_SKIPS, 1u);
 			TraceShaderStatMax(TRACE_STAT_MAX_SKIP, skipCount + 1u);
@@ -3196,6 +3221,7 @@ bool TraceClosestSurfaceRoute(float3 startOrigin, float3 direction, float maxDis
 		hitData.uv = uv;
 		hitData.normal = TransformSceneInstanceNormal(instanceData, ResolveHitNormal(materialIndex, instanceData.dataSource, primitiveIndex, primitive, uv, weights), false);
 		hitData.materialIndex = materialIndex;
+#if NRI_SHADER_DIAGNOSTICS
 		if (spatialProbeOwnsRecord)
 		{
 			RecordSpatialAbsenceProbeFinal(
@@ -3206,6 +3232,7 @@ bool TraceClosestSurfaceRoute(float3 startOrigin, float3 direction, float maxDis
 				visibilityChunk,
 				committedPosition);
 		}
+#endif
 		TraceShaderStatSource(TRACE_STAT_ACCEPT_STATIC, TRACE_STAT_ACCEPT_DYNAMIC, TRACE_STAT_ACCEPT_VOXEL, instanceData.dataSource);
 		TracePerfAuditRayAdd(statsKind, 2u);
 		TraceShaderStatInstance(TRACE_STAT_INSTANCE_ACCEPTED_BASE, TRACE_STAT_INSTANCE_ACCEPTED_OVERFLOW, committedInstanceId);

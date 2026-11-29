@@ -479,6 +479,11 @@ bool TryResolvePrimaryBaseColorLod(
 	{
 		return false;
 	}
+	if ((material.flags & MATERIAL_FLAG_POINT_SAMPLED) != 0u)
+	{
+		mipCount = 1u;
+		return true;
+	}
 
 	const uint textureIndex = min(
 		material.textureIndex, MAX_SCENE_TEXTURES - 1u);
@@ -492,8 +497,7 @@ bool TryResolvePrimaryBaseColorLod(
 		mipCount = 0u;
 		return false;
 	}
-	if (mipCount == 1u ||
-		(material.flags & MATERIAL_FLAG_POINT_SAMPLED) != 0u)
+	if (mipCount == 1u)
 	{
 		return true;
 	}
@@ -1418,7 +1422,9 @@ float3 TraceIndirectDiffuse(HitData surfaceHit, float3 surfaceAlbedo, uint2 pixe
 				break;
 			}
 
+#if NRI_SHADER_DIAGNOSTICS
 			InterlockedAdd(gIndirectRadianceCacheTelemetry[NRI_INDIRECT_RADIANCE_CACHE_TELEMETRY_EXACT_FALLBACK], 1u);
+#endif
 			cacheWriteHit = bounceHit;
 			cacheWriteMaterial = bounceMaterial;
 			cacheWriteThroughput = throughput;
@@ -1743,7 +1749,11 @@ void main(uint3 dispatchThreadId : SV_DispatchThreadID)
 			GetEmissiveResponseLookupMode(gEmissiveMaterialResponses[0].flags);
 	}
 #endif
+#if NRI_SHADER_DIAGNOSTICS
 	const bool spatialProbeTargetPixel = IsSpatialAbsenceProbeTargetPixel(pixelPos);
+#else
+	const bool spatialProbeTargetPixel = false;
+#endif
 	float3 visibleRayDirection = GeneratePrimaryRay(pixelPos);
 	const float3 primaryRayDirection = visibleRayDirection;
 	float3 rayOrigin = gTraceConstants.CameraPos;
@@ -1769,7 +1779,9 @@ void main(uint3 dispatchThreadId : SV_DispatchThreadID)
 			tracedVisibleDirection);
 		visibleRayDirection = tracedVisibleDirection;
 	}
+#if NRI_SHADER_DIAGNOSTICS
 	RecordSpatialAbsenceProbePrimaryPixel(pixelPos, hit);
+#endif
 
 	float3 plainMirrorThroughput = 1.0;
 	float3 plainMirrorPlanePosition = 0.0;
@@ -2002,21 +2014,23 @@ void main(uint3 dispatchThreadId : SV_DispatchThreadID)
 				visibleRayDirection,
 				primaryBaseColorLod,
 				primaryBaseColorMipCount);
-			albedo = SampleHitBaseColorLevel(hit, primaryBaseColorLod);
-			const float3 fluidGeometricNormal = ResolveHitGeometricNormal(hit, false);
-			const float3 fluidCarrierShadingNormal = material.fluidBindingIndex != NRI_FLUID_INVALID_BINDING ?
-				ResolveFluidCarrierShadingNormal(hit, fluidGeometricNormal) : fluidGeometricNormal;
-			TryEvaluateFluidSurface(
-				material,
-				hit,
-				hit.position,
-				fluidGeometricNormal,
-				fluidCarrierShadingNormal,
-				visibleRayDirection,
-				albedo.rgb,
-				ResolvePrimaryWorldFootprint(hit, visibleRayDirection),
-				!directSceneTrace && !plainMirrorPrimaryReplacement,
-				fluidSurface);
+			albedo = SampleHitBaseColorLevelWithMaterial(hit, material, primaryBaseColorLod);
+			if (material.fluidBindingIndex != NRI_FLUID_INVALID_BINDING)
+			{
+				const float3 fluidGeometricNormal = ResolveHitGeometricNormal(hit, false);
+				const float3 fluidCarrierShadingNormal = ResolveFluidCarrierShadingNormal(hit, fluidGeometricNormal);
+				TryEvaluateFluidSurface(
+					material,
+					hit,
+					hit.position,
+					fluidGeometricNormal,
+					fluidCarrierShadingNormal,
+					visibleRayDirection,
+					albedo.rgb,
+					ResolvePrimaryWorldFootprint(hit, visibleRayDirection),
+					!directSceneTrace && !plainMirrorPrimaryReplacement,
+					fluidSurface);
+			}
 			if (fluidSurface.active != 0u)
 			{
 				fluidSurface.reactive = max(fluidSurface.reactive, materialPanReactive);

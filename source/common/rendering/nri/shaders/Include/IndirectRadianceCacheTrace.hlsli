@@ -104,16 +104,20 @@ bool TryReadIndirectRadianceCache(
 	out float3 incidentRadiance)
 {
 	incidentRadiance = 0.0;
+#if NRI_SHADER_DIAGNOSTICS
 	InterlockedAdd(gIndirectRadianceCacheTelemetry[NRI_INDIRECT_RADIANCE_CACHE_TELEMETRY_LOOKUPS], 1u);
+#endif
 	const bool acceptHistoricalRadiance =
 		(gTraceConstants.Flags & NRI_FLAG_INDIRECT_RADIANCE_CACHE_ACCEPT) != 0u;
 	if (!IsIndirectRadianceCacheEligible(hit, material))
 	{
+#if NRI_SHADER_DIAGNOSTICS
 		InterlockedAdd(gIndirectRadianceCacheTelemetry[NRI_INDIRECT_RADIANCE_CACHE_TELEMETRY_UNSUPPORTED_ROUTE], 1u);
 		if (!acceptHistoricalRadiance)
 		{
 			InterlockedAdd(gIndirectRadianceCacheTelemetry[NRI_INDIRECT_RADIANCE_CACHE_TELEMETRY_FORCED_MISSES], 1u);
 		}
+#endif
 		return false;
 	}
 
@@ -121,6 +125,7 @@ bool TryReadIndirectRadianceCache(
 	const uint tableIndex = reference.StableKey.x & NRI_INDIRECT_RADIANCE_CACHE_ENTRY_MASK;
 	const IndirectRadianceCacheRecord candidate = gIndirectRadianceCachePrevious[tableIndex];
 	const uint expectedMetadata = IndirectRadianceCacheFrameMetadata(gTraceConstants.FrameIndex - 1u);
+#if NRI_SHADER_DIAGNOSTICS
 	if (candidate.Metadata != 0u && candidate.Metadata != expectedMetadata)
 	{
 		InterlockedAdd(gIndirectRadianceCacheTelemetry[NRI_INDIRECT_RADIANCE_CACHE_TELEMETRY_STALE_GENERATION], 1u);
@@ -130,10 +135,13 @@ bool TryReadIndirectRadianceCache(
 	{
 		InterlockedAdd(gIndirectRadianceCacheTelemetry[NRI_INDIRECT_RADIANCE_CACHE_TELEMETRY_COLLISIONS], 1u);
 	}
+#endif
 
 	if (!acceptHistoricalRadiance)
 	{
+#if NRI_SHADER_DIAGNOSTICS
 		InterlockedAdd(gIndirectRadianceCacheTelemetry[NRI_INDIRECT_RADIANCE_CACHE_TELEMETRY_FORCED_MISSES], 1u);
+#endif
 		return false;
 	}
 	if (candidate.Metadata != expectedMetadata || !IndirectRadianceCacheRecordMatches(candidate, reference))
@@ -142,7 +150,9 @@ bool TryReadIndirectRadianceCache(
 	}
 
 	incidentRadiance = candidate.IncidentRadiance;
+#if NRI_SHADER_DIAGNOSTICS
 	InterlockedAdd(gIndirectRadianceCacheTelemetry[NRI_INDIRECT_RADIANCE_CACHE_TELEMETRY_ACCEPTED_HITS], 1u);
+#endif
 	return true;
 }
 
@@ -182,11 +192,13 @@ void WriteIndirectRadianceCache(HitData hit, MaterialData material, float3 incid
 	DeviceMemoryBarrier();
 	uint ignoredMetadata = 0u;
 	InterlockedExchange(gIndirectRadianceCacheCurrent[tableIndex].Metadata, record.Metadata, ignoredMetadata);
+#if NRI_SHADER_DIAGNOSTICS
 	InterlockedAdd(gIndirectRadianceCacheTelemetry[NRI_INDIRECT_RADIANCE_CACHE_TELEMETRY_UPDATES], 1u);
 	if (previousMetadata == 0u)
 	{
 		InterlockedAdd(gIndirectRadianceCacheTelemetry[NRI_INDIRECT_RADIANCE_CACHE_TELEMETRY_OCCUPANCY], 1u);
 	}
+#endif
 }
 
 #endif
