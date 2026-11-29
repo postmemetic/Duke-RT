@@ -171,7 +171,7 @@ const char* PriceRecovery(NRIPersistentVoxelResidency& voxels, NRIEnemyFamilyRec
     if (pressure && !group.late) return "physical-reserve";
     price.backing = {voxels.vertexBuffer.size / sizeof(nri_scene::SceneVertex),
         voxels.indexBuffer.size / sizeof(uint32_t), voxels.primitiveBuffer.size / sizeof(nri_scene::PrimitiveData)};
-    const auto fit = voxels.geometryRanges.PreviewFamily(ranges, price.backing, detail);
+    const auto fit = voxels.geometryRanges.PreviewFamily(ranges, price.backing, detail, ShouldDirectPublishNRIVoxelComputeMeshing());
     price.blockedMesh = fit.blockedMesh;
     price.rangeFits = fit.fits;
     price.required = fit.requiredRows;

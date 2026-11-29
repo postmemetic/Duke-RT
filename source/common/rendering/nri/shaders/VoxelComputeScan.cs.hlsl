@@ -51,14 +51,15 @@ void main(uint3 dispatchThreadId : SV_DispatchThreadID)
 	{
 		mismatchMask |= NRI_VOXEL_COMPUTE_MISMATCH_ARITHMETIC_OVERFLOW;
 	}
-	if (faceCount > job.VertexCapacity / 4u || faceCount > job.IndexCapacity / 6u || faceCount > job.PrimitiveCapacity / 2u)
+	const bool skipIndexEmit = (gVoxelComputeConstants.Reserved0 & NRI_VOXEL_COMPUTE_FLAG_SKIP_INDEX_EMIT) != 0u;
+	if (faceCount > job.VertexCapacity / 4u || (!skipIndexEmit && faceCount > job.IndexCapacity / 6u) || faceCount > job.PrimitiveCapacity / 2u)
 	{
 		mismatchMask |= NRI_VOXEL_COMPUTE_MISMATCH_OUTPUT_OVERFLOW;
 	}
 	if (job.VertexOffset > gVoxelComputeConstants.VertexRecordCount ||
 		job.VertexCapacity > gVoxelComputeConstants.VertexRecordCount - job.VertexOffset ||
-		job.IndexOffset > gVoxelComputeConstants.IndexRecordCount ||
-		job.IndexCapacity > gVoxelComputeConstants.IndexRecordCount - job.IndexOffset ||
+		(!skipIndexEmit && (job.IndexOffset > gVoxelComputeConstants.IndexRecordCount ||
+			job.IndexCapacity > gVoxelComputeConstants.IndexRecordCount - job.IndexOffset)) ||
 		job.PrimitiveOffset > gVoxelComputeConstants.PrimitiveRecordCount ||
 		job.PrimitiveCapacity > gVoxelComputeConstants.PrimitiveRecordCount - job.PrimitiveOffset)
 	{

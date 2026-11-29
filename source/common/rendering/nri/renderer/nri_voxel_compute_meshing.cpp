@@ -1756,7 +1756,7 @@ bool RequestNRIVoxelComputeDirectPublicationBatch(
 		const bool overPrimitiveBudget = maxDirectPublishPrimitives != 0 && expectedPrimitives > maxDirectPublishPrimitives;
 		if (rawStats.slabCount == 0 || rawStats.adjacencySurfaceFaceCount == 0 || overPrimitiveBudget ||
 			rawStats.adjacencySurfaceVertexCount > request.vertices.capacity ||
-			rawStats.adjacencySurfaceIndexCount > request.indices.capacity ||
+			request.indices.capacity == 0 ||
 			expectedPrimitives > request.primitives.capacity)
 		{
 			outResult.status = NRIVoxelComputeGeneratedGeometryStatus::Failed;
@@ -1791,7 +1791,7 @@ bool RequestNRIVoxelComputeDirectPublicationBatch(
 			archivedSource->colorRunCount
 		};
 		planRequest.vertices = { request.vertices.offset, rawStats.adjacencySurfaceVertexCount, request.vertices.capacity };
-		planRequest.indices = { request.indices.offset, rawStats.adjacencySurfaceIndexCount, request.indices.capacity };
+		planRequest.indices = { request.indices.offset, 1u, request.indices.capacity };
 		planRequest.primitives = { request.primitives.offset, expectedPrimitives, request.primitives.capacity };
 		planRequest.reservationBytes =
 			(uint64_t)request.vertices.capacity * sizeof(NRIVoxelComputeSceneVertex) +
@@ -2973,6 +2973,7 @@ void DispatchNRIVoxelComputeMeshingDiagnostics(NRIRenderer& renderer, uint64_t f
 	constants.ScratchRecordCount = parallelArchivedEmit ? parallelPlan.scratchRecordCount : 0u;
 	constants.MaxSlabsPerJob = parallelArchivedEmit ? parallelPlan.maxSlabsPerJob : 0u;
 	constants.AlgorithmVersion = parallelArchivedEmit ? (uint32_t)NRIVoxelComputeAlgorithm::ParallelVoxelAdjacencyCoalescedV3 : (uint32_t)NRIVoxelComputeAlgorithm::SerialV1;
+	constants.Reserved0 = (directOutput && parallelArchivedEmit) ? 1u : 0u;
 	constants.VertexRecordCount = emit ? (uint32_t)std::min<uint64_t>(emitVertexBuffer.size / sizeof(NRIVoxelComputeSceneVertex), UINT32_MAX) : 0u;
 	constants.IndexRecordCount = emit ? (uint32_t)std::min<uint64_t>(emitIndexBuffer.size / sizeof(uint32_t), UINT32_MAX) : 0u;
 	constants.PrimitiveRecordCount = emit ? (uint32_t)std::min<uint64_t>(emitPrimitiveBuffer.size / sizeof(NRIVoxelComputePrimitiveData), UINT32_MAX) : 0u;

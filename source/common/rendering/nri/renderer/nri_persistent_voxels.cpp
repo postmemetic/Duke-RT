@@ -3933,6 +3933,8 @@ void NRIPersistentVoxelResidency::DestroyArenaBuffers(const NRIPersistentVoxelDe
 	}
 	services.DestroyBuffer(vertexBuffer);
 	services.DestroyBuffer(indexBuffer);
+	services.DestroyBuffer(sharedQuadIndexBuffer);
+	sharedQuadIndexCapacity = 0;
 	services.DestroyBuffer(primitiveBuffer);
 	services.DestroyBuffer(materialBuffer);
 	arenaPresizeBuildSerial = 0;
@@ -4100,6 +4102,7 @@ NRIPersistentVoxelMemoryUsage NRIPersistentVoxelResidency::GetMemoryUsage() cons
 	accumulateBuffer(overflowPrimitive, usage.sceneBufferBytes);
 	accumulateBuffer(vertexBuffer, usage.sceneBufferBytes);
 	accumulateBuffer(indexBuffer, usage.sceneBufferBytes);
+	accumulateBuffer(sharedQuadIndexBuffer, usage.sceneBufferBytes);
 	accumulateBuffer(primitiveBuffer, usage.sceneBufferBytes);
 	accumulateBuffer(materialBuffer, usage.sceneBufferBytes);
 	for (const auto& pair : meshVariantResources)
@@ -6225,7 +6228,8 @@ bool NRIPersistentVoxelResidency::AdmitVariantResource(
 			PersistentVoxelMeshVariantResource& meshResource = entry.uploadMeshResource;
 			const bool overflow = meshResource.geometryRange.overflowPage;
 			const auto& buildVertices = overflow ? overflowVertex : vertexBuffer;
-			const auto& buildIndices = overflow ? overflowIndex : indexBuffer;
+			const bool sharedQuadReady = services.EnsureSharedQuadIndexBuffer(directMesh.indices.count);
+			const auto& buildIndices = sharedQuadIndexBuffer;
 			const auto& shaderPrimitives = overflow ? overflowPrimitive : primitiveBuffer;
 			const bool directRangeValid =
 				OwnsGeometryRange(meshResource.geometryRange) &&
@@ -6234,11 +6238,14 @@ bool NRIPersistentVoxelResidency::AdmitVariantResource(
 				directMesh.indices.offset == meshResource.geometryRange.indices.offset &&
 				directMesh.primitives.offset == meshResource.geometryRange.primitives.offset &&
 				directMesh.vertices.count <= meshResource.geometryRange.vertices.capacity &&
-				directMesh.indices.count <= meshResource.geometryRange.indices.capacity &&
+				directMesh.indices.count == directMesh.primitives.count * 3u &&
 				directMesh.primitives.count <= meshResource.geometryRange.primitives.capacity &&
 				directMesh.vertices.count != 0 &&
 				directMesh.indices.count != 0 &&
-				directMesh.primitives.count != 0 && buildVertices.buffer && buildIndices.buffer && shaderPrimitives.buffer;
+				directMesh.primitives.count != 0 &&
+				sharedQuadReady &&
+				sharedQuadIndexCapacity >= directMesh.indices.count &&
+				buildVertices.buffer && buildIndices.buffer && shaderPrimitives.buffer;
 			if (!directRangeValid)
 			{
 				if (outStats != nullptr)
@@ -6337,7 +6344,7 @@ bool NRIPersistentVoxelResidency::AdmitVariantResource(
 					buildIndices,
 					meshResource.vertexOffset,
 					meshResource.vertexCount,
-					meshResource.indexOffset,
+					0u,
 					meshResource.indexCount,
 					meshResource.primitiveCount,
 					meshResource.accelerationStructure,
@@ -6723,7 +6730,8 @@ bool NRIPersistentVoxelResidency::AdmitVariantResource(
 			if (variant.primitiveCount > UINT32_MAX / 3u)
 				return rollbackAdmission("geometry-range-overflow", "reserve");
 			const uint32_t directVertexCapacity = variant.primitiveCount * 2u;
-			const uint32_t directIndexCapacity = variant.primitiveCount * 3u;
+			const uint32_t directIndexCapacity = 1u;
+			const uint32_t directBlasIndexCount = variant.primitiveCount * 3u;
 			const uint32_t directPrimitiveCapacity = variant.primitiveCount;
 			const auto oldRange = meshResource.geometryRange;
 			// No commands or provider requests own this fresh reservation. A blocked
@@ -6755,7 +6763,7 @@ bool NRIPersistentVoxelResidency::AdmitVariantResource(
 					directPrimitiveCapacity, frameIndex, runtimePump);
 			const auto allocation = services.PrepareGeometryAllocation(meshResource,
 				fenceDirectBlas ? &entry.directBlasScratchBuffer : nullptr,
-				directVertexCapacity, directIndexCapacity, directPrimitiveCapacity, false, intent);
+				directVertexCapacity, directBlasIndexCount, directPrimitiveCapacity, false, intent);
 			if (allocation == NRIPersistentVoxelAllocationResult::Disabled && NRIVoxelFamilyRecoveryOnly(intent.origins))
 				return deferAllocation(meshResource, oldRange, NRIPersistentVoxelAllocationResult::DeferredFamilyGrowth);
 			if (allocation != NRIPersistentVoxelAllocationResult::Disabled && allocation != NRIPersistentVoxelAllocationResult::Ready)

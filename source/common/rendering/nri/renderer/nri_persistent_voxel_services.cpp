@@ -1243,6 +1243,10 @@ public:
 			resource.usedSize = size;
 			return true;
 		};
+		services.ensureSharedQuadIndexBuffer = [](void* user, uint32_t requiredIndexCount) -> bool
+		{
+			return static_cast<NRIRenderer*>(user)->EnsurePersistentVoxelSharedQuadIndexBuffer(requiredIndexCount);
+		};
 		services.ensureArenaBuffer = [](void* user, NRIBufferResource& resource, uint64_t requiredSize, uint32_t stride, nri::BufferUsageBits usage, nri::AccessStage after) -> bool
 		{
 			NRIRenderer& renderer = *static_cast<NRIRenderer*>(user);
@@ -1693,6 +1697,10 @@ public:
 				(uploadKind == ResidentUploadKind_Primitive ? &renderer->mPrimitiveBufferStats : &renderer->mVertexBufferStats);
 			return renderer->EnsureResidentStructuredBuffer(resource, *stats, data, size, stride, usage, after, reason, uploadKind);
 		};
+		batchServices.ensureSharedQuadIndexBuffer = [](void* user, uint32_t requiredIndexCount) -> bool
+		{
+			return static_cast<NRIRenderer*>(user)->EnsurePersistentVoxelSharedQuadIndexBuffer(requiredIndexCount);
+		};
 		batchServices.ensureArenaBuffer = [](void* user, NRIBufferResource& resource, uint64_t requiredSize, uint32_t stride, nri::BufferUsageBits usage, nri::AccessStage after) -> bool
 		{
 			NRIRenderer& renderer = *static_cast<NRIRenderer*>(user);
@@ -1816,15 +1824,23 @@ private:
 			return false;
 		}
 		nri::BufferBarrierDesc inputBarriers[2] = {};
-		inputBarriers[0].buffer = vertexBuffer.buffer;
-		inputBarriers[0].before = NRIResourceAccelerationStructureBuildInputAccess();
-		inputBarriers[0].after = NRIResourceComputeShaderResourceAccess();
-		inputBarriers[1].buffer = indexBuffer.buffer;
-		inputBarriers[1].before = NRIResourceAccelerationStructureBuildInputAccess();
-		inputBarriers[1].after = NRIResourceComputeShaderResourceAccess();
+		uint32_t count = 0;
+		inputBarriers[count].buffer = vertexBuffer.buffer;
+		inputBarriers[count].before = NRIResourceAccelerationStructureBuildInputAccess();
+		inputBarriers[count].after = NRIResourceComputeShaderResourceAccess();
+		count++;
+		if (indexBuffer.buffer != nullptr &&
+			indexBuffer.buffer != vertexBuffer.buffer &&
+			indexBuffer.buffer != renderer.mPersistentVoxels.sharedQuadIndexBuffer.buffer)
+		{
+			inputBarriers[count].buffer = indexBuffer.buffer;
+			inputBarriers[count].before = NRIResourceAccelerationStructureBuildInputAccess();
+			inputBarriers[count].after = NRIResourceComputeShaderResourceAccess();
+			count++;
+		}
 		nri::BarrierDesc inputBarrierDesc = {};
 		inputBarrierDesc.buffers = inputBarriers;
-		inputBarrierDesc.bufferNum = 2;
+		inputBarrierDesc.bufferNum = count;
 		renderer.mFrameBuffer->mCore.CmdBarrier(*renderer.mFrameBuffer->mCommandBuffer, inputBarrierDesc);
 		return true;
 	}
@@ -1836,15 +1852,23 @@ private:
 			return false;
 		}
 		nri::BufferBarrierDesc inputBarriers[2] = {};
-		inputBarriers[0].buffer = vertexBuffer.buffer;
-		inputBarriers[0].before = NRIResourceComputeShaderResourceAccess();
-		inputBarriers[0].after = NRIResourceAccelerationStructureBuildInputAccess();
-		inputBarriers[1].buffer = indexBuffer.buffer;
-		inputBarriers[1].before = NRIResourceComputeShaderResourceAccess();
-		inputBarriers[1].after = NRIResourceAccelerationStructureBuildInputAccess();
+		uint32_t count = 0;
+		inputBarriers[count].buffer = vertexBuffer.buffer;
+		inputBarriers[count].before = NRIResourceComputeShaderResourceAccess();
+		inputBarriers[count].after = NRIResourceAccelerationStructureBuildInputAccess();
+		count++;
+		if (indexBuffer.buffer != nullptr &&
+			indexBuffer.buffer != vertexBuffer.buffer &&
+			indexBuffer.buffer != renderer.mPersistentVoxels.sharedQuadIndexBuffer.buffer)
+		{
+			inputBarriers[count].buffer = indexBuffer.buffer;
+			inputBarriers[count].before = NRIResourceComputeShaderResourceAccess();
+			inputBarriers[count].after = NRIResourceAccelerationStructureBuildInputAccess();
+			count++;
+		}
 		nri::BarrierDesc inputBarrierDesc = {};
 		inputBarrierDesc.buffers = inputBarriers;
-		inputBarrierDesc.bufferNum = 2;
+		inputBarrierDesc.bufferNum = count;
 		renderer.mFrameBuffer->mCore.CmdBarrier(*renderer.mFrameBuffer->mCommandBuffer, inputBarrierDesc);
 		return true;
 	}

@@ -50,7 +50,7 @@ public:
     // Preview all distinct missing direct-build meshes in admission order.
     // Capacities are rows in the current buffers. Retiring ranges stay owned.
     NRIVoxelFamilyRangeFit PreviewFamily(const std::vector<NRIVoxelFamilyRangeRequest>& requests,
-        const std::array<uint64_t, 3>& capacity, bool detail = false) const;
+        const std::array<uint64_t, 3>& capacity, bool detail = false, bool sharedQuadIndices = false) const;
     bool Owns(const NRIPersistentVoxelGeometryRangeHandle& handle) const;
     // Caller must establish GPU completion before releasing recorded/published
     // reservations. Until then the handle remains live in this allocator.

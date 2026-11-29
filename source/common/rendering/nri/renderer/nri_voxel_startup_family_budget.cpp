@@ -4,6 +4,7 @@
 #include "nri_persistent_voxel_geometry_arena_policy.h"
 #include "nri_persistent_voxel_allocation.h"
 #include "nri_persistent_voxels.h"
+#include "nri_voxel_compute_meshing.h"
 #include "../scene/nri_voxel_material_slots.h"
 #include "../../../platform/loading_window.h"
 #include <algorithm>
@@ -34,7 +35,9 @@ NRIVoxelStartupFamilyBudget PriceNRIVoxelStartupFamilies(nri::Device& device, co
             std::max(heapAlignment, memory.alignment), cost.blas) ||
             !AccumulateNRIVoxelStartupHeapCharge(scratch, heapAlignment, cost.scratch)) return false;
         cost.geometry = uint64_t(pose.primitiveCount) *
-            (2 * sizeof(nri_scene::SceneVertex) + 3 * sizeof(uint32_t) + sizeof(nri_scene::PrimitiveData));
+            (2 * sizeof(nri_scene::SceneVertex) +
+            (ShouldDirectPublishNRIVoxelComputeMeshing() ? 0ull : 3 * sizeof(uint32_t)) +
+            sizeof(nri_scene::PrimitiveData));
         return true;
     };
     constexpr auto maxPrices = NRIEnemyFamilyStaging::MaximumPreparedFamilies * NRIEnemyFamilyStaging::MaximumFamilyPoses;

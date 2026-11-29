@@ -2,6 +2,7 @@
 #include "nri_persistent_voxel_allocation_policy.h"
 #include "nri_voxel_optional_growth_audit.h"
 #include "nri_voxel_compute_allocation.h"
+#include "nri_voxel_compute_meshing.h"
 #include "nri_renderer.h"
 #include "nri_cvars.h"
 #include "../system/nri_renderdevice.h"
@@ -227,7 +228,11 @@ NRIPersistentVoxelAllocationResult NRIRenderer::PreparePersistentVoxelGeometryAl
     const bool arenaRecovery = (bool)nri_ptvoxelarenarecovery && !arena.loadingWarmupActive && !arena.preloadPending;
     arena.allocationArenaRetry.BeginTick(mMapWorld.buildSerial, retryTick, arenaRecovery);
     const bool reclaimEnabled = (bool)nri_ptvoxeladmissionreclaim;
-    const std::array<uint32_t, 3> requestedRows = { vertexCount, indexCount, primitiveCount };
+    const bool useSharedQuadIndices = !privateBuildInputs && ShouldDirectPublishNRIVoxelComputeMeshing();
+    if (useSharedQuadIndices && !EnsurePersistentVoxelSharedQuadIndexBuffer(indexCount))
+        return Result::AllocationFailed;
+    const uint32_t arenaIndexRows = useSharedQuadIndices ? 1u : indexCount;
+    const std::array<uint32_t, 3> requestedRows = { vertexCount, arenaIndexRows, primitiveCount };
     const bool overflow = mesh.geometryRange.overflowPage;
     if (overflow && (privateBuildInputs || !arena.overflowPage.Owns(mesh.geometryRange))) return Result::RequirementsUnavailable;
     const std::array<uint64_t, 3> endBytes{uint64_t(arena.arenaVertexCursor) * sizeof(nri_scene::SceneVertex),
@@ -454,7 +459,7 @@ NRIPersistentVoxelAllocationResult NRIRenderer::PreparePersistentVoxelGeometryAl
         privateBuildInputs ? &mesh.vertexBuffer : nullptr, privateBuildInputs ? &mesh.indexBuffer : nullptr, &scratch };
     const std::array<uint64_t, 6> required = {
         (overflow ? vertexCount : extentUse ? uint64_t(mesh.vertexOffset) + vertexCount : arena.arenaVertexCursor) * sizeof(nri_scene::SceneVertex),
-        (overflow ? indexCount : extentUse ? uint64_t(mesh.indexOffset) + indexCount : arena.arenaIndexCursor) * sizeof(uint32_t),
+        (overflow ? arenaIndexRows : extentUse ? uint64_t(mesh.indexOffset) + arenaIndexRows : arena.arenaIndexCursor) * sizeof(uint32_t),
         (overflow ? primitiveCount : extentUse ? uint64_t(mesh.primitiveOffset) + primitiveCount : arena.arenaPrimitiveCursor) * sizeof(nri_scene::PrimitiveData),
         uint64_t(vertexCount) * sizeof(nri_scene::SceneVertex), uint64_t(indexCount) * sizeof(uint32_t), scratchBytes };
     const std::array<uint32_t, 6> strides = { sizeof(nri_scene::SceneVertex), sizeof(uint32_t),
@@ -860,6 +865,80 @@ NRIPersistentVoxelAllocationResult NRIRenderer::PreparePersistentVoxelGeometryAl
     arena.MarkMaintenanceMutation();
     if (reclaimEnabled) ++arena.reclaimGeometryRevision;
     return report(overflow ? "reserved-overflow-page" : "reserved", Result::Ready);
+}
+
+bool NRIRenderer::EnsurePersistentVoxelSharedQuadIndexBuffer(uint32_t requiredIndexCount)
+{
+    auto& arena = mPersistentVoxels;
+    if (requiredIndexCount == 0) return true;
+    if (arena.sharedQuadIndexBuffer.buffer != nullptr && arena.sharedQuadIndexCapacity >= requiredIndexCount)
+        return true;
+    if (!mFrameBuffer || !mFrameBuffer->mDevice || !mFrameBuffer->HasCurrentCommandBuffer())
+        return false;
+    const uint32_t requiredQuads = (requiredIndexCount + 5u) / 6u;
+    constexpr uint32_t kMinQuads = 65536u;
+    const uint32_t targetQuads = std::max(kMinQuads, ((requiredQuads + kMinQuads - 1u) / kMinQuads) * kMinQuads);
+    if (targetQuads > UINT32_MAX / 6u) return false;
+    const uint32_t targetIndices = targetQuads * 6u;
+    const uint64_t targetBytes = uint64_t(targetIndices) * sizeof(uint32_t);
+
+    NRIBufferResource staging = {};
+    if (!CreateBufferWithoutViewAtLocation(staging, targetBytes, sizeof(uint32_t),
+            nri::BufferUsageBits::NONE, nri::MemoryLocation::HOST_UPLOAD))
+        return false;
+    void* mapped = mFrameBuffer->mCore.MapBuffer(*staging.buffer, 0, targetBytes);
+    if (!mapped)
+    {
+        DestroyBufferResource(staging);
+        return false;
+    }
+    uint32_t* dst = static_cast<uint32_t*>(mapped);
+    for (uint32_t q = 0; q < targetQuads; ++q)
+    {
+        const uint32_t vb = q * 4u;
+        const size_t ib = size_t(q) * 6u;
+        dst[ib + 0] = vb + 0u;
+        dst[ib + 1] = vb + 1u;
+        dst[ib + 2] = vb + 3u;
+        dst[ib + 3] = vb + 1u;
+        dst[ib + 4] = vb + 2u;
+        dst[ib + 5] = vb + 3u;
+    }
+    mFrameBuffer->mCore.UnmapBuffer(*staging.buffer);
+
+    NRIBufferResource next = {};
+    if (!CreateBufferWithoutViewAtLocation(next, targetBytes, sizeof(uint32_t),
+            nri::BufferUsageBits::ACCELERATION_STRUCTURE_BUILD_INPUT, nri::MemoryLocation::DEVICE))
+    {
+        DestroyBufferResource(staging);
+        return false;
+    }
+    next.usedSize = targetBytes;
+
+    nri::BufferBarrierDesc before[2] = {};
+    before[0].buffer = staging.buffer;
+    before[0].after = NRIResourceCopySourceAccess();
+    before[1].buffer = next.buffer;
+    before[1].after = NRIResourceCopyDestinationAccess();
+    nri::BarrierDesc barrier = {};
+    barrier.buffers = before;
+    barrier.bufferNum = 2;
+    mFrameBuffer->mCore.CmdBarrier(*mFrameBuffer->mCommandBuffer, barrier);
+    mFrameBuffer->mCore.CmdCopyBuffer(*mFrameBuffer->mCommandBuffer, *next.buffer, 0, *staging.buffer, 0, targetBytes);
+    nri::BufferBarrierDesc after = {};
+    after.buffer = next.buffer;
+    after.before = NRIResourceCopyDestinationAccess();
+    after.after = NRIResourceAccelerationStructureBuildInputAccess();
+    barrier.buffers = &after;
+    barrier.bufferNum = 1;
+    mFrameBuffer->mCore.CmdBarrier(*mFrameBuffer->mCommandBuffer, barrier);
+
+    RetireResidentBufferResource(staging);
+    RetireResidentBufferResource(arena.sharedQuadIndexBuffer);
+    arena.sharedQuadIndexBuffer = next;
+    arena.sharedQuadIndexCapacity = targetIndices;
+    arena.MarkMaintenanceMutation();
+    return true;
 }
 
 bool NRIRenderer::BuildPreparedPersistentVoxelBottomLevel(const NRIBufferResource& vertices,

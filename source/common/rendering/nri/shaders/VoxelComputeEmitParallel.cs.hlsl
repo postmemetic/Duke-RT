@@ -63,11 +63,12 @@ bool EmitFace(
 	uint faceCullBit,
 	inout uint emittedFaces)
 {
+	const bool skipIndexEmit = (gVoxelComputeConstants.Reserved0 & NRI_VOXEL_COMPUTE_FLAG_SKIP_INDEX_EMIT) != 0u;
 	const uint localVertexBase = emittedFaces * 4u;
 	const uint localIndexBase = emittedFaces * 6u;
 	const uint localPrimitiveBase = emittedFaces * 2u;
 	if (localVertexBase > job.VertexCapacity || job.VertexCapacity - localVertexBase < 4u ||
-		localIndexBase > job.IndexCapacity || job.IndexCapacity - localIndexBase < 6u ||
+		(!skipIndexEmit && (localIndexBase > job.IndexCapacity || job.IndexCapacity - localIndexBase < 6u)) ||
 		localPrimitiveBase > job.PrimitiveCapacity || job.PrimitiveCapacity - localPrimitiveBase < 2u)
 	{
 		return false;
@@ -90,14 +91,22 @@ bool EmitFace(
 	VoxelComputeVertices[vertexBase + 2u] = MakeVertex(p2, uv);
 	VoxelComputeVertices[vertexBase + 3u] = MakeVertex(p3, uv);
 
-	const uint localIndices[6] = {
-		localVertexBase + 0u,
-		localVertexBase + 1u,
-		localVertexBase + 3u,
-		localVertexBase + 1u,
-		localVertexBase + 2u,
-		localVertexBase + 3u
-	};
+	if (!skipIndexEmit)
+	{
+		const uint localIndices[6] = {
+			localVertexBase + 0u,
+			localVertexBase + 1u,
+			localVertexBase + 3u,
+			localVertexBase + 1u,
+			localVertexBase + 2u,
+			localVertexBase + 3u
+		};
+		[unroll]
+		for (uint i = 0u; i < 6u; ++i)
+		{
+			VoxelComputeIndices[indexBase + i] = localIndices[i];
+		}
+	}
 	const uint primitiveIndices[6] = {
 		vertexBase + 0u,
 		vertexBase + 1u,
@@ -106,11 +115,6 @@ bool EmitFace(
 		vertexBase + 2u,
 		vertexBase + 3u
 	};
-	[unroll]
-	for (uint i = 0u; i < 6u; ++i)
-	{
-		VoxelComputeIndices[indexBase + i] = localIndices[i];
-	}
 
 	VoxelComputePrimitives[primitiveBase + 0u] = MakePrimitive(uint3(primitiveIndices[0], primitiveIndices[1], primitiveIndices[2]), materialIndex, uv, uv, uv, faceNormal, uint3(shadingNormal, shadingNormal, shadingNormal));
 	VoxelComputePrimitives[primitiveBase + 1u] = MakePrimitive(uint3(primitiveIndices[3], primitiveIndices[4], primitiveIndices[5]), materialIndex, uv, uv, uv, faceNormal, uint3(shadingNormal, shadingNormal, shadingNormal));

@@ -527,6 +527,7 @@ struct NRIPersistentVoxelAdmissionServices
 	using AssignGeometryPortalIndicesFn = void (*)(void* user, nri_scene::GeometryData& geometry);
 	using CreateStructuredBufferNoUploadFn = bool (*)(void* user, NRIBufferResource& resource, uint64_t size, uint32_t stride, nri::BufferUsageBits usage);
 	using EnsureArenaBufferFn = bool (*)(void* user, NRIBufferResource& resource, uint64_t requiredSize, uint32_t stride, nri::BufferUsageBits usage, nri::AccessStage after);
+	using EnsureSharedQuadIndexBufferFn = bool (*)(void* user, uint32_t requiredIndexCount);
 	using StageBufferCopyRangeFn = bool (*)(void* user, NRIBufferResource& resource, uint64_t byteOffset, const void* data, uint64_t size, nri::AccessStage after, int uploadKind);
 	using NoteBufferUploadFn = void (*)(void* user, int uploadKind, uint64_t size, const char* reason);
 	using BuildBottomLevelFn = bool (*)(
@@ -563,6 +564,7 @@ struct NRIPersistentVoxelAdmissionServices
 	AssignGeometryPortalIndicesFn assignGeometryPortalIndices = nullptr;
 	CreateStructuredBufferNoUploadFn createStructuredBufferNoUpload = nullptr;
 	EnsureArenaBufferFn ensureArenaBuffer = nullptr;
+	EnsureSharedQuadIndexBufferFn ensureSharedQuadIndexBuffer = nullptr;
 	StageBufferCopyRangeFn stageBufferCopyRange = nullptr;
 	NoteBufferUploadFn noteBufferUpload = nullptr;
 	BuildBottomLevelFn buildBottomLevel = nullptr;
@@ -590,6 +592,8 @@ struct NRIPersistentVoxelAdmissionServices
 	void AssignGeometryPortalIndices(nri_scene::GeometryData& geometry) const;
 	bool CreateStructuredBufferNoUpload(NRIBufferResource& resource, uint64_t size, uint32_t stride, nri::BufferUsageBits usage) const;
 	bool EnsureArenaBuffer(NRIBufferResource& resource, uint64_t requiredSize, uint32_t stride, nri::BufferUsageBits usage, nri::AccessStage after) const;
+	bool EnsureSharedQuadIndexBuffer(uint32_t requiredIndexCount) const
+	{ return ensureSharedQuadIndexBuffer != nullptr && ensureSharedQuadIndexBuffer(user, requiredIndexCount); }
 	bool StageBufferCopyRange(NRIBufferResource& resource, uint64_t byteOffset, const void* data, uint64_t size, nri::AccessStage after, int uploadKind) const;
 	void NoteBufferUpload(int uploadKind, uint64_t size, const char* reason) const;
 	bool BuildBottomLevel(
@@ -945,6 +949,7 @@ struct NRIPersistentVoxelBatchServices
 	using AssignGeometryPortalIndicesFn = void (*)(void* user, nri_scene::GeometryData& geometry);
 	using EnsureStructuredBufferFn = bool (*)(void* user, NRIBufferResource& resource, const void* data, uint64_t size, uint32_t stride, nri::BufferUsageBits usage, nri::AccessStage after, const char* reason, int uploadKind);
 	using EnsureArenaBufferFn = bool (*)(void* user, NRIBufferResource& resource, uint64_t requiredSize, uint32_t stride, nri::BufferUsageBits usage, nri::AccessStage after);
+	using EnsureSharedQuadIndexBufferFn = bool (*)(void* user, uint32_t requiredIndexCount);
 	using StageBufferCopyRangeFn = bool (*)(void* user, NRIBufferResource& resource, uint64_t byteOffset, const void* data, uint64_t size, nri::AccessStage after, int uploadKind);
 	using NoteBufferUploadFn = void (*)(void* user, int uploadKind, uint64_t size, const char* reason);
 	using RetireAccelerationStructureFn = void (*)(void* user, NRIAccelerationStructureResource& resource);
@@ -964,6 +969,7 @@ struct NRIPersistentVoxelBatchServices
 	AssignGeometryPortalIndicesFn assignGeometryPortalIndices = nullptr;
 	EnsureStructuredBufferFn ensureStructuredBuffer = nullptr;
 	EnsureArenaBufferFn ensureArenaBuffer = nullptr;
+	EnsureSharedQuadIndexBufferFn ensureSharedQuadIndexBuffer = nullptr;
 	StageBufferCopyRangeFn stageBufferCopyRange = nullptr;
 	NoteBufferUploadFn noteBufferUpload = nullptr;
 	RetireAccelerationStructureFn retireAccelerationStructure = nullptr;
@@ -977,6 +983,8 @@ struct NRIPersistentVoxelBatchServices
 	void AssignGeometryPortalIndices(nri_scene::GeometryData& geometry) const;
 	bool EnsureStructuredBuffer(NRIBufferResource& resource, const void* data, uint64_t size, uint32_t stride, nri::BufferUsageBits usage, nri::AccessStage after, const char* reason, int uploadKind) const;
 	bool EnsureArenaBuffer(NRIBufferResource& resource, uint64_t requiredSize, uint32_t stride, nri::BufferUsageBits usage, nri::AccessStage after) const;
+	bool EnsureSharedQuadIndexBuffer(uint32_t requiredIndexCount) const
+	{ return ensureSharedQuadIndexBuffer != nullptr && ensureSharedQuadIndexBuffer(user, requiredIndexCount); }
 	bool StageBufferCopyRange(NRIBufferResource& resource, uint64_t byteOffset, const void* data, uint64_t size, nri::AccessStage after, int uploadKind) const;
 	void NoteBufferUpload(int uploadKind, uint64_t size, const char* reason) const;
 	void RetireAccelerationStructure(NRIAccelerationStructureResource& resource) const;
@@ -1433,6 +1441,8 @@ public:
 
 	NRIBufferResource vertexBuffer;
 	NRIBufferResource indexBuffer;
+	NRIBufferResource sharedQuadIndexBuffer;
+	uint32_t sharedQuadIndexCapacity = 0;
 	NRIBufferResource primitiveBuffer;
 	NRIBufferResource materialBuffer;
 	PersistentVoxelBatch batch = {};

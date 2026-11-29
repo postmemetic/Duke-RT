@@ -3,6 +3,7 @@
 #include "nri_persistent_voxel_geometry_arena_policy.h"
 #include "nri_persistent_voxel_allocation_policy.h"
 #include "nri_persistent_voxel_services.h"
+#include "nri_voxel_compute_meshing.h"
 #include "nri_voxel_compute_preload.h"
 #include "nri_voxel_required_arena_layout.h"
 #include "nri_cvars.h"
@@ -135,8 +136,9 @@ void NRIRenderer::PreSizePersistentVoxelGeometryArenas(
         arena.vertexBuffer.buffer || arena.indexBuffer.buffer || arena.primitiveBuffer.buffer)
     { report("retained-arena"); return; }
     arena.InvalidateRuntimeExtent();
-    constexpr uint64_t bytesPerPrimitive = 2ull * sizeof(nri_scene::SceneVertex) +
-        3ull * sizeof(uint32_t) + sizeof(nri_scene::PrimitiveData);
+    const bool sharedQuadIndices = ShouldDirectPublishNRIVoxelComputeMeshing();
+    const uint64_t bytesPerPrimitive = 2ull * sizeof(nri_scene::SceneVertex) +
+        (sharedQuadIndices ? 0ull : 3ull * sizeof(uint32_t)) + sizeof(nri_scene::PrimitiveData);
     if (plan.overflow || (inventorySizing && pressurePlan.overflow) || plan.targetGeometryBytes == 0 ||
         plan.targetGeometryBytes > std::numeric_limits<uint64_t>::max() - (bytesPerPrimitive - 1))
     { report("estimate-overflow"); return; }
@@ -239,7 +241,7 @@ void NRIRenderer::PreSizePersistentVoxelGeometryArenas(
         budget = candidateBudget;
         return true;
     };
-    const auto pricePrimitives = [&](uint64_t n) { return priceRows({2 * n, 3 * n, n}); };
+    const auto pricePrimitives = [&](uint64_t n) { return priceRows({2 * n, sharedQuadIndices ? 4096ull : 3 * n, n}); };
     if (requiredLayout && inventory.requiredBytes && inventory.requiredBytes % bytesPerPrimitive == 0 &&
         maximumPrimitives >= minimumPrimitives)
     {
@@ -249,8 +251,9 @@ void NRIRenderer::PreSizePersistentVoxelGeometryArenas(
         if (!pricePrimitives(maximumPrimitives))
         {
             firstRequiredPrimitives = FirstRequiredPose(variants);
-            const auto rows = NRIRequiredArenaRows(firstRequiredPrimitives, inventory.requiredBytes / bytesPerPrimitive,
+            auto rows = NRIRequiredArenaRows(firstRequiredPrimitives, inventory.requiredBytes / bytesPerPrimitive,
                 uint32_t(std::clamp((int)nri_ptvoxelarenagrowthpercent, 100, 200)));
+            if (sharedQuadIndices && rows[1] > 0) rows[1] = 4096ull;
             const uint64_t bytes = rows[0] * strides[0] + rows[1] * strides[1] + rows[2] * strides[2];
             if (bytes && bytes <= startupTarget)
             {
@@ -259,7 +262,7 @@ void NRIRenderer::PreSizePersistentVoxelGeometryArenas(
                 const int pageMode = (int)nri_ptvoxeloverflowpage;
                 if (extra >= 2 && (pageMode == 1 || pageMode == 2) && arena.SelectedOverflowMesh())
                 {
-                    const std::array<uint64_t, 3> extended{rows[0] + 2 * extra, rows[1] + 3 * extra, rows[2] + extra};
+                    const std::array<uint64_t, 3> extended{rows[0] + 2 * extra, sharedQuadIndices ? rows[1] : rows[1] + 3 * extra, rows[2] + extra};
                     constexpr uint64_t ordinaryLimit = NRIPersistentVoxelGeometryRangeHandle::PageTag;
                     ++testedCandidates;
                     if (extended[0] <= ordinaryLimit && extended[1] <= UINT32_MAX && extended[2] <= ordinaryLimit &&

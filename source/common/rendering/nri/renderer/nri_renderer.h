@@ -2757,6 +2757,7 @@ private:
 	NRIPersistentVoxelAllocationResult PreparePersistentVoxelGeometryAllocation(
 		PersistentVoxelMeshVariantResource& mesh, NRIBufferResource* scratch,
 		uint32_t vertexCount, uint32_t indexCount, uint32_t primitiveCount, bool privateBuildInputs, const NRIVoxelGeometryAdmissionIntent& intent = {});
+	bool EnsurePersistentVoxelSharedQuadIndexBuffer(uint32_t requiredIndexCount);
 	bool BuildPreparedPersistentVoxelBottomLevel(const NRIBufferResource& vertices, const NRIBufferResource& indices,
 		uint32_t vertexOffset, uint32_t vertexCount, uint32_t indexOffset, uint32_t indexCount,
 		uint32_t primitiveCount, NRIAccelerationStructureResource& accelerationStructure, NRIBufferResource* scratch);

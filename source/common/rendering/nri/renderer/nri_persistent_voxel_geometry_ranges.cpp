@@ -28,7 +28,7 @@ NRIPersistentVoxelGeometryRangeHandle NRIPersistentVoxelGeometryRanges::Allocate
 }
 
 NRIVoxelFamilyRangeFit NRIPersistentVoxelGeometryRanges::PreviewFamily(
-    const std::vector<NRIVoxelFamilyRangeRequest>& requests, const std::array<uint64_t, 3>& capacity, bool detail) const
+    const std::vector<NRIVoxelFamilyRangeRequest>& requests, const std::array<uint64_t, 3>& capacity, bool detail, bool sharedQuadIndices) const
 {
     NRIVoxelFamilyRangeFit result;
     result.requiredRows = {VertexStats().cursorRows, IndexStats().cursorRows, PrimitiveStats().cursorRows};
@@ -62,7 +62,7 @@ NRIVoxelFamilyRangeFit NRIPersistentVoxelGeometryRanges::PreviewFamily(
     for (const auto& pose : meshes)
     {
         result.blockedMesh = pose.mesh;
-        const uint32_t vertices = 2u * pose.primitives, indices = 3u * pose.primitives;
+        const uint32_t vertices = 2u * pose.primitives, indices = sharedQuadIndices ? 1u : 3u * pose.primitives;
         if (pose.reserved && !usedReservations.insert(pose.reserved.transaction).second) return result;
         auto placement = pose.reserved;
         // A too-small old lease stays live until the replacement's fence.

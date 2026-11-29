@@ -1,6 +1,7 @@
 #include "nri_persistent_voxels.h"
 #include "actor_presentation_snapshot.h"
 #include "c_cvars.h"
+#include "nri_voxel_compute_meshing.h"
 #include "nri_voxel_compute_preload.h"
 #include "nri_voxel_preload_budget.h"
 #include "../scene/nri_voxel_material_slots.h"
@@ -88,7 +89,7 @@ void NRIPersistentVoxelResidency::RequestEnemyPromotionGeometry(const ActorPrese
         if (found != meshVariantResources.end() && IsEnemyFamilyMeshReady(found->second, frame)) continue;
         if (pose.primitiveCount > settings.admitMaxBlasPrimitives) { enemyFamilyStaging.PermitPromotion(family.signature, 0); return; }
         const uint64_t bytes = uint64_t(pose.primitiveCount) * (2 * sizeof(nri_scene::SceneVertex) +
-            3 * sizeof(uint32_t) + sizeof(nri_scene::PrimitiveData));
+            (ShouldDirectPublishNRIVoxelComputeMeshing() ? 0ull : 3 * sizeof(uint32_t)) + sizeof(nri_scene::PrimitiveData));
         geometry = Add(geometry, bytes); largest = std::max(largest, bytes); sources = Add(sources, pose.rawBytes);
         if (!nextPair)
         {
@@ -148,7 +149,7 @@ bool NRIPersistentVoxelResidency::TryRestageEnemyGeometry(const ActorPresentatio
         const auto* planned = NRIFindPlannedEnemyGeometry(residencyLastBuildSerial, key);
         if (!planned) return false;
         const uint64_t size = uint64_t(planned->primitiveCount) * (2 * sizeof(nri_scene::SceneVertex) +
-            3 * sizeof(uint32_t) + sizeof(nri_scene::PrimitiveData));
+            (ShouldDirectPublishNRIVoxelComputeMeshing() ? 0ull : 3 * sizeof(uint32_t)) + sizeof(nri_scene::PrimitiveData));
         bytes = Add(bytes, size);
         sources = Add(sources, view.rawBytes);
         largest = std::max(largest, size);
