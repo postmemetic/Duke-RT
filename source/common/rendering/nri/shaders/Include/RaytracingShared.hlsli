@@ -2510,7 +2510,7 @@ HitData TraceBootstrapGeometry(float3 origin, float3 direction)
 #if NRI_SHADER_DIAGNOSTICS && defined(__spirv__) && defined(NRI_ENABLE_PERSISTENT_VOXEL_PAGE) && !defined(NRI_TRACE_GEOMETRY_DEBUG_ONLY)
 [noinline]
 #endif
-bool TraceClosestSurfaceRoute(float3 startOrigin, float3 direction, float maxDistance, uint traceMask, bool gateVisibleChunks, bool gateSpatialAbsence, bool ignoreNoShadowCast, bool allowReflectionOnlySurfaces, uint statsKind, bool forceSpatialProbeRay, bool forceLegacyTraversal, inout uint traversalTemporalFlags, out HitData hitData, out bool skipLimitReached)
+bool TraceClosestSurfaceRoute(float3 startOrigin, float3 direction, float maxDistance, uint traceMask, bool gateVisibleChunks, bool gateSpatialAbsence, bool ignoreNoShadowCast, bool allowReflectionOnlySurfaces, uint statsKind, bool forceSpatialProbeRay, bool forceLegacyTraversal, bool visibilityOnly, inout uint traversalTemporalFlags, out HitData hitData, out bool skipLimitReached)
 {
 	hitData = MakeEmptyHitData();
 	skipLimitReached = false;
@@ -2588,6 +2588,10 @@ bool TraceClosestSurfaceRoute(float3 startOrigin, float3 direction, float maxDis
 		RecordSpatialAbsenceProbeRayCall(statsKind);
 	}
 
+	const bool filterCandidateQueryEnabled = !forceLegacyTraversal &&
+		(gTraceConstants.ReservedTrace1 & NRI_TRACE_AUX_FILTER_QUERY) != 0u;
+	bool useAcceptFirstHit = visibilityOnly && filterCandidateQueryEnabled && !spatialProbeRay;
+
 	[loop]
 	// Runtime replacement overlays can stack many filtered hits in front of the
 	// eventual visible surface. Keep enough budget to walk past hidden chunks,
@@ -2615,8 +2619,6 @@ bool TraceClosestSurfaceRoute(float3 startOrigin, float3 direction, float maxDis
 		float2 committedBarycentrics = 0.0;
 		bool committedSpatialOutcomeKnown = false;
 		uint committedSpatialOutcome = SPATIAL_PROBE_OUTCOME_DISABLED;
-		const bool filterCandidateQueryEnabled = !forceLegacyTraversal &&
-			(gTraceConstants.ReservedTrace1 & NRI_TRACE_AUX_FILTER_QUERY) != 0u;
 		if (!forceLegacyTraversal && !spatialProbeRay &&
 			(filterCandidateQueryEnabled ||
 				(spatialAbsenceGateActive && spatialCandidatePayloadValid)))
@@ -2626,9 +2628,11 @@ bool TraceClosestSurfaceRoute(float3 startOrigin, float3 direction, float maxDis
 			// reflection-only dynamic instances share one candidate traversal.
 			RayQuery<RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> rayQuery;
 			TraceShaderStatAdd(TRACE_STAT_FILTER_QUERY_INITS, 1u);
+			const uint candidateRayFlags = RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES |
+				(useAcceptFirstHit ? RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH : 0u);
 			rayQuery.TraceRayInline(
 				gWorldTlas,
-				RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES,
+				candidateRayFlags,
 				traceMask,
 				ray);
 			uint lastCandidateInstanceId = 0xffffffffu;
@@ -2937,7 +2941,8 @@ bool TraceClosestSurfaceRoute(float3 startOrigin, float3 direction, float maxDis
 			TraceShaderStatAdd(TRACE_STAT_REJECT_REFLECTION, 1u);
 			TracePerfAuditRayAdd(statsKind, 6u);
 			TraceShaderStatSource(TRACE_STAT_REJECT_STATIC, TRACE_STAT_REJECT_DYNAMIC, TRACE_STAT_REJECT_VOXEL, instanceData.dataSource);
-			accumulatedDistance = committedDistance;
+			accumulatedDistance = useAcceptFirstHit ? 0.0 : committedDistance;
+			useAcceptFirstHit = false;
 			TraceShaderStatAdd(TRACE_STAT_FILTER_POSTCOMMIT_RESTARTS, 1u);
 			TracePerfAuditRayAdd(statsKind, 3u);
 			continue;
@@ -2957,7 +2962,8 @@ bool TraceClosestSurfaceRoute(float3 startOrigin, float3 direction, float maxDis
 			TraceShaderStatAdd(TRACE_STAT_REJECT_VISIBLE, 1u);
 			TracePerfAuditRayAdd(statsKind, 6u);
 			TraceShaderStatSource(TRACE_STAT_REJECT_STATIC, TRACE_STAT_REJECT_DYNAMIC, TRACE_STAT_REJECT_VOXEL, instanceData.dataSource);
-			accumulatedDistance = committedDistance;
+			accumulatedDistance = useAcceptFirstHit ? 0.0 : committedDistance;
+			useAcceptFirstHit = false;
 			TraceShaderStatAdd(TRACE_STAT_FILTER_POSTCOMMIT_RESTARTS, 1u);
 			TracePerfAuditRayAdd(statsKind, 3u);
 			continue;
@@ -2999,7 +3005,8 @@ bool TraceClosestSurfaceRoute(float3 startOrigin, float3 direction, float maxDis
 					{
 						traversalTemporalFlags |= HIT_TEMPORAL_FLAG_ACTOR_CENSUS_REJECTED;
 					}
-					accumulatedDistance = committedDistance;
+					accumulatedDistance = useAcceptFirstHit ? 0.0 : committedDistance;
+			useAcceptFirstHit = false;
 					TraceShaderStatAdd(TRACE_STAT_FILTER_POSTCOMMIT_RESTARTS, 1u);
 					TracePerfAuditRayAdd(statsKind, 3u);
 					continue;
@@ -3096,7 +3103,8 @@ bool TraceClosestSurfaceRoute(float3 startOrigin, float3 direction, float maxDis
 			TraceShaderStatAdd(TRACE_STAT_FILTER_SKIPS, 1u);
 			TraceShaderStatMax(TRACE_STAT_MAX_SKIP, skipCount + 1u);
 			TraceShaderStatSource(TRACE_STAT_REJECT_STATIC, TRACE_STAT_REJECT_DYNAMIC, TRACE_STAT_REJECT_VOXEL, instanceData.dataSource);
-			accumulatedDistance = committedDistance;
+			accumulatedDistance = useAcceptFirstHit ? 0.0 : committedDistance;
+			useAcceptFirstHit = false;
 			TraceShaderStatAdd(TRACE_STAT_FILTER_POSTCOMMIT_RESTARTS, 1u);
 			TracePerfAuditRayAdd(statsKind, 3u);
 			continue;
@@ -3109,7 +3117,8 @@ bool TraceClosestSurfaceRoute(float3 startOrigin, float3 direction, float maxDis
 			TraceShaderStatAdd(TRACE_STAT_REJECT_HIDDEN_FLAT, 1u);
 			TracePerfAuditRayAdd(statsKind, 6u);
 			TraceShaderStatSource(TRACE_STAT_REJECT_STATIC, TRACE_STAT_REJECT_DYNAMIC, TRACE_STAT_REJECT_VOXEL, instanceData.dataSource);
-			accumulatedDistance = committedDistance;
+			accumulatedDistance = useAcceptFirstHit ? 0.0 : committedDistance;
+			useAcceptFirstHit = false;
 			TraceShaderStatAdd(TRACE_STAT_FILTER_POSTCOMMIT_RESTARTS, 1u);
 			TracePerfAuditRayAdd(statsKind, 3u);
 			continue;
@@ -3123,7 +3132,8 @@ bool TraceClosestSurfaceRoute(float3 startOrigin, float3 direction, float maxDis
 			TraceShaderStatAdd(TRACE_STAT_REJECT_ONEWAY, 1u);
 			TracePerfAuditRayAdd(statsKind, 6u);
 			TraceShaderStatSource(TRACE_STAT_REJECT_STATIC, TRACE_STAT_REJECT_DYNAMIC, TRACE_STAT_REJECT_VOXEL, instanceData.dataSource);
-			accumulatedDistance = committedDistance;
+			accumulatedDistance = useAcceptFirstHit ? 0.0 : committedDistance;
+			useAcceptFirstHit = false;
 			TraceShaderStatAdd(TRACE_STAT_FILTER_POSTCOMMIT_RESTARTS, 1u);
 			TracePerfAuditRayAdd(statsKind, 3u);
 			continue;
@@ -3138,7 +3148,8 @@ bool TraceClosestSurfaceRoute(float3 startOrigin, float3 direction, float maxDis
 			TraceShaderStatAdd(TRACE_STAT_REJECT_NO_SHADOW, 1u);
 			TracePerfAuditRayAdd(statsKind, 4u);
 			TraceShaderStatSource(TRACE_STAT_REJECT_STATIC, TRACE_STAT_REJECT_DYNAMIC, TRACE_STAT_REJECT_VOXEL, instanceData.dataSource);
-			accumulatedDistance = committedDistance;
+			accumulatedDistance = useAcceptFirstHit ? 0.0 : committedDistance;
+			useAcceptFirstHit = false;
 			TraceShaderStatAdd(TRACE_STAT_FILTER_POSTCOMMIT_RESTARTS, 1u);
 			TracePerfAuditRayAdd(statsKind, 3u);
 			continue;
@@ -3154,10 +3165,23 @@ bool TraceClosestSurfaceRoute(float3 startOrigin, float3 direction, float maxDis
 			TraceShaderStatAdd(TRACE_STAT_REJECT_TRANSPARENT, 1u);
 			TracePerfAuditRayAdd(statsKind, 5u);
 			TraceShaderStatSource(TRACE_STAT_REJECT_STATIC, TRACE_STAT_REJECT_DYNAMIC, TRACE_STAT_REJECT_VOXEL, instanceData.dataSource);
-			accumulatedDistance = committedDistance;
+			accumulatedDistance = useAcceptFirstHit ? 0.0 : committedDistance;
+			useAcceptFirstHit = false;
 			TraceShaderStatAdd(TRACE_STAT_FILTER_POSTCOMMIT_RESTARTS, 1u);
 			TracePerfAuditRayAdd(statsKind, 3u);
 			continue;
+		}
+
+		if (visibilityOnly)
+		{
+			hitData.hit = true;
+			TraceShaderStatSource(TRACE_STAT_ACCEPT_STATIC, TRACE_STAT_ACCEPT_DYNAMIC, TRACE_STAT_ACCEPT_VOXEL, instanceData.dataSource);
+			TracePerfAuditRayAdd(statsKind, 2u);
+			TraceShaderStatInstance(TRACE_STAT_INSTANCE_ACCEPTED_BASE, TRACE_STAT_INSTANCE_ACCEPTED_OVERFLOW, committedInstanceId);
+#if NRI_SHADER_DIAGNOSTICS
+			TraceShaderProfileRecordRestartDistribution(statsKind, skipCount);
+#endif
+			return true;
 		}
 
 		const float hitDistance = committedDistance;
@@ -3199,7 +3223,7 @@ bool TraceClosestSurfaceRoute(float3 startOrigin, float3 direction, float maxDis
 	return false;
 }
 
-bool TraceClosestSurface(float3 startOrigin, float3 direction, float maxDistance, uint traceMask, bool gateVisibleChunks, bool gateSpatialAbsence, bool ignoreNoShadowCast, bool allowReflectionOnlySurfaces, uint statsKind, bool forceSpatialProbeRay, inout uint traversalTemporalFlags, out HitData hitData)
+bool TraceClosestSurface(float3 startOrigin, float3 direction, float maxDistance, uint traceMask, bool gateVisibleChunks, bool gateSpatialAbsence, bool ignoreNoShadowCast, bool allowReflectionOnlySurfaces, uint statsKind, bool forceSpatialProbeRay, bool visibilityOnly, inout uint traversalTemporalFlags, out HitData hitData)
 {
 #if NRI_SHADER_DIAGNOSTICS && NRI_FILTER_COMPARATOR
 	const bool compareRoutes =
@@ -3220,11 +3244,11 @@ bool TraceClosestSurface(float3 startOrigin, float3 direction, float maxDistance
 		const bool legacyResult = TraceClosestSurfaceRoute(
 			startOrigin, direction, maxDistance, traceMask, gateVisibleChunks,
 			gateSpatialAbsence, ignoreNoShadowCast, allowReflectionOnlySurfaces,
-			statsKind, false, true, legacyTemporalFlags, legacyHit, legacySkipLimit);
+			statsKind, false, true, false, legacyTemporalFlags, legacyHit, legacySkipLimit);
 		const bool candidateResult = TraceClosestSurfaceRoute(
 			startOrigin, direction, maxDistance, traceMask, gateVisibleChunks,
 			gateSpatialAbsence, ignoreNoShadowCast, allowReflectionOnlySurfaces,
-			statsKind, false, false, candidateTemporalFlags, candidateHit, candidateSkipLimit);
+			statsKind, false, false, false, candidateTemporalFlags, candidateHit, candidateSkipLimit);
 
 		bool mismatch = false;
 		if (legacyResult != candidateResult)
@@ -3298,11 +3322,19 @@ bool TraceClosestSurface(float3 startOrigin, float3 direction, float maxDistance
 	return TraceClosestSurfaceRoute(
 		startOrigin, direction, maxDistance, traceMask, gateVisibleChunks,
 		gateSpatialAbsence, ignoreNoShadowCast, allowReflectionOnlySurfaces,
-		statsKind, forceSpatialProbeRay, false, traversalTemporalFlags, hitData,
+		statsKind, forceSpatialProbeRay, false, visibilityOnly, traversalTemporalFlags, hitData,
 		skipLimitReached);
 }
 
-bool TraceScenePath(float3 startOrigin, float3 startDirection, float maxDistance, uint traceMask, uint mirrorBudget, uint portalBudget, bool gateVisibleChunks, bool gateSpatialAbsence, bool ignoreNoShadowCast, bool allowReflectionOnlySurfaces, uint statsKind, bool forceSpatialProbeRay, out HitData hitData, out float3 exitDirection)
+bool TraceClosestSurface(float3 startOrigin, float3 direction, float maxDistance, uint traceMask, bool gateVisibleChunks, bool gateSpatialAbsence, bool ignoreNoShadowCast, bool allowReflectionOnlySurfaces, uint statsKind, bool forceSpatialProbeRay, inout uint traversalTemporalFlags, out HitData hitData)
+{
+	return TraceClosestSurface(
+		startOrigin, direction, maxDistance, traceMask, gateVisibleChunks,
+		gateSpatialAbsence, ignoreNoShadowCast, allowReflectionOnlySurfaces,
+		statsKind, forceSpatialProbeRay, false, traversalTemporalFlags, hitData);
+}
+
+bool TraceScenePath(float3 startOrigin, float3 startDirection, float maxDistance, uint traceMask, uint mirrorBudget, uint portalBudget, bool gateVisibleChunks, bool gateSpatialAbsence, bool ignoreNoShadowCast, bool allowReflectionOnlySurfaces, uint statsKind, bool forceSpatialProbeRay, bool visibilityOnly, out HitData hitData, out float3 exitDirection)
 {
 	hitData = MakeEmptyHitData();
 	exitDirection = startDirection;
@@ -3313,15 +3345,23 @@ bool TraceScenePath(float3 startOrigin, float3 startDirection, float maxDistance
 #if defined(NRI_INDIRECT_RADIANCE_CACHE)
 	uint pathFlags = 0u;
 #endif
+	const bool directVisibilityOnly = visibilityOnly && mirrorBudget == 0u &&
+		(gTraceConstants.PortalCount == 0u || portalBudget == 0u);
 
 	[loop]
 	for (uint continuationStep = 0u; continuationStep < 32u; ++continuationStep)
 	{
-		if (!TraceClosestSurface(origin, direction, remainingDistance, traceMask, gateVisibleChunks, gateSpatialAbsence, ignoreNoShadowCast, allowReflectionOnlySurfaces, statsKind, forceSpatialProbeRay, traversalTemporalFlags, hitData))
+		if (!TraceClosestSurface(origin, direction, remainingDistance, traceMask, gateVisibleChunks, gateSpatialAbsence, ignoreNoShadowCast, allowReflectionOnlySurfaces, statsKind, forceSpatialProbeRay, directVisibilityOnly, traversalTemporalFlags, hitData))
 		{
 			hitData.temporalFlags = traversalTemporalFlags;
 			exitDirection = direction;
 			return false;
+		}
+		if (directVisibilityOnly)
+		{
+			hitData.temporalFlags = traversalTemporalFlags;
+			exitDirection = direction;
+			return true;
 		}
 
 		PortalData portalData = (PortalData)0;
@@ -3384,6 +3424,11 @@ bool TraceScenePath(float3 startOrigin, float3 startDirection, float maxDistance
 	TraceShaderProfileRecordContinuationLimit(statsKind);
 #endif
 	return false;
+}
+
+bool TraceScenePath(float3 startOrigin, float3 startDirection, float maxDistance, uint traceMask, uint mirrorBudget, uint portalBudget, bool gateVisibleChunks, bool gateSpatialAbsence, bool ignoreNoShadowCast, bool allowReflectionOnlySurfaces, uint statsKind, bool forceSpatialProbeRay, out HitData hitData, out float3 exitDirection)
+{
+	return TraceScenePath(startOrigin, startDirection, maxDistance, traceMask, mirrorBudget, portalBudget, gateVisibleChunks, gateSpatialAbsence, ignoreNoShadowCast, allowReflectionOnlySurfaces, statsKind, forceSpatialProbeRay, false, hitData, exitDirection);
 }
 
 bool TraceScenePath(float3 startOrigin, float3 startDirection, float maxDistance, uint mirrorBudget, uint portalBudget, out HitData hitData, out float3 exitDirection)
@@ -3457,8 +3502,11 @@ float ComputeSunShadow(float3 position, float3 normal, float3 lightDirection, ou
 
 float ComputeSunShadow(float3 position, float3 normal, float3 lightDirection)
 {
-	float shadowHitDistance = 0.0;
-	return ComputeSunShadow(position, normal, lightDirection, shadowHitDistance);
+	TraceShaderStatAdd(TRACE_STAT_SUN_SHADOW_CALLS, 1u);
+	HitData shadowHit = MakeEmptyHitData();
+	float3 ignoredDirection = lightDirection;
+	const bool blocked = TraceScenePath(position + normal * 0.05, lightDirection, 100000.0, NRI_TLAS_MASK_SHADOW, 0u, GetPortalTraversalDepth(), false, true, true, false, TRACE_STATS_KIND_SUN, false, true, shadowHit, ignoredDirection);
+	return blocked ? 0.0 : 1.0;
 }
 
 float ComputePointLightShadowTagged(float3 position, float3 normal, float3 lightDirection, float lightDistance, uint statsKind, bool forceSpatialProbeRay)
@@ -3472,7 +3520,7 @@ float ComputePointLightShadowTagged(float3 position, float3 normal, float3 light
 	HitData shadowHit = MakeEmptyHitData();
 	float3 ignoredDirection = lightDirection;
 	const float maxDistance = max(lightDistance - 0.05, 0.001);
-	const bool blocked = TraceScenePath(position + normal * 0.05, lightDirection, maxDistance, NRI_TLAS_MASK_SHADOW, 0u, GetPortalTraversalDepth(), false, true, true, false, statsKind, forceSpatialProbeRay, shadowHit, ignoredDirection);
+	const bool blocked = TraceScenePath(position + normal * 0.05, lightDirection, maxDistance, NRI_TLAS_MASK_SHADOW, 0u, GetPortalTraversalDepth(), false, true, true, false, statsKind, forceSpatialProbeRay, true, shadowHit, ignoredDirection);
 	return blocked ? 0.0 : 1.0;
 }
 
@@ -3503,7 +3551,7 @@ float ComputeFastPointLightShadow(float3 position, float3 normal, float3 lightDi
 	HitData shadowHit = MakeEmptyHitData();
 	uint traversalTemporalFlags = 0u;
 	const float maxDistance = max(lightDistance - 0.05, 0.001);
-	const bool blocked = TraceClosestSurface(position + normal * 0.05, lightDirection, maxDistance, NRI_TLAS_MASK_SHADOW, false, true, true, false, TRACE_STATS_KIND_FAST_EMISSIVE, forceSpatialProbeRay, traversalTemporalFlags, shadowHit);
+	const bool blocked = TraceClosestSurface(position + normal * 0.05, lightDirection, maxDistance, NRI_TLAS_MASK_SHADOW, false, true, true, false, TRACE_STATS_KIND_FAST_EMISSIVE, forceSpatialProbeRay, true, traversalTemporalFlags, shadowHit);
 	return blocked ? 0.0 : 1.0;
 }
 
