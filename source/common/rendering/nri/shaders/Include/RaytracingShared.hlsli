@@ -13,7 +13,7 @@
 #include "StaticShadingData.hlsli"
 #include "RayQueryContinuation.hlsli"
 #include "ActorSpriteWorkloads.hlsli"
-#if defined(NRI_ENABLE_PERSISTENT_VOXEL_PAGE)
+#if defined(NRI_ENABLE_PERSISTENT_VOXEL_SCENE) || defined(NRI_ENABLE_PERSISTENT_VOXEL_PAGE)
 #include "PersistentVoxelPage.hlsli"
 #endif
 
@@ -649,7 +649,8 @@ PrimitiveData GetPrimitiveData(uint dataSource, uint primitiveIndex)
 		if ((primitiveIndex & VOXEL_PAGE_BIT) != 0u)
 			return ReadVoxelPagePrimitive(gVoxelPagePrimitives, primitiveIndex);
 #endif
-		return gPersistentVoxelPrimitives[min(primitiveIndex, max(GetPersistentVoxelPrimitiveCount(), 1u) - 1u)];
+		const uint safePrim = min(primitiveIndex, max(GetPersistentVoxelPrimitiveCount(), 1u) - 1u);
+		return UnpackVoxelCompactPrimitive(gPersistentVoxelPrimitives[safePrim], safePrim, false);
 #else
 		return gDynamicPrimitives[min(primitiveIndex, max(gTraceConstants.DynamicPrimitiveCount, 1u) - 1u)];
 #endif
@@ -680,15 +681,15 @@ void GetTriangleVertices(uint dataSource, uint primitiveAddress, uint3 indices,
 			v0 = (SceneVertex)0;
 			v1 = (SceneVertex)0;
 			v2 = (SceneVertex)0;
-			if (indices.x < count) v0 = gVoxelPageVertices[indices.x];
-			if (indices.y < count) v1 = gVoxelPageVertices[indices.y];
-			if (indices.z < count) v2 = gVoxelPageVertices[indices.z];
+			if (indices.x < count) v0 = MakeVoxelSceneVertex(gVoxelPageVertices[indices.x]);
+			if (indices.y < count) v1 = MakeVoxelSceneVertex(gVoxelPageVertices[indices.y]);
+			if (indices.z < count) v2 = MakeVoxelSceneVertex(gVoxelPageVertices[indices.z]);
 			return;
 		}
 		const uint3 rows = min(indices, max(GetPersistentVoxelVertexCount(), 1u) - 1u);
-		v0 = gPersistentVoxelVertices[rows.x];
-		v1 = gPersistentVoxelVertices[rows.y];
-		v2 = gPersistentVoxelVertices[rows.z];
+		v0 = MakeVoxelSceneVertex(gPersistentVoxelVertices[rows.x]);
+		v1 = MakeVoxelSceneVertex(gPersistentVoxelVertices[rows.y]);
+		v2 = MakeVoxelSceneVertex(gPersistentVoxelVertices[rows.z]);
 		return;
 	}
 	v0 = gStaticVertices[indices.x];
@@ -709,7 +710,7 @@ SceneVertex GetVertexData(uint dataSource, uint vertexIndex)
 		if ((vertexIndex & VOXEL_PAGE_BIT) != 0u)
 			return ReadVoxelPageVertex(gVoxelPageVertices, vertexIndex);
 #endif
-		return gPersistentVoxelVertices[min(vertexIndex, max(GetPersistentVoxelVertexCount(), 1u) - 1u)];
+		return MakeVoxelSceneVertex(gPersistentVoxelVertices[min(vertexIndex, max(GetPersistentVoxelVertexCount(), 1u) - 1u)]);
 #else
 		return gDynamicVertices[vertexIndex];
 #endif

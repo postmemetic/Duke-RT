@@ -469,26 +469,33 @@ struct NRIVoxelComputeFaceRecord
 struct NRIVoxelComputeSceneVertex
 {
 	float Position[3] = {};
-	float PrevPosition[3] = {};
-	float Uv[2] = {};
 };
 
 struct NRIVoxelComputePrimitiveData
 {
-	uint32_t Indices[3] = {};
-	uint32_t MaterialIndex = 0;
-	float Uv0[2] = {};
-	float Uv1[2] = {};
-	float Uv2[2] = {};
-	float Normal[3] = {};
-	uint32_t Flags = 0;
-	uint32_t PortalIndex = UINT32_MAX;
-	uint32_t Reserved0 = UINT32_MAX;
-	uint32_t SmoothNormals[2] = {};
-	uint32_t TemporalSurfaceId[2] = {};
-	uint32_t TemporalGeneration = 0;
-	uint32_t TemporalFlags = 0;
+	uint32_t Packed = 0; // color:8 | (faceDir:3 << 8) | (shadingNormal:16 << 16)
+
+	uint32_t Color() const { return Packed & 0xffu; }
+	uint32_t FaceDir() const { return (Packed >> 8u) & 0x7u; }
+	uint32_t ShadingNormal() const { return Packed >> 16u; }
+
+	static NRIVoxelComputePrimitiveData Pack(uint32_t color, uint32_t faceDir, uint32_t shadingNormal)
+	{
+		NRIVoxelComputePrimitiveData data = {};
+		data.Packed = (color & 0xffu) | ((faceDir & 0x7u) << 8u) | ((shadingNormal & 0xffffu) << 16u);
+		return data;
+	}
 };
+
+inline uint32_t EncodeNRIVoxelFaceDirection(const float normal[3])
+{
+	const float ax = normal[0] < 0.0f ? -normal[0] : normal[0];
+	const float ay = normal[1] < 0.0f ? -normal[1] : normal[1];
+	const float az = normal[2] < 0.0f ? -normal[2] : normal[2];
+	if (ax >= ay && ax >= az) return normal[0] < 0.0f ? 0u : 1u;
+	if (az >= ay) return normal[2] >= 0.0f ? 2u : 3u;
+	return normal[1] >= 0.0f ? 4u : 5u;
+}
 
 static_assert(sizeof(NRIVoxelComputeConstants) == 48, "NRIVoxelComputeConstants must match VoxelComputeConstants.hlsli.");
 static_assert(sizeof(NRIVoxelComputeJob) == 80, "NRIVoxelComputeJob must match VoxelComputeConstants.hlsli.");
@@ -497,5 +504,5 @@ static_assert(sizeof(NRIVoxelComputeColorRunRecord) == 4, "NRIVoxelComputeColorR
 static_assert(sizeof(NRIVoxelComputeResult) == 48, "NRIVoxelComputeResult must match VoxelComputeConstants.hlsli.");
 static_assert(sizeof(NRIVoxelComputeSlabScratch) == 16, "NRIVoxelComputeSlabScratch must match VoxelComputeConstants.hlsli.");
 static_assert(sizeof(NRIVoxelComputeFaceRecord) == 56, "NRIVoxelComputeFaceRecord must match VoxelComputeConstants.hlsli.");
-static_assert(sizeof(NRIVoxelComputeSceneVertex) == 32, "NRIVoxelComputeSceneVertex must match VoxelComputeConstants.hlsli.");
-static_assert(sizeof(NRIVoxelComputePrimitiveData) == 88, "NRIVoxelComputePrimitiveData must match VoxelComputeConstants.hlsli.");
+static_assert(sizeof(NRIVoxelComputeSceneVertex) == 12, "NRIVoxelComputeSceneVertex must match VoxelComputeConstants.hlsli.");
+static_assert(sizeof(NRIVoxelComputePrimitiveData) == 4, "NRIVoxelComputePrimitiveData must match VoxelComputeConstants.hlsli.");

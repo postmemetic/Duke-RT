@@ -27,35 +27,11 @@ float3 TransformVoxelPoint(NRIVoxelComputeJob job, int x, int y, int z)
 	return float3((float)x - job.PivotX, -(float)z + job.PivotZ, -(float)y + job.PivotY);
 }
 
-NRIVoxelComputeSceneVertex MakeVertex(float3 position, float2 uv)
+NRIVoxelComputeSceneVertex MakeVertex(float3 position)
 {
 	NRIVoxelComputeSceneVertex vertex;
 	vertex.Position = position;
-	vertex.PrevPosition = position;
-	vertex.Uv = uv;
 	return vertex;
-}
-
-NRIVoxelComputePrimitiveData MakePrimitive(uint3 indices, uint materialIndex, float2 uv0, float2 uv1, float2 uv2, float3 normal, uint3 smoothNormals)
-{
-	NRIVoxelComputePrimitiveData primitive;
-	primitive.Indices = indices;
-	primitive.MaterialIndex = materialIndex;
-	primitive.Uv0 = uv0;
-	primitive.Uv1 = uv1;
-	primitive.Uv2 = uv2;
-	primitive.Normal = normal;
-	primitive.Flags = 0u;
-	primitive.PortalIndex = 0xffffffffu;
-	primitive.Reserved0 = 0xffffffffu;
-	primitive.SmoothNormals = uint2(
-		smoothNormals.x | (smoothNormals.y << 16u),
-		smoothNormals.z | 0x80000000u);
-	primitive.TemporalSurfaceId = 0u;
-	primitive.TemporalGeneration = 0u;
-	primitive.TemporalFlags = TEMPORAL_SURFACE_FLAG_LEGACY_FALLBACK |
-		(MOTION_VALIDITY_UNSUPPORTED << TEMPORAL_SURFACE_REASON_SHIFT);
-	return primitive;
 }
 
 bool EmitFace(
@@ -93,14 +69,15 @@ bool EmitFace(
 	const float normalLengthSq = dot(rawNormal, rawNormal);
 	const float3 faceNormal = normalLengthSq > 1.0e-12f ? rawNormal * rsqrt(normalLengthSq) : float3(0.0f, 1.0f, 0.0f);
 	const uint shadingNormal = hasSlab ? BuildVoxelSurfaceNormal(voxelZ, faceCullBit, slab) : PackVoxelNormal(faceNormal);
+	const uint faceDir = hasSlab ? VoxelFaceDirectionFromCullBit(faceCullBit) : VoxelFaceDirectionFromNormal(faceNormal);
 
 	const uint vertexBase = job.VertexOffset + localVertexBase;
 	const uint indexBase = job.IndexOffset + localIndexBase;
 	const uint primitiveBase = job.PrimitiveOffset + localPrimitiveBase;
-	VoxelComputeVertices[vertexBase + 0u] = MakeVertex(p0, uv);
-	VoxelComputeVertices[vertexBase + 1u] = MakeVertex(p1, uv);
-	VoxelComputeVertices[vertexBase + 2u] = MakeVertex(p2, uv);
-	VoxelComputeVertices[vertexBase + 3u] = MakeVertex(p3, uv);
+	VoxelComputeVertices[vertexBase + 0u] = MakeVertex(p0);
+	VoxelComputeVertices[vertexBase + 1u] = MakeVertex(p1);
+	VoxelComputeVertices[vertexBase + 2u] = MakeVertex(p2);
+	VoxelComputeVertices[vertexBase + 3u] = MakeVertex(p3);
 
 	const uint localIndices[6] = {
 		localVertexBase + 0u,
@@ -125,8 +102,9 @@ bool EmitFace(
 		indexHash = HashCombine(indexHash, localIndices[i]);
 	}
 
-	VoxelComputePrimitives[primitiveBase + 0u] = MakePrimitive(uint3(primitiveIndices[0], primitiveIndices[1], primitiveIndices[2]), materialIndex, uv, uv, uv, faceNormal, uint3(shadingNormal, shadingNormal, shadingNormal));
-	VoxelComputePrimitives[primitiveBase + 1u] = MakePrimitive(uint3(primitiveIndices[3], primitiveIndices[4], primitiveIndices[5]), materialIndex, uv, uv, uv, faceNormal, uint3(shadingNormal, shadingNormal, shadingNormal));
+	const NRIVoxelComputePrimitiveData packedPrimitive = PackVoxelComputePrimitive(materialIndex, faceDir, shadingNormal);
+	VoxelComputePrimitives[primitiveBase + 0u] = packedPrimitive;
+	VoxelComputePrimitives[primitiveBase + 1u] = packedPrimitive;
 
 	[unroll]
 	for (uint v = 0u; v < 4u; ++v)
@@ -135,8 +113,8 @@ bool EmitFace(
 		vertexHash = HashCombine(vertexHash, asuint(vertex.Position.x));
 		vertexHash = HashCombine(vertexHash, asuint(vertex.Position.y));
 		vertexHash = HashCombine(vertexHash, asuint(vertex.Position.z));
-		vertexHash = HashCombine(vertexHash, asuint(vertex.Uv.x));
-		vertexHash = HashCombine(vertexHash, asuint(vertex.Uv.y));
+		vertexHash = HashCombine(vertexHash, asuint(uv.x));
+		vertexHash = HashCombine(vertexHash, asuint(uv.y));
 	}
 	primitiveHash = HashCombine(primitiveHash, materialIndex);
 	primitiveHash = HashCombine(primitiveHash, primitiveIndices[0]);

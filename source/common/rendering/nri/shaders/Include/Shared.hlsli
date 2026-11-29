@@ -183,14 +183,14 @@ StructuredBuffer<ReprojectionData> gReprojectionDataBuffer : register(t18, space
 StructuredBuffer<uint> gVisibleChunkWords : register(t19, space2);
 StructuredBuffer<uint> gVisibleFlatPlaneWords : register(t20, space2);
 #if defined(NRI_ENABLE_PERSISTENT_VOXEL_SCENE)
-StructuredBuffer<SceneVertex> gPersistentVoxelVertices : register(t21, space2);
+StructuredBuffer<float3> gPersistentVoxelVertices : register(t21, space2);
 StructuredBuffer<uint> gPersistentVoxelIndices : register(t22, space2);
-StructuredBuffer<PrimitiveData> gPersistentVoxelPrimitives : register(t23, space2);
+StructuredBuffer<uint> gPersistentVoxelPrimitives : register(t23, space2);
 StructuredBuffer<MaterialData> gPersistentVoxelMaterials : register(t24, space2);
 StructuredBuffer<EmissiveMaterialResponseData> gEmissiveMaterialResponses : register(t25, space2);
 #if defined(NRI_ENABLE_PERSISTENT_VOXEL_PAGE)
-StructuredBuffer<SceneVertex> gVoxelPageVertices : register(t34, space2);
-StructuredBuffer<PrimitiveData> gVoxelPagePrimitives : register(t35, space2);
+StructuredBuffer<float3> gVoxelPageVertices : register(t34, space2);
+StructuredBuffer<uint> gVoxelPagePrimitives : register(t35, space2);
 #endif
 #endif
 StructuredBuffer<SpatialAbsenceRecord> gSpatialAbsenceRecords : register(t26, space2);

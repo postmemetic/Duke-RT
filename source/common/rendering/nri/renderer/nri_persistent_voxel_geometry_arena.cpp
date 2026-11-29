@@ -137,8 +137,8 @@ void NRIRenderer::PreSizePersistentVoxelGeometryArenas(
     { report("retained-arena"); return; }
     arena.InvalidateRuntimeExtent();
     const bool sharedQuadIndices = ShouldDirectPublishNRIVoxelComputeMeshing();
-    const uint64_t bytesPerPrimitive = 2ull * sizeof(nri_scene::SceneVertex) +
-        (sharedQuadIndices ? 0ull : 3ull * sizeof(uint32_t)) + sizeof(nri_scene::PrimitiveData);
+    const uint64_t bytesPerPrimitive = 2ull * sizeof(NRIVoxelComputeSceneVertex) +
+        (sharedQuadIndices ? 0ull : 3ull * sizeof(uint32_t)) + sizeof(NRIVoxelComputePrimitiveData);
     if (plan.overflow || (inventorySizing && pressurePlan.overflow) || plan.targetGeometryBytes == 0 ||
         plan.targetGeometryBytes > std::numeric_limits<uint64_t>::max() - (bytesPerPrimitive - 1))
     { report("estimate-overflow"); return; }
@@ -165,9 +165,9 @@ void NRIRenderer::PreSizePersistentVoxelGeometryArenas(
     uint64_t maximumPrimitives = std::min<uint64_t>(requestedPrimitives, std::numeric_limits<uint32_t>::max() / 3ull);
     if (limits.bufferMaxSize != 0)
     {
-        maximumPrimitives = std::min<uint64_t>(maximumPrimitives, limits.bufferMaxSize / (2ull * sizeof(nri_scene::SceneVertex)));
+        maximumPrimitives = std::min<uint64_t>(maximumPrimitives, limits.bufferMaxSize / (2ull * sizeof(NRIVoxelComputeSceneVertex)));
         maximumPrimitives = std::min<uint64_t>(maximumPrimitives, limits.bufferMaxSize / (3ull * sizeof(uint32_t)));
-        maximumPrimitives = std::min<uint64_t>(maximumPrimitives, limits.bufferMaxSize / sizeof(nri_scene::PrimitiveData));
+        maximumPrimitives = std::min<uint64_t>(maximumPrimitives, limits.bufferMaxSize / sizeof(NRIVoxelComputePrimitiveData));
     }
     uint64_t partialTarget = maximumPrimitives;
     if (inventorySizing)
@@ -183,19 +183,19 @@ void NRIRenderer::PreSizePersistentVoxelGeometryArenas(
     std::array<uint64_t, 3> predicted = {};
     if (inventorySizing && (bool)nri_ptvoxelstartupfamilybudget)
         families = PriceNRIVoxelStartupFamilies(*mFrameBuffer->mDevice, mFrameBuffer->mRayTracing, limits.alignmentDefault, variants);
-    constexpr std::array<uint32_t, 3> strides{sizeof(nri_scene::SceneVertex), sizeof(uint32_t), sizeof(nri_scene::PrimitiveData)};
+    constexpr std::array<uint32_t, 3> strides{sizeof(NRIVoxelComputeSceneVertex), sizeof(uint32_t), sizeof(NRIVoxelComputePrimitiveData)};
     const auto priceRows = [&](const std::array<uint64_t, 3>& rows)
     {
         LoadingWindow::Scope::ServiceIfActive();
         std::array<nri::BufferDesc, 3> candidate = {};
         candidate[0].size = rows[0] * strides[0];
-        candidate[0].structureStride = sizeof(nri_scene::SceneVertex);
+        candidate[0].structureStride = sizeof(NRIVoxelComputeSceneVertex);
         candidate[0].usage = geometryUsage;
         candidate[1].size = rows[1] * strides[1];
         candidate[1].structureStride = sizeof(uint32_t);
         candidate[1].usage = geometryUsage;
         candidate[2].size = rows[2] * strides[2];
-        candidate[2].structureStride = sizeof(nri_scene::PrimitiveData);
+        candidate[2].structureStride = sizeof(NRIVoxelComputePrimitiveData);
         candidate[2].usage = primitiveUsage;
         uint64_t candidateBytes = 0, logicalBytes = 0;
         uint64_t chargedBytes = inventorySizing ? NRIVoxelStartupAccountingAllowance : 0;

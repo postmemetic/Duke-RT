@@ -287,6 +287,8 @@ void NRIRenderer::DestroySceneBuffers()
 	DestroyBufferResource(mEmissiveTlasInstanceBuffer);
 	DestroyBufferResource(mSceneInstanceBuffer);
 	DestroyBufferResource(mPortalBuffer);
+	DestroyBufferResource(mDummyVoxelVertexBuffer);
+	DestroyBufferResource(mDummyVoxelPrimitiveBuffer);
 	DestroyBufferResource(mRuntimeLightBuffer);
 	DestroyBufferResource(mRuntimeLightTileHeaderBuffer);
 	DestroyBufferResource(mRuntimeLightTileIndexBuffer);

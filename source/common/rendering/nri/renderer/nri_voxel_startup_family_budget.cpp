@@ -35,9 +35,9 @@ NRIVoxelStartupFamilyBudget PriceNRIVoxelStartupFamilies(nri::Device& device, co
             std::max(heapAlignment, memory.alignment), cost.blas) ||
             !AccumulateNRIVoxelStartupHeapCharge(scratch, heapAlignment, cost.scratch)) return false;
         cost.geometry = uint64_t(pose.primitiveCount) *
-            (2 * sizeof(nri_scene::SceneVertex) +
+            (2 * sizeof(NRIVoxelComputeSceneVertex) +
             (ShouldDirectPublishNRIVoxelComputeMeshing() ? 0ull : 3 * sizeof(uint32_t)) +
-            sizeof(nri_scene::PrimitiveData));
+            sizeof(NRIVoxelComputePrimitiveData));
         return true;
     };
     constexpr auto maxPrices = NRIEnemyFamilyStaging::MaximumPreparedFamilies * NRIEnemyFamilyStaging::MaximumFamilyPoses;

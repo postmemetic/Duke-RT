@@ -836,6 +836,14 @@ namespace
 		geometry.indices.resize(result.IndexCount);
 		geometry.primitives.resize(result.PrimitiveCount);
 
+		static constexpr float kFaceNormals[6][3] = {
+			{ -1.0f,  0.0f,  0.0f },
+			{  1.0f,  0.0f,  0.0f },
+			{  0.0f,  0.0f,  1.0f },
+			{  0.0f,  0.0f, -1.0f },
+			{  0.0f,  1.0f,  0.0f },
+			{  0.0f, -1.0f,  0.0f }
+		};
 		for (uint32_t i = 0; i < result.VertexCountNoDedupe; ++i)
 		{
 			const NRIVoxelComputeSceneVertex& source = vertices[(uint64_t)job.vertexOffset + i];
@@ -843,11 +851,11 @@ namespace
 			target.position[0] = source.Position[0];
 			target.position[1] = source.Position[1];
 			target.position[2] = source.Position[2];
-			target.prevPosition[0] = source.PrevPosition[0];
-			target.prevPosition[1] = source.PrevPosition[1];
-			target.prevPosition[2] = source.PrevPosition[2];
-			target.uv[0] = source.Uv[0];
-			target.uv[1] = source.Uv[1];
+			target.prevPosition[0] = source.Position[0];
+			target.prevPosition[1] = source.Position[1];
+			target.prevPosition[2] = source.Position[2];
+			target.uv[0] = 0.0f;
+			target.uv[1] = 0.0f;
 		}
 
 		for (uint32_t i = 0; i < result.IndexCount; ++i)
@@ -864,33 +872,43 @@ namespace
 		{
 			const NRIVoxelComputePrimitiveData& source = primitives[(uint64_t)job.primitiveOffset + i];
 			nri_scene::PrimitiveData& target = geometry.primitives[i];
-			for (uint32_t vertex = 0; vertex < 3; ++vertex)
+			const uint32_t localVertexBase = (i & ~1u) * 2u;
+			if (localVertexBase + 3u >= result.VertexCountNoDedupe)
 			{
-				if (source.Indices[vertex] < job.vertexOffset || source.Indices[vertex] >= job.vertexOffset + result.VertexCountNoDedupe)
-				{
-					return false;
-				}
-				target.indices[vertex] = source.Indices[vertex] - job.vertexOffset;
+				return false;
 			}
-			target.materialIndex = source.MaterialIndex;
-			target.uv0[0] = source.Uv0[0];
-			target.uv0[1] = source.Uv0[1];
-			target.uv1[0] = source.Uv1[0];
-			target.uv1[1] = source.Uv1[1];
-			target.uv2[0] = source.Uv2[0];
-			target.uv2[1] = source.Uv2[1];
-			target.normal[0] = source.Normal[0];
-			target.normal[1] = source.Normal[1];
-			target.normal[2] = source.Normal[2];
-			target.flags = source.Flags;
-			target.portalIndex = source.PortalIndex;
-			target.reserved0 = source.Reserved0;
-			target.smoothNormals[0] = source.SmoothNormals[0];
-			target.smoothNormals[1] = source.SmoothNormals[1];
-			target.temporalSurfaceId[0] = source.TemporalSurfaceId[0];
-			target.temporalSurfaceId[1] = source.TemporalSurfaceId[1];
-			target.temporalGeneration = source.TemporalGeneration;
-			target.temporalFlags = source.TemporalFlags;
+			if ((i & 1u) == 0u)
+			{
+				target.indices[0] = localVertexBase + 0u;
+				target.indices[1] = localVertexBase + 1u;
+				target.indices[2] = localVertexBase + 3u;
+			}
+			else
+			{
+				target.indices[0] = localVertexBase + 1u;
+				target.indices[1] = localVertexBase + 2u;
+				target.indices[2] = localVertexBase + 3u;
+			}
+			const uint32_t color = source.Color();
+			const uint32_t faceDir = std::min(source.FaceDir(), 5u);
+			const uint32_t sn = source.ShadingNormal();
+			const float u = ((float)(color & 15u) + 0.5f) / 16.0f;
+			const float v = ((float)(color >> 4u) + 0.5f) / 16.0f;
+			target.materialIndex = color;
+			target.uv0[0] = target.uv1[0] = target.uv2[0] = u;
+			target.uv0[1] = target.uv1[1] = target.uv2[1] = v;
+			target.normal[0] = kFaceNormals[faceDir][0];
+			target.normal[1] = kFaceNormals[faceDir][1];
+			target.normal[2] = kFaceNormals[faceDir][2];
+			target.flags = 0u;
+			target.portalIndex = UINT32_MAX;
+			target.reserved0 = UINT32_MAX;
+			target.smoothNormals[0] = sn | (sn << 16u);
+			target.smoothNormals[1] = sn | 0x80000000u;
+			target.temporalSurfaceId[0] = 0u;
+			target.temporalSurfaceId[1] = 0u;
+			target.temporalGeneration = 0u;
+			target.temporalFlags = 0u;
 		}
 
 		outGenerated.geometry = std::move(geometry);

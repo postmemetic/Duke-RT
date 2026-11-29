@@ -41,17 +41,17 @@ namespace
 		if (variant.surface != nullptr)
 		{
 			return
-				(uint64_t)variant.surface->vertices.size() * (uint64_t)sizeof(nri_scene::SceneVertex) +
+				(uint64_t)variant.surface->vertices.size() * (uint64_t)sizeof(NRIVoxelComputeSceneVertex) +
 				(uint64_t)variant.surface->indices.size() * (uint64_t)sizeof(uint32_t) +
-				(uint64_t)variant.primitiveCount * (uint64_t)sizeof(nri_scene::PrimitiveData);
+				(uint64_t)variant.primitiveCount * (uint64_t)sizeof(NRIVoxelComputePrimitiveData);
 		}
 
 		const uint64_t indexBytes = ShouldDirectPublishNRIVoxelComputeMeshing() ? 0ull :
 			(uint64_t)variant.primitiveCount * 3ull * (uint64_t)sizeof(uint32_t);
 		return
-			(uint64_t)variant.primitiveCount * 2ull * (uint64_t)sizeof(nri_scene::SceneVertex) +
+			(uint64_t)variant.primitiveCount * 2ull * (uint64_t)sizeof(NRIVoxelComputeSceneVertex) +
 			indexBytes +
-			(uint64_t)variant.primitiveCount * (uint64_t)sizeof(nri_scene::PrimitiveData);
+			(uint64_t)variant.primitiveCount * (uint64_t)sizeof(NRIVoxelComputePrimitiveData);
 	}
 
 	uint64_t EstimateRawVariantGeometryBytes(const nri_scene::PrecachedVoxelRawManifestView& variant)
@@ -59,9 +59,9 @@ namespace
 		const uint64_t indexBytes = ShouldDirectPublishNRIVoxelComputeMeshing() ? 0ull :
 			(uint64_t)variant.primitiveCount * 3ull * (uint64_t)sizeof(uint32_t);
 		return
-			(uint64_t)variant.primitiveCount * 2ull * (uint64_t)sizeof(nri_scene::SceneVertex) +
+			(uint64_t)variant.primitiveCount * 2ull * (uint64_t)sizeof(NRIVoxelComputeSceneVertex) +
 			indexBytes +
-			(uint64_t)variant.primitiveCount * (uint64_t)sizeof(nri_scene::PrimitiveData);
+			(uint64_t)variant.primitiveCount * (uint64_t)sizeof(NRIVoxelComputePrimitiveData);
 	}
 
 	bool ShouldEmitPreloadTrace(const NRIVoxelComputePreloadSettings& settings)

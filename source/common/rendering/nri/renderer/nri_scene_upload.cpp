@@ -3472,8 +3472,23 @@ bool NRISceneUploadManager::UpdateSceneDataSet(
 		renderer.mSceneDataDescriptors[18] = reprojectionDescriptorBuffer.shaderView;
 		renderer.mSceneDataDescriptors[19] = visibleChunkDescriptorBuffer.shaderView;
 		renderer.mSceneDataDescriptors[20] = visibleFlatPlaneDescriptorBuffer.shaderView;
+		if (renderer.mDummyVoxelVertexBuffer.shaderView == nullptr)
+		{
+			const NRIVoxelComputeSceneVertex zeroVert = {};
+			renderer.CreateStructuredBuffer(renderer.mDummyVoxelVertexBuffer, &zeroVert,
+				static_cast<uint64_t>(sizeof(zeroVert)), static_cast<uint32_t>(sizeof(zeroVert)),
+				nri::BufferUsageBits::SHADER_RESOURCE, NRIResourceComputeShaderResourceAccess());
+		}
+		if (renderer.mDummyVoxelPrimitiveBuffer.shaderView == nullptr)
+		{
+			const NRIVoxelComputePrimitiveData zeroPrim = {};
+			renderer.CreateStructuredBuffer(renderer.mDummyVoxelPrimitiveBuffer, &zeroPrim,
+				static_cast<uint64_t>(sizeof(zeroPrim)), static_cast<uint32_t>(sizeof(zeroPrim)),
+				nri::BufferUsageBits::SHADER_RESOURCE, NRIResourceComputeShaderResourceAccess());
+		}
 		const NRIPersistentVoxelDescriptorSnapshot persistentVoxelDescriptors =
-			renderer.mPersistentVoxels.BuildDescriptorSnapshot(dynamicVertexBuffer, dynamicIndexBuffer, dynamicPrimitiveBuffer, dynamicMaterialBuffer);
+			renderer.mPersistentVoxels.BuildDescriptorSnapshot(
+				renderer.mDummyVoxelVertexBuffer, dynamicIndexBuffer, renderer.mDummyVoxelPrimitiveBuffer, dynamicMaterialBuffer);
 		renderer.mSceneDataDescriptors[21] = persistentVoxelDescriptors.vertex;
 		renderer.mSceneDataDescriptors[22] = persistentVoxelDescriptors.index;
 		renderer.mSceneDataDescriptors[23] = persistentVoxelDescriptors.primitive;

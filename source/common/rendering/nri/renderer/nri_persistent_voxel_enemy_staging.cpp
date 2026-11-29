@@ -88,8 +88,8 @@ void NRIPersistentVoxelResidency::RequestEnemyPromotionGeometry(const ActorPrese
         const auto found = meshVariantResources.find(mesh);
         if (found != meshVariantResources.end() && IsEnemyFamilyMeshReady(found->second, frame)) continue;
         if (pose.primitiveCount > settings.admitMaxBlasPrimitives) { enemyFamilyStaging.PermitPromotion(family.signature, 0); return; }
-        const uint64_t bytes = uint64_t(pose.primitiveCount) * (2 * sizeof(nri_scene::SceneVertex) +
-            (ShouldDirectPublishNRIVoxelComputeMeshing() ? 0ull : 3 * sizeof(uint32_t)) + sizeof(nri_scene::PrimitiveData));
+        const uint64_t bytes = uint64_t(pose.primitiveCount) * (2 * sizeof(NRIVoxelComputeSceneVertex) +
+            (ShouldDirectPublishNRIVoxelComputeMeshing() ? 0ull : 3 * sizeof(uint32_t)) + sizeof(NRIVoxelComputePrimitiveData));
         geometry = Add(geometry, bytes); largest = std::max(largest, bytes); sources = Add(sources, pose.rawBytes);
         if (!nextPair)
         {
@@ -148,8 +148,8 @@ bool NRIPersistentVoxelResidency::TryRestageEnemyGeometry(const ActorPresentatio
         if (!seen.insert(key).second || meshVariantResources.count(key)) continue;
         const auto* planned = NRIFindPlannedEnemyGeometry(residencyLastBuildSerial, key);
         if (!planned) return false;
-        const uint64_t size = uint64_t(planned->primitiveCount) * (2 * sizeof(nri_scene::SceneVertex) +
-            (ShouldDirectPublishNRIVoxelComputeMeshing() ? 0ull : 3 * sizeof(uint32_t)) + sizeof(nri_scene::PrimitiveData));
+        const uint64_t size = uint64_t(planned->primitiveCount) * (2 * sizeof(NRIVoxelComputeSceneVertex) +
+            (ShouldDirectPublishNRIVoxelComputeMeshing() ? 0ull : 3 * sizeof(uint32_t)) + sizeof(NRIVoxelComputePrimitiveData));
         bytes = Add(bytes, size);
         sources = Add(sources, view.rawBytes);
         largest = std::max(largest, size);
@@ -301,8 +301,8 @@ void NRIPersistentVoxelResidency::UpdateEnemyFamilyStaging(uint32_t frame,
         const uint64_t physical = mesh.vertexBuffer.memorySize + mesh.indexBuffer.memorySize + mesh.accelerationStructure.memorySize +
             mesh.shadowProxy.vertexBuffer.memorySize + mesh.shadowProxy.indexBuffer.memorySize +
             mesh.shadowProxy.accelerationStructure.memorySize + (shared ? shared->accelerationStructure.memorySize : 0);
-        const uint64_t geometry = uint64_t(mesh.vertexCapacity) * sizeof(nri_scene::SceneVertex) +
-            uint64_t(mesh.indexCapacity) * sizeof(uint32_t) + uint64_t(mesh.primitiveCapacity) * sizeof(nri_scene::PrimitiveData);
+        const uint64_t geometry = uint64_t(mesh.vertexCapacity) * sizeof(NRIVoxelComputeSceneVertex) +
+            uint64_t(mesh.indexCapacity) * sizeof(uint32_t) + uint64_t(mesh.primitiveCapacity) * sizeof(NRIVoxelComputePrimitiveData);
         const uint64_t cold = !basePins.meshes.count(item.first) && !actorDemand.WarmMeshRank(item.first, frame) ? physical : 0;
         costs.emplace(item.first, NRIEnemyStageMesh{item.first, geometry, physical, cold});
         coldPhysical = Add(coldPhysical, cold);

@@ -124,8 +124,9 @@ void NRIPersistentVoxelResidency::CapturePerfAuditCensus(uint32_t rendererFrameI
 			entry.uploadGeometry.indices.capacity() * sizeof(uint32_t) +
 			entry.uploadGeometry.primitives.capacity() * sizeof(nri_scene::PrimitiveData) +
 			entry.uploadGeometry.primitiveProvenance.capacity() * sizeof(nri_scene::SurfaceProvenance) +
+			entry.uploadGpuVertices.capacity() * sizeof(NRIVoxelComputeSceneVertex) +
 			entry.uploadGpuIndices.capacity() * sizeof(uint32_t) +
-			entry.uploadGpuPrimitives.capacity() * sizeof(nri_scene::PrimitiveData);
+			entry.uploadGpuPrimitives.capacity() * sizeof(NRIVoxelComputePrimitiveData);
 	}
 	for (const auto& actor : batch.actors)
 	{
@@ -137,10 +138,10 @@ void NRIPersistentVoxelResidency::CapturePerfAuditCensus(uint32_t rendererFrameI
 		}
 	}
 	const auto& ranges = materialRangeAllocator.Stats();
-	const uint64_t used = (uint64_t)arenaVertexCursor * sizeof(nri_scene::SceneVertex) +
-		(uint64_t)arenaIndexCursor * sizeof(uint32_t) + (uint64_t)arenaPrimitiveCursor * sizeof(nri_scene::PrimitiveData);
-	const uint64_t live = CoveredBytes(vertices, arenaVertexCursor, sizeof(nri_scene::SceneVertex)) +
-		CoveredBytes(indices, arenaIndexCursor, sizeof(uint32_t)) + CoveredBytes(primitives, arenaPrimitiveCursor, sizeof(nri_scene::PrimitiveData));
+	const uint64_t used = (uint64_t)arenaVertexCursor * sizeof(NRIVoxelComputeSceneVertex) +
+		(uint64_t)arenaIndexCursor * sizeof(uint32_t) + (uint64_t)arenaPrimitiveCursor * sizeof(NRIVoxelComputePrimitiveData);
+	const uint64_t live = CoveredBytes(vertices, arenaVertexCursor, sizeof(NRIVoxelComputeSceneVertex)) +
+		CoveredBytes(indices, arenaIndexCursor, sizeof(uint32_t)) + CoveredBytes(primitives, arenaPrimitiveCursor, sizeof(NRIVoxelComputePrimitiveData));
 	const auto compute = GetNRIVoxelComputeMemoryUsage();
 	PerfAuditSet(PerfAuditMetric::VoxelActorCount, batch.actors.size());
 	PerfAuditSet(PerfAuditMetric::VoxelActorCapacity, batch.actors.capacity());
@@ -193,15 +194,15 @@ void NRIPersistentVoxelResidency::CapturePerfAuditCensus(uint32_t rendererFrameI
 	PerfAuditSet(PerfAuditMetric::VoxelArenaUsedBytes, used);
 	PerfAuditSet(PerfAuditMetric::VoxelArenaLiveBytes, live);
 	PerfAuditSet(PerfAuditMetric::VoxelArenaDeadBytes, used - std::min(used, live));
-	const uint64_t geometryOwned = geometryRanges.VertexStats().liveRows * sizeof(nri_scene::SceneVertex) +
-		geometryRanges.IndexStats().liveRows * sizeof(uint32_t) + geometryRanges.PrimitiveStats().liveRows * sizeof(nri_scene::PrimitiveData);
+	const uint64_t geometryOwned = geometryRanges.VertexStats().liveRows * sizeof(NRIVoxelComputeSceneVertex) +
+		geometryRanges.IndexStats().liveRows * sizeof(uint32_t) + geometryRanges.PrimitiveStats().liveRows * sizeof(NRIVoxelComputePrimitiveData);
 	uint64_t quarantinedCount = 0, quarantinedBytes = 0;
 	for (const auto& range : quarantinedGeometryRanges)
 		if (geometryRanges.Owns(range))
 		{
 			++quarantinedCount;
-			quarantinedBytes += uint64_t(range.vertices.capacity) * sizeof(nri_scene::SceneVertex) +
-				uint64_t(range.indices.capacity) * sizeof(uint32_t) + uint64_t(range.primitives.capacity) * sizeof(nri_scene::PrimitiveData);
+			quarantinedBytes += uint64_t(range.vertices.capacity) * sizeof(NRIVoxelComputeSceneVertex) +
+				uint64_t(range.indices.capacity) * sizeof(uint32_t) + uint64_t(range.primitives.capacity) * sizeof(NRIVoxelComputePrimitiveData);
 		}
 	PerfAuditSet(PerfAuditMetric::VoxelGeometryRangeQuarantinedCount, quarantinedCount);
 	PerfAuditSet(PerfAuditMetric::VoxelGeometryRangeQuarantinedBytes, quarantinedBytes);
@@ -231,8 +232,8 @@ void NRIPersistentVoxelResidency::CapturePerfAuditCensus(uint32_t rendererFrameI
 	PerfAuditSet(PerfAuditMetric::VoxelGeometryOwnedBytes, geometryOwned);
 	PerfAuditSet(PerfAuditMetric::VoxelGeometryRetiringBytes, geometryOwned - std::min(geometryOwned, live));
 	PerfAuditSet(PerfAuditMetric::VoxelGeometryHoleBytes,
-		geometryRanges.VertexStats().holeRows * sizeof(nri_scene::SceneVertex) +
-		geometryRanges.IndexStats().holeRows * sizeof(uint32_t) + geometryRanges.PrimitiveStats().holeRows * sizeof(nri_scene::PrimitiveData));
+		geometryRanges.VertexStats().holeRows * sizeof(NRIVoxelComputeSceneVertex) +
+		geometryRanges.IndexStats().holeRows * sizeof(uint32_t) + geometryRanges.PrimitiveStats().holeRows * sizeof(NRIVoxelComputePrimitiveData));
 	PerfAuditSet(PerfAuditMetric::VoxelReadyZeroRefCount, readyZeroRef);
 	PerfAuditSet(PerfAuditMetric::VoxelReadyZeroRefBytes, readyZeroRefBytes);
 	PerfAuditSet(PerfAuditMetric::VoxelPinnedCount, pinned);

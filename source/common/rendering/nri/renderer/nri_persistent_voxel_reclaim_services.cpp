@@ -60,9 +60,9 @@ void NRIPersistentVoxelResidency::ReportAdmissionReclaim(const char* action, con
         (unsigned long long)geometryRanges.PrimitiveStats().holeRows, (unsigned long long)request.episode,
         request.beforeGrowth ? "true" : "false", workCpuMs,
         (unsigned long long)admissionReclaim.RecordCount(), recordsExamined, plansEvaluated,
-        (unsigned long long)(vertexBuffer.size / sizeof(nri_scene::SceneVertex)),
+        (unsigned long long)(vertexBuffer.size / sizeof(NRIVoxelComputeSceneVertex)),
         (unsigned long long)(indexBuffer.size / sizeof(uint32_t)),
-        (unsigned long long)(primitiveBuffer.size / sizeof(nri_scene::PrimitiveData)),
+        (unsigned long long)(primitiveBuffer.size / sizeof(NRIVoxelComputePrimitiveData)),
         (unsigned long long)lease.transaction, lease.vertices.offset, lease.vertices.capacity,
         (unsigned long long)lease.vertices.generation, lease.indices.offset, lease.indices.capacity,
         (unsigned long long)lease.indices.generation, lease.primitives.offset, lease.primitives.capacity,
@@ -86,8 +86,8 @@ void NRIPersistentVoxelResidency::ProcessAdmissionReclaim(uint32_t frameIndex,
     uint32_t oldest = 0;
     bool activeEpisode = false;
     bool selectedConfirmed = false;
-    const std::array<uint64_t, 3> capacity = { vertexBuffer.size / sizeof(nri_scene::SceneVertex),
-        indexBuffer.size / sizeof(uint32_t), primitiveBuffer.size / sizeof(nri_scene::PrimitiveData) };
+    const std::array<uint64_t, 3> capacity = { vertexBuffer.size / sizeof(NRIVoxelComputeSceneVertex),
+        indexBuffer.size / sizeof(uint32_t), primitiveBuffer.size / sizeof(NRIVoxelComputePrimitiveData) };
     for (auto it = records.begin(); it != records.end(); )
     {
         auto& record = it->second;

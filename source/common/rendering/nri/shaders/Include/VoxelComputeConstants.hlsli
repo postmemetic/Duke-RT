@@ -151,26 +151,37 @@ struct NRIVoxelComputeFaceRecord
 struct NRIVoxelComputeSceneVertex
 {
 	float3 Position;
-	float3 PrevPosition;
-	float2 Uv;
 };
 
 struct NRIVoxelComputePrimitiveData
 {
-	uint3 Indices;
-	uint MaterialIndex;
-	float2 Uv0;
-	float2 Uv1;
-	float2 Uv2;
-	float3 Normal;
-	uint Flags;
-	uint PortalIndex;
-	uint Reserved0;
-	uint2 SmoothNormals;
-	uint2 TemporalSurfaceId;
-	uint TemporalGeneration;
-	uint TemporalFlags;
+	uint Packed;
 };
+
+uint VoxelFaceDirectionFromCullBit(uint faceCullBit)
+{
+	if (faceCullBit == 1u) return 0u;
+	if (faceCullBit == 2u) return 1u;
+	if (faceCullBit == 4u) return 2u;
+	if (faceCullBit == 8u) return 3u;
+	if (faceCullBit == 16u) return 4u;
+	return 5u;
+}
+
+uint VoxelFaceDirectionFromNormal(float3 normal)
+{
+	const float3 a = abs(normal);
+	if (a.x >= a.y && a.x >= a.z) return normal.x < 0.0f ? 0u : 1u;
+	if (a.z >= a.y) return normal.z >= 0.0f ? 2u : 3u;
+	return normal.y >= 0.0f ? 4u : 5u;
+}
+
+NRIVoxelComputePrimitiveData PackVoxelComputePrimitive(uint color, uint faceDir, uint shadingNormal)
+{
+	NRIVoxelComputePrimitiveData primitive;
+	primitive.Packed = (color & 0xffu) | ((faceDir & 0x7u) << 8u) | ((shadingNormal & 0xffffu) << 16u);
+	return primitive;
+}
 
 NRI_ROOT_CONSTANTS(NRIVoxelComputeConstants, gVoxelComputeConstants, NRI_VOXEL_COMPUTE_ROOT_REGISTER, NRI_VOXEL_COMPUTE_SET_ROOT);
 

@@ -230,8 +230,8 @@ void NRIPersistentVoxelResidency::MaintainInactiveCache(const char* phase, uint3
             mesh.shadowProxy.vertexBuffer.memorySize + mesh.shadowProxy.indexBuffer.memorySize +
             mesh.shadowProxy.accelerationStructure.memorySize + (shared ? shared->accelerationStructure.memorySize : 0);
         const uint64_t ordinaryRangeBytes = mesh.geometryRange.overflowPage || mesh.geometryRange.runtimeExtent ? 0 :
-            uint64_t(mesh.vertexCapacity) * sizeof(nri_scene::SceneVertex) +
-            uint64_t(mesh.indexCapacity) * sizeof(uint32_t) + uint64_t(mesh.primitiveCapacity) * sizeof(nri_scene::PrimitiveData);
+            uint64_t(mesh.vertexCapacity) * sizeof(NRIVoxelComputeSceneVertex) +
+            uint64_t(mesh.indexCapacity) * sizeof(uint32_t) + uint64_t(mesh.primitiveCapacity) * sizeof(NRIVoxelComputePrimitiveData);
         const uint64_t bytes = physicalBytes + ordinaryRangeBytes;
         inactiveMeshBytes += bytes;
         const uint32_t rank = warmPolicy ? actorDemand.WarmMeshRank(pair.first, frameIndex) : 0;

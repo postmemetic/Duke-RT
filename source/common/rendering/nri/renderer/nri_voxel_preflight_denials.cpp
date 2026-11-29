@@ -87,9 +87,9 @@ bool NRIRenderer::VoxelPreflightStillDenied(const NRIVoxelPreflightDenials::Requ
     {
         if (bytes > backing.size) minimum = NRIVoxelComputeSaturatingAdd(minimum, bytes);
     };
-    stream(uint64_t(request.cursors[0]) * sizeof(nri_scene::SceneVertex), arena.vertexBuffer);
+    stream(uint64_t(request.cursors[0]) * sizeof(NRIVoxelComputeSceneVertex), arena.vertexBuffer);
     stream(uint64_t(request.cursors[1]) * sizeof(uint32_t), arena.indexBuffer);
-    stream(uint64_t(request.cursors[2]) * sizeof(nri_scene::PrimitiveData), arena.primitiveBuffer);
+    stream(uint64_t(request.cursors[2]) * sizeof(NRIVoxelComputePrimitiveData), arena.primitiveBuffer);
 
     auto& ceiling = arena.allocationBudgetCeiling;
     ceiling.SetBackoffEnabled((bool)nri_ptvoxelallocationretrybackoff);

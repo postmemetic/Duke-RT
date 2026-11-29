@@ -70,19 +70,19 @@ StructuredBuffer<PrimitiveData> gSmokeDynamicPrimitives : register(t2, space6);
 StructuredBuffer<MaterialData> gSmokeDynamicMaterials : register(t3, space6);
 StructuredBuffer<SceneInstanceData> gSmokeSceneInstances : register(t4, space6);
 StructuredBuffer<PortalData> gSmokeScenePortals : register(t5, space6);
-StructuredBuffer<PrimitiveData> gSmokePersistentPrimitives : register(t6, space6);
+StructuredBuffer<uint> gSmokePersistentPrimitives : register(t6, space6);
 StructuredBuffer<MaterialData> gSmokePersistentMaterials : register(t7, space6);
 StructuredBuffer<SceneVertex> gSmokeStaticVertices : register(t8, space6);
 StructuredBuffer<SceneVertex> gSmokeDynamicVertices : register(t9, space6);
-StructuredBuffer<SceneVertex> gSmokePersistentVertices : register(t10, space6);
+StructuredBuffer<float3> gSmokePersistentVertices : register(t10, space6);
 StructuredBuffer<EmissivePrimitiveHeaderData> gSmokeEmissivePrimitiveHeaders : register(t11, space6);
 StructuredBuffer<EmissivePrimitiveData> gSmokeEmissivePrimitives : register(t12, space6);
 StructuredBuffer<float> gSmokeEmissivePrimitiveCdf : register(t13, space6);
 StructuredBuffer<EmissiveMaterialResponseData> gSmokeEmissiveMaterialResponses : register(t14, space6);
 StructuredBuffer<SmokeSectorLightHeaderData> gSmokeSectorLightHeaders : register(t15, space6);
 StructuredBuffer<SmokeSectorLightData> gSmokeSectorLights : register(t16, space6);
-StructuredBuffer<SceneVertex> gSmokeVoxelPageVertices : register(t18, space6);
-StructuredBuffer<PrimitiveData> gSmokeVoxelPagePrimitives : register(t19, space6);
+StructuredBuffer<float3> gSmokeVoxelPageVertices : register(t18, space6);
+StructuredBuffer<uint> gSmokeVoxelPagePrimitives : register(t19, space6);
 Texture2D<float4> gSmokePaletteLookup : register(t20, space6);
 TextureCube<float4> gSmokeSkyTexture : register(t21, space6);
 Texture2D<float4> gSmokeSceneTextures[NRI_SMOKE_SCENE_TEXTURE_COUNT] : register(t22, space6);
@@ -246,7 +246,8 @@ PrimitiveData SmokeGetPrimitive(uint dataSource, uint primitiveIndex)
 			return ReadVoxelPagePrimitive(gSmokeVoxelPagePrimitives, primitiveIndex);
 		uint count, stride;
 		gSmokePersistentPrimitives.GetDimensions(count, stride);
-		return gSmokePersistentPrimitives[min(primitiveIndex, max(count, 1u) - 1u)];
+		const uint safePrim = min(primitiveIndex, max(count, 1u) - 1u);
+		return UnpackVoxelCompactPrimitive(gSmokePersistentPrimitives[safePrim], safePrim, false);
 	}
 	uint count, stride;
 	gSmokeStaticPrimitives.GetDimensions(count, stride);
@@ -695,7 +696,7 @@ SceneVertex SmokeGetVertex(uint dataSource, uint vertexIndex)
 		if ((vertexIndex & VOXEL_PAGE_BIT) != 0u)
 			return ReadVoxelPageVertex(gSmokeVoxelPageVertices, vertexIndex);
 		gSmokePersistentVertices.GetDimensions(count, stride);
-		return gSmokePersistentVertices[min(vertexIndex, max(count, 1u) - 1u)];
+		return MakeVoxelSceneVertex(gSmokePersistentVertices[min(vertexIndex, max(count, 1u) - 1u)]);
 	}
 	gSmokeStaticVertices.GetDimensions(count, stride);
 	return gSmokeStaticVertices[min(vertexIndex, max(count, 1u) - 1u)];

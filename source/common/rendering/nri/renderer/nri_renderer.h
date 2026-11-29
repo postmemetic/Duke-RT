@@ -2866,6 +2866,8 @@ private:
 	NRIWorldTlasFrameSlots mWorldTlasFrameSlots;
 	NRIBufferResource mSceneInstanceBuffer;
 	NRIBufferResource mPortalBuffer;
+	NRIBufferResource mDummyVoxelVertexBuffer;
+	NRIBufferResource mDummyVoxelPrimitiveBuffer;
 	NRIBufferResource mRuntimeLightBuffer;
 	NRIBufferResource mRuntimeLightTileHeaderBuffer;
 	NRIBufferResource mRuntimeLightTileIndexBuffer;

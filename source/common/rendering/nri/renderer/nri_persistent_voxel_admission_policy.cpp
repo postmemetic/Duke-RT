@@ -185,9 +185,9 @@ NRIVoxelOptionalGrowth::Replacement NRIPersistentVoxelResidency::GeometryGrowthR
         replacement.oldBytes = NRIVoxelComputeSaturatingAdd(replacement.oldBytes, backing.memorySize);
         replacement.minimumBytes = NRIVoxelComputeSaturatingAdd(replacement.minimumBytes, required);
     };
-    stream(vertexBuffer, uint64_t(arenaVertexCursor) * sizeof(nri_scene::SceneVertex));
+    stream(vertexBuffer, uint64_t(arenaVertexCursor) * sizeof(NRIVoxelComputeSceneVertex));
     stream(indexBuffer, uint64_t(arenaIndexCursor) * sizeof(uint32_t));
-    stream(primitiveBuffer, uint64_t(arenaPrimitiveCursor) * sizeof(nri_scene::PrimitiveData));
+    stream(primitiveBuffer, uint64_t(arenaPrimitiveCursor) * sizeof(NRIVoxelComputePrimitiveData));
     return replacement;
 }
 

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "nri_shader_contracts.h"
 #include "nri_voxel_admission_scheduler.h"
 #include "nri_persistent_voxel_actor_index.h"
 #include "nri_persistent_voxel_actor_demand.h"
@@ -277,8 +278,9 @@ struct PersistentVoxelAdmissionEntry
 	uint64_t allocationRetryTick = 0;
 	NRIBufferResource directBlasScratchBuffer;
 	nri_scene::GeometryData uploadGeometry;
+	std::vector<NRIVoxelComputeSceneVertex> uploadGpuVertices;
 	std::vector<uint32_t> uploadGpuIndices;
-	std::vector<nri_scene::PrimitiveData> uploadGpuPrimitives;
+	std::vector<NRIVoxelComputePrimitiveData> uploadGpuPrimitives;
 	PersistentVoxelMeshVariantResource uploadMeshResource;
 	PersistentVoxelMaterialVariantResource uploadMaterialResource;
 	const char* lastReason = "none";

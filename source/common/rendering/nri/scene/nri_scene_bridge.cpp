@@ -24,6 +24,7 @@
 #include "nri_voxel_palette_policy.h"
 #include "nri_voxel_actor_cache_maintenance.h"
 #include "../renderer/nri_voxel_compute_meshing.h"
+#include "../renderer/nri_shader_contracts.h"
 
 #include "actor_lifecycle_journal.h"
 #include "actor_presentation_snapshot.h"
@@ -4455,9 +4456,14 @@ namespace
 				if (model == nullptr) return false;
 				FVoxelRawMeshStats raw;
 				known = QueryNRIVoxelComputeRawSourceArchiveStats(model, raw);
-				if (known) bytes = uint64_t(raw.adjacencySurfaceVertexCount) * sizeof(SceneVertex) +
-					uint64_t(raw.adjacencySurfaceIndexCount) * sizeof(uint32_t) +
-					uint64_t(raw.adjacencySurfaceFaceCount) * 2 * sizeof(PrimitiveData);
+				if (known)
+				{
+					const uint64_t indexBytes = ShouldDirectPublishNRIVoxelComputeMeshing() ? 0ull :
+						uint64_t(raw.adjacencySurfaceIndexCount) * sizeof(uint32_t);
+					bytes = uint64_t(raw.adjacencySurfaceVertexCount) * sizeof(NRIVoxelComputeSceneVertex) +
+						indexBytes +
+						uint64_t(raw.adjacencySurfaceFaceCount) * 2ull * sizeof(NRIVoxelComputePrimitiveData);
+				}
 				return true;
 			});
 		for (uint32_t order = 0; order < prioritizedFamilies.size(); ++order)

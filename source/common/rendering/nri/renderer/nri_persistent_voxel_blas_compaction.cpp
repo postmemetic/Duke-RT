@@ -175,9 +175,9 @@ bool NRIRenderer::PumpPersistentVoxelBlasCompaction(uint64_t buildSerial)
 			geometry.flags = nri::BottomLevelGeometryBits::OPAQUE_GEOMETRY;
 			geometry.type = nri::BottomLevelGeometryType::TRIANGLES;
 			geometry.triangles.vertexBuffer = source.buildVertexBuffer;
-			geometry.triangles.vertexOffset = (uint64_t)source.buildVertexOffset * sizeof(nri_scene::SceneVertex);
+			geometry.triangles.vertexOffset = (uint64_t)source.buildVertexOffset * sizeof(NRIVoxelComputeSceneVertex);
 			geometry.triangles.vertexNum = source.buildVertexCount;
-			geometry.triangles.vertexStride = sizeof(nri_scene::SceneVertex);
+			geometry.triangles.vertexStride = sizeof(NRIVoxelComputeSceneVertex);
 			geometry.triangles.vertexFormat = nri::Format::RGB32_SFLOAT;
 			geometry.triangles.indexBuffer = source.buildIndexBuffer;
 			geometry.triangles.indexOffset = (uint64_t)source.buildIndexOffset * sizeof(uint32_t);

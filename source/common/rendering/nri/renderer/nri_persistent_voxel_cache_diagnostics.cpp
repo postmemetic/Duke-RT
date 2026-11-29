@@ -140,9 +140,9 @@ void NRIPersistentVoxelResidency::TraceGeometryLease(const char* action, uint64_
         range.vertices.capacity, range.indices.capacity, range.primitives.capacity,
         U64(geometryRanges.VertexStats().cursorRows), U64(geometryRanges.IndexStats().cursorRows),
         U64(geometryRanges.PrimitiveStats().cursorRows),
-        U64((range.runtimeExtent ? runtimeExtent.physicalBytes[0] : vertexBuffer.size) / sizeof(nri_scene::SceneVertex)),
+        U64((range.runtimeExtent ? runtimeExtent.physicalBytes[0] : vertexBuffer.size) / sizeof(NRIVoxelComputeSceneVertex)),
         U64((range.runtimeExtent ? runtimeExtent.physicalBytes[1] : indexBuffer.size) / sizeof(uint32_t)),
-        U64((range.runtimeExtent ? runtimeExtent.physicalBytes[2] : primitiveBuffer.size) / sizeof(nri_scene::PrimitiveData)));
+        U64((range.runtimeExtent ? runtimeExtent.physicalBytes[2] : primitiveBuffer.size) / sizeof(NRIVoxelComputePrimitiveData)));
     PerfAuditWriteEvent("voxel_geometry_lease", PerfAuditCurrentToken(), fields);
 }
 
@@ -171,9 +171,9 @@ void NRIPersistentVoxelResidency::TraceMeshLifecycle(uint64_t key, uint32_t fram
     const auto& mesh = it->second;
     const auto demand = GeometryGrowthDemand(key, frameIndex);
     const auto& range = mesh.geometryRange;
-    const uint64_t geometryBytes = uint64_t(range.vertices.capacity) * sizeof(nri_scene::SceneVertex) +
+    const uint64_t geometryBytes = uint64_t(range.vertices.capacity) * sizeof(NRIVoxelComputeSceneVertex) +
         uint64_t(range.indices.capacity) * sizeof(uint32_t) +
-        uint64_t(range.primitives.capacity) * sizeof(nri_scene::PrimitiveData);
+        uint64_t(range.primitives.capacity) * sizeof(NRIVoxelComputePrimitiveData);
     char fields[896];
     std::snprintf(fields, sizeof(fields), "\"renderer_frame\":%u,\"map_generation\":%u,\"mesh_key\":%llu,"
         "\"material_key\":%llu,\"action\":\"%s\",\"cause\":\"%s\",\"generation\":%llu,\"page\":%s,"

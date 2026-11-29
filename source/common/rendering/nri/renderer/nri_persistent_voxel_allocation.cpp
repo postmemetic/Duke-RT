@@ -88,7 +88,7 @@ nri::BottomLevelGeometryDesc BuildNRIVoxelAllocationGeometry(uint32_t vertices, 
     geometry.type = nri::BottomLevelGeometryType::TRIANGLES;
     geometry.triangles.vertexBuffer = nri::HAS_BUFFER;
     geometry.triangles.vertexNum = vertices;
-    geometry.triangles.vertexStride = sizeof(nri_scene::SceneVertex);
+    geometry.triangles.vertexStride = sizeof(NRIVoxelComputeSceneVertex);
     geometry.triangles.vertexFormat = nri::Format::RGB32_SFLOAT;
     geometry.triangles.indexBuffer = nri::HAS_BUFFER;
     geometry.triangles.indexNum = indices;
@@ -235,8 +235,8 @@ NRIPersistentVoxelAllocationResult NRIRenderer::PreparePersistentVoxelGeometryAl
     const std::array<uint32_t, 3> requestedRows = { vertexCount, arenaIndexRows, primitiveCount };
     const bool overflow = mesh.geometryRange.overflowPage;
     if (overflow && (privateBuildInputs || !arena.overflowPage.Owns(mesh.geometryRange))) return Result::RequirementsUnavailable;
-    const std::array<uint64_t, 3> endBytes{uint64_t(arena.arenaVertexCursor) * sizeof(nri_scene::SceneVertex),
-        uint64_t(arena.arenaIndexCursor) * sizeof(uint32_t), uint64_t(arena.arenaPrimitiveCursor) * sizeof(nri_scene::PrimitiveData)};
+    const std::array<uint64_t, 3> endBytes{uint64_t(arena.arenaVertexCursor) * sizeof(NRIVoxelComputeSceneVertex),
+        uint64_t(arena.arenaIndexCursor) * sizeof(uint32_t), uint64_t(arena.arenaPrimitiveCursor) * sizeof(NRIVoxelComputePrimitiveData)};
     const bool extentUse = mesh.geometryRange.runtimeExtent;
     if (extentUse && (privateBuildInputs || familyRecovery || !arena.runtimeExtent.Owns(mesh.geometryRange)))
         return Result::RequirementsUnavailable;
@@ -458,12 +458,12 @@ NRIPersistentVoxelAllocationResult NRIRenderer::PreparePersistentVoxelGeometryAl
         overflow ? &arena.overflowPrimitive : &arena.primitiveBuffer,
         privateBuildInputs ? &mesh.vertexBuffer : nullptr, privateBuildInputs ? &mesh.indexBuffer : nullptr, &scratch };
     const std::array<uint64_t, 6> required = {
-        (overflow ? vertexCount : extentUse ? uint64_t(mesh.vertexOffset) + vertexCount : arena.arenaVertexCursor) * sizeof(nri_scene::SceneVertex),
+        (overflow ? vertexCount : extentUse ? uint64_t(mesh.vertexOffset) + vertexCount : arena.arenaVertexCursor) * sizeof(NRIVoxelComputeSceneVertex),
         (overflow ? arenaIndexRows : extentUse ? uint64_t(mesh.indexOffset) + arenaIndexRows : arena.arenaIndexCursor) * sizeof(uint32_t),
-        (overflow ? primitiveCount : extentUse ? uint64_t(mesh.primitiveOffset) + primitiveCount : arena.arenaPrimitiveCursor) * sizeof(nri_scene::PrimitiveData),
-        uint64_t(vertexCount) * sizeof(nri_scene::SceneVertex), uint64_t(indexCount) * sizeof(uint32_t), scratchBytes };
-    const std::array<uint32_t, 6> strides = { sizeof(nri_scene::SceneVertex), sizeof(uint32_t),
-        sizeof(nri_scene::PrimitiveData), sizeof(nri_scene::SceneVertex), sizeof(uint32_t), 16 };
+        (overflow ? primitiveCount : extentUse ? uint64_t(mesh.primitiveOffset) + primitiveCount : arena.arenaPrimitiveCursor) * sizeof(NRIVoxelComputePrimitiveData),
+        uint64_t(vertexCount) * sizeof(NRIVoxelComputeSceneVertex), uint64_t(indexCount) * sizeof(uint32_t), scratchBytes };
+    const std::array<uint32_t, 6> strides = { sizeof(NRIVoxelComputeSceneVertex), sizeof(uint32_t),
+        sizeof(NRIVoxelComputePrimitiveData), sizeof(NRIVoxelComputeSceneVertex), sizeof(uint32_t), 16 };
     const std::array<nri::BufferUsageBits, 6> usages = { geometryUsage, geometryUsage, primitiveUsage,
         privateUsage, privateUsage, nri::BufferUsageBits::SCRATCH_BUFFER };
     std::array<nri::BufferDesc, 6> descriptors = {};
@@ -958,7 +958,7 @@ bool NRIRenderer::BuildPreparedPersistentVoxelBottomLevel(const NRIBufferResourc
     // Budget contraction cannot cause an extra allocation at this build boundary.
     auto geometry = BuildNRIVoxelAllocationGeometry(vertexCount, indexCount);
     geometry.triangles.vertexBuffer = vertices.buffer;
-    geometry.triangles.vertexOffset = uint64_t(vertexOffset) * sizeof(nri_scene::SceneVertex);
+    geometry.triangles.vertexOffset = uint64_t(vertexOffset) * sizeof(NRIVoxelComputeSceneVertex);
     geometry.triangles.indexBuffer = indices.buffer;
     geometry.triangles.indexOffset = uint64_t(indexOffset) * sizeof(uint32_t);
     nri::BuildBottomLevelAccelerationStructureDesc build = {};

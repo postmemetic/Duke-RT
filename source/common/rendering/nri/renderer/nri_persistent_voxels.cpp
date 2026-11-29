@@ -205,18 +205,72 @@ uint64_t EstimatePersistentVoxelActorUploadBytes(const nri_scene::PersistentVoxe
 		{
 			return 0;
 		}
-		const uint64_t vertexBytes = (uint64_t)cacheEntry.primitiveCount * 2ull * sizeof(nri_scene::SceneVertex);
-		const uint64_t indexBytes = (uint64_t)cacheEntry.primitiveCount * 3ull * sizeof(uint32_t);
-		const uint64_t primitiveBytes = (uint64_t)cacheEntry.primitiveCount * sizeof(nri_scene::PrimitiveData);
+		const uint64_t vertexBytes = (uint64_t)cacheEntry.primitiveCount * 2ull * sizeof(NRIVoxelComputeSceneVertex);
+		const uint64_t indexBytes = ShouldDirectPublishNRIVoxelComputeMeshing() ? 0ull :
+			(uint64_t)cacheEntry.primitiveCount * 3ull * sizeof(uint32_t);
+		const uint64_t primitiveBytes = (uint64_t)cacheEntry.primitiveCount * sizeof(NRIVoxelComputePrimitiveData);
 		const uint64_t materialBytes = sizeof(nri_scene::MaterialData);
 		return vertexBytes + indexBytes + primitiveBytes + materialBytes;
 	}
 
-	const uint64_t vertexBytes = (uint64_t)cacheEntry.surface->vertices.size() * sizeof(nri_scene::SceneVertex);
+	const uint64_t vertexBytes = (uint64_t)cacheEntry.primitiveCount * 2ull * sizeof(NRIVoxelComputeSceneVertex);
 	const uint64_t indexBytes = (uint64_t)cacheEntry.surface->indices.size() * sizeof(uint32_t);
-	const uint64_t primitiveBytes = (uint64_t)cacheEntry.primitiveCount * sizeof(nri_scene::PrimitiveData);
+	const uint64_t primitiveBytes = (uint64_t)cacheEntry.primitiveCount * sizeof(NRIVoxelComputePrimitiveData);
 	const uint64_t materialBytes = sizeof(nri_scene::MaterialData);
 	return vertexBytes + indexBytes + primitiveBytes + materialBytes;
+}
+
+void PackCpuVoxelCompactGeometry(
+	const nri_scene::GeometryData& source,
+	std::vector<NRIVoxelComputeSceneVertex>& outVertices,
+	std::vector<uint32_t>& outIndices,
+	std::vector<NRIVoxelComputePrimitiveData>& outPrimitives)
+{
+	const size_t primCount = source.primitives.size();
+	const size_t quadCount = (primCount + 1u) / 2u;
+	outVertices.resize(quadCount * 4u);
+	outIndices.resize(primCount * 3u);
+	outPrimitives.resize(primCount);
+	auto copyPos = [&](uint32_t srcIdx) -> NRIVoxelComputeSceneVertex
+	{
+		NRIVoxelComputeSceneVertex v = {};
+		if (srcIdx < source.vertices.size())
+		{
+			v.Position[0] = source.vertices[srcIdx].position[0];
+			v.Position[1] = source.vertices[srcIdx].position[1];
+			v.Position[2] = source.vertices[srcIdx].position[2];
+		}
+		return v;
+	};
+	for (size_t q = 0; q < quadCount; ++q)
+	{
+		const size_t p0 = q * 2u;
+		const size_t p1 = p0 + 1u;
+		const auto& t0 = source.primitives[p0];
+		const uint32_t vb = (uint32_t)(q * 4u);
+		outVertices[vb + 0u] = copyPos(t0.indices[0]);
+		outVertices[vb + 1u] = copyPos(t0.indices[1]);
+		outVertices[vb + 3u] = copyPos(t0.indices[2]);
+		outIndices[p0 * 3u + 0u] = vb + 0u;
+		outIndices[p0 * 3u + 1u] = vb + 1u;
+		outIndices[p0 * 3u + 2u] = vb + 3u;
+		const uint32_t sn0 = t0.smoothNormals[0] & 0xffffu;
+		outPrimitives[p0] = NRIVoxelComputePrimitiveData::Pack(t0.materialIndex, EncodeNRIVoxelFaceDirection(t0.normal), sn0);
+		if (p1 < primCount)
+		{
+			const auto& t1 = source.primitives[p1];
+			outVertices[vb + 2u] = copyPos(t1.indices[1]);
+			outIndices[p1 * 3u + 0u] = vb + 1u;
+			outIndices[p1 * 3u + 1u] = vb + 2u;
+			outIndices[p1 * 3u + 2u] = vb + 3u;
+			const uint32_t sn1 = t1.smoothNormals[0] & 0xffffu;
+			outPrimitives[p1] = NRIVoxelComputePrimitiveData::Pack(t1.materialIndex, EncodeNRIVoxelFaceDirection(t1.normal), sn1);
+		}
+		else
+		{
+			outVertices[vb + 2u] = outVertices[vb + 3u];
+		}
+	}
 }
 
 void FillPersistentVoxelMeshBounds(const std::vector<nri_scene::SceneVertex>& vertices, PersistentVoxelMeshVariantResource& meshResource)
@@ -4093,9 +4147,9 @@ NRIPersistentVoxelMemoryUsage NRIPersistentVoxelResidency::GetMemoryUsage() cons
 	usage.arenaIndexCommittedBytes = indexBuffer.memorySize;
 	usage.arenaPrimitiveCommittedBytes = primitiveBuffer.memorySize;
 	usage.arenaMaterialCommittedBytes = materialBuffer.memorySize;
-	usage.arenaVertexUsedBytes = (uint64_t)arenaVertexCursor * sizeof(nri_scene::SceneVertex);
+	usage.arenaVertexUsedBytes = (uint64_t)arenaVertexCursor * sizeof(NRIVoxelComputeSceneVertex);
 	usage.arenaIndexUsedBytes = (uint64_t)arenaIndexCursor * sizeof(uint32_t);
-	usage.arenaPrimitiveUsedBytes = (uint64_t)arenaPrimitiveCursor * sizeof(nri_scene::PrimitiveData);
+	usage.arenaPrimitiveUsedBytes = (uint64_t)arenaPrimitiveCursor * sizeof(NRIVoxelComputePrimitiveData);
 	usage.arenaMaterialUsedBytes = materialRangeAllocator.Stats().cursorRows * sizeof(nri_scene::MaterialData);
 	accumulateBuffer(overflowVertex, usage.sceneBufferBytes);
 	accumulateBuffer(overflowIndex, usage.sceneBufferBytes);
@@ -4138,8 +4192,9 @@ NRIPersistentVoxelMemoryUsage NRIPersistentVoxelResidency::GetMemoryUsage() cons
 			(uint64_t)entry.uploadGeometry.vertices.capacity() * sizeof(nri_scene::SceneVertex) +
 			(uint64_t)entry.uploadGeometry.indices.capacity() * sizeof(uint32_t) +
 			(uint64_t)entry.uploadGeometry.primitives.capacity() * sizeof(nri_scene::PrimitiveData) +
+			(uint64_t)entry.uploadGpuVertices.capacity() * sizeof(NRIVoxelComputeSceneVertex) +
 			(uint64_t)entry.uploadGpuIndices.capacity() * sizeof(uint32_t) +
-			(uint64_t)entry.uploadGpuPrimitives.capacity() * sizeof(nri_scene::PrimitiveData);
+			(uint64_t)entry.uploadGpuPrimitives.capacity() * sizeof(NRIVoxelComputePrimitiveData);
 	}
 	const NRIPersistentVoxelSharedBlasFrameStats& sharedStats = sharedBlasCache.LastFrameStats();
 	usage.sharedBlasBytes = sharedStats.residentBytes;
@@ -5719,6 +5774,7 @@ bool NRIPersistentVoxelResidency::AdmitVariantResource(
 		entry.uploadMaterialResource = {};
 		entry.uploadGeometry = {};
 		entry.uploadGpuIndices.clear();
+		entry.uploadGpuVertices.clear();
 		entry.uploadGpuPrimitives.clear();
 		entry.uploadPrepared = false;
 		entry.vertexBytesUploaded = 0;
@@ -5775,9 +5831,9 @@ bool NRIPersistentVoxelResidency::AdmitVariantResource(
 		const uint32_t abandonedPrimitiveCapacity = entry.uploadMeshResource.primitiveCapacity;
 		if (submittedDirectReservation)
 			PerfAuditAdd(PerfAuditMetric::VoxelArenaAbandonedBytes,
-				(uint64_t)abandonedVertexCapacity * sizeof(nri_scene::SceneVertex) +
+				(uint64_t)abandonedVertexCapacity * sizeof(NRIVoxelComputeSceneVertex) +
 				(uint64_t)abandonedIndexCapacity * sizeof(uint32_t) +
-				(uint64_t)abandonedPrimitiveCapacity * sizeof(nri_scene::PrimitiveData));
+				(uint64_t)abandonedPrimitiveCapacity * sizeof(NRIVoxelComputePrimitiveData));
 		cleanupPendingUpload();
 		if (loadingTraceLevel >= 1 || voxelStatsEnabled)
 		{
@@ -5966,15 +6022,15 @@ bool NRIPersistentVoxelResidency::AdmitVariantResource(
 		schedulerRequest.pairKey = entry.pairKey;
 		schedulerRequest.materialKey = variant.materialKeyHash;
 		schedulerRequest.reservation.vertexCapacity = std::max(1u, variant.primitiveCount * 2u);
-		schedulerRequest.reservation.indexCapacity = std::max(1u, variant.primitiveCount * 3u);
+		schedulerRequest.reservation.indexCapacity = ShouldDirectPublishNRIVoxelComputeMeshing() ? 1u : std::max(1u, variant.primitiveCount * 3u);
 		schedulerRequest.reservation.primitiveCapacity = variant.primitiveCount;
 		schedulerRequest.reservation.materialBindingCapacity = 256;
 		schedulerRequest.reservation.vertexBytes =
-			(uint64_t)schedulerRequest.reservation.vertexCapacity * sizeof(nri_scene::SceneVertex);
+			(uint64_t)schedulerRequest.reservation.vertexCapacity * sizeof(NRIVoxelComputeSceneVertex);
 		schedulerRequest.reservation.indexBytes =
 			(uint64_t)schedulerRequest.reservation.indexCapacity * sizeof(uint32_t);
 		schedulerRequest.reservation.primitiveBytes =
-			(uint64_t)variant.primitiveCount * sizeof(nri_scene::PrimitiveData);
+			(uint64_t)variant.primitiveCount * sizeof(NRIVoxelComputePrimitiveData);
 		schedulerRequest.reservation.materialBytes =
 			(uint64_t)schedulerRequest.reservation.materialBindingCapacity * sizeof(nri_scene::MaterialData);
 		schedulerRequest.reservation.blasBytes = (uint64_t)variant.primitiveCount * 64ull;
@@ -6107,6 +6163,7 @@ bool NRIPersistentVoxelResidency::AdmitVariantResource(
 		entry.uploadMaterialResource = {};
 		entry.uploadGeometry = {};
 		entry.uploadGpuIndices.clear();
+		entry.uploadGpuVertices.clear();
 		entry.uploadGpuPrimitives.clear();
 		entry.uploadPrepared = false;
 		entry.uploadGeometryFromCompute = false;
@@ -6263,9 +6320,9 @@ bool NRIPersistentVoxelResidency::AdmitVariantResource(
 						entry.uploadMeshResource.primitiveCapacity);
 				}
 				PerfAuditAdd(PerfAuditMetric::VoxelArenaAbandonedBytes,
-					(uint64_t)entry.uploadMeshResource.vertexCapacity * sizeof(nri_scene::SceneVertex) +
+					(uint64_t)entry.uploadMeshResource.vertexCapacity * sizeof(NRIVoxelComputeSceneVertex) +
 					(uint64_t)entry.uploadMeshResource.indexCapacity * sizeof(uint32_t) +
-					(uint64_t)entry.uploadMeshResource.primitiveCapacity * sizeof(nri_scene::PrimitiveData));
+					(uint64_t)entry.uploadMeshResource.primitiveCapacity * sizeof(NRIVoxelComputePrimitiveData));
 				services.RetireSchedulerReservation(TerminalizeAdmissionSchedulerToken(entry, true));
 				CancelNRIVoxelComputeDirectPublication(meshResourceKey, entry.directComputeGeneration);
 				services.RetireGeometryRange(entry.uploadMeshResource.geometryRange);
@@ -6407,9 +6464,9 @@ bool NRIPersistentVoxelResidency::AdmitVariantResource(
 					entry.uploadMeshResource.primitiveCapacity);
 			}
 			PerfAuditAdd(PerfAuditMetric::VoxelArenaAbandonedBytes,
-				(uint64_t)entry.uploadMeshResource.vertexCapacity * sizeof(nri_scene::SceneVertex) +
+				(uint64_t)entry.uploadMeshResource.vertexCapacity * sizeof(NRIVoxelComputeSceneVertex) +
 				(uint64_t)entry.uploadMeshResource.indexCapacity * sizeof(uint32_t) +
-				(uint64_t)entry.uploadMeshResource.primitiveCapacity * sizeof(nri_scene::PrimitiveData));
+				(uint64_t)entry.uploadMeshResource.primitiveCapacity * sizeof(NRIVoxelComputePrimitiveData));
 			CancelNRIVoxelComputeDirectPublication(meshResourceKey, entry.directComputeGeneration);
 			services.RetireGeometryRange(entry.uploadMeshResource.geometryRange);
 			services.RetireAccelerationStructure(entry.uploadMeshResource.accelerationStructure);
@@ -6771,8 +6828,8 @@ bool NRIPersistentVoxelResidency::AdmitVariantResource(
 			services.RetireGeometryRange(previousRange);
 			if (allocation == NRIPersistentVoxelAllocationResult::Disabled && (!services.EnsureArenaBuffer(
 					vertexBuffer,
-					(uint64_t)arenaVertexCursor * sizeof(nri_scene::SceneVertex),
-					sizeof(nri_scene::SceneVertex),
+					(uint64_t)arenaVertexCursor * sizeof(NRIVoxelComputeSceneVertex),
+					sizeof(NRIVoxelComputeSceneVertex),
 					NRIResourceFlags(NRIResourceFlags(nri::BufferUsageBits::SHADER_RESOURCE, nri::BufferUsageBits::SHADER_RESOURCE_STORAGE), nri::BufferUsageBits::ACCELERATION_STRUCTURE_BUILD_INPUT),
 					PersistentVoxelComputeShaderResourceAccess()) ||
 				!services.EnsureArenaBuffer(
@@ -6783,8 +6840,8 @@ bool NRIPersistentVoxelResidency::AdmitVariantResource(
 					PersistentVoxelComputeShaderResourceAccess()) ||
 				!services.EnsureArenaBuffer(
 					primitiveBuffer,
-					(uint64_t)arenaPrimitiveCursor * sizeof(nri_scene::PrimitiveData),
-					sizeof(nri_scene::PrimitiveData),
+					(uint64_t)arenaPrimitiveCursor * sizeof(NRIVoxelComputePrimitiveData),
+					sizeof(NRIVoxelComputePrimitiveData),
 					NRIResourceFlags(nri::BufferUsageBits::SHADER_RESOURCE, nri::BufferUsageBits::SHADER_RESOURCE_STORAGE),
 					PersistentVoxelComputeShaderResourceAccess())))
 			{
@@ -7001,41 +7058,36 @@ bool NRIPersistentVoxelResidency::AdmitVariantResource(
 		PersistentVoxelMeshVariantResource& meshResource = entry.uploadMeshResource;
 		const auto oldRange = meshResource.geometryRange;
 		NRIPersistentVoxelGeometryRangeHandle previousRange;
-		if (entry.uploadGeometry.vertices.size() > UINT32_MAX || entry.uploadGeometry.indices.size() > UINT32_MAX ||
-			entry.uploadGeometry.primitives.size() > UINT32_MAX ||
-			!AllocateGeometryRange(meshResource, meshResourceKey, (uint32_t)entry.uploadGeometry.vertices.size(),
-				(uint32_t)entry.uploadGeometry.indices.size(), (uint32_t)entry.uploadGeometry.primitives.size(), previousRange))
+		std::vector<uint32_t> localCompactIndices;
+		PackCpuVoxelCompactGeometry(entry.uploadGeometry, entry.uploadGpuVertices, localCompactIndices, entry.uploadGpuPrimitives);
+		if (entry.uploadGpuVertices.size() > UINT32_MAX || localCompactIndices.size() > UINT32_MAX ||
+			entry.uploadGpuPrimitives.size() > UINT32_MAX ||
+			!AllocateGeometryRange(meshResource, meshResourceKey, (uint32_t)entry.uploadGpuVertices.size(),
+				(uint32_t)localCompactIndices.size(), (uint32_t)entry.uploadGpuPrimitives.size(), previousRange))
 			return rollbackAdmission("geometry-range-allocation-failed", "reserve");
 		meshResource.resourceKey = meshResourceKey;
 		const auto allocation = services.PrepareGeometryAllocation(meshResource, nullptr,
-			(uint32_t)entry.uploadGeometry.vertices.size(), (uint32_t)entry.uploadGeometry.indices.size(),
-			(uint32_t)entry.uploadGeometry.primitives.size(), true, allocationIntent(oldRange));
+			(uint32_t)entry.uploadGpuVertices.size(), (uint32_t)localCompactIndices.size(),
+			(uint32_t)entry.uploadGpuPrimitives.size(), true, allocationIntent(oldRange));
 		if (allocation != NRIPersistentVoxelAllocationResult::Disabled && allocation != NRIPersistentVoxelAllocationResult::Ready)
 			return deferAllocation(meshResource, oldRange, allocation);
 		services.RetireGeometryRange(previousRange);
 		entry.shaderVertexOffset = meshResource.vertexOffset;
 		entry.shaderIndexOffset = meshResource.indexOffset;
 		entry.shaderPrimitiveOffset = meshResource.primitiveOffset;
-		entry.uploadGpuIndices = entry.uploadGeometry.indices;
+		entry.uploadGeometry.indices = localCompactIndices;
+		entry.uploadGpuIndices = localCompactIndices;
 		for (uint32_t& index : entry.uploadGpuIndices)
 		{
 			index += entry.shaderVertexOffset;
 		}
-		entry.uploadGpuPrimitives = entry.uploadGeometry.primitives;
-		for (nri_scene::PrimitiveData& primitive : entry.uploadGpuPrimitives)
-		{
-			primitive.reserved0 = UINT32_MAX;
-			primitive.indices[0] += entry.shaderVertexOffset;
-			primitive.indices[1] += entry.shaderVertexOffset;
-			primitive.indices[2] += entry.shaderVertexOffset;
-		}
 
-		const uint64_t vertexBytes = entry.uploadGeometry.vertices.size() * sizeof(nri_scene::SceneVertex);
+		const uint64_t vertexBytes = entry.uploadGpuVertices.size() * sizeof(NRIVoxelComputeSceneVertex);
 		const uint64_t indexBytes = entry.uploadGeometry.indices.size() * sizeof(uint32_t);
 		if (allocation == NRIPersistentVoxelAllocationResult::Disabled && (!services.CreateStructuredBufferNoUpload(
 				meshResource.vertexBuffer,
 				vertexBytes,
-				sizeof(nri_scene::SceneVertex),
+				sizeof(NRIVoxelComputeSceneVertex),
 				PersistentVoxelBufferUsageFlags(nri::BufferUsageBits::SHADER_RESOURCE, nri::BufferUsageBits::ACCELERATION_STRUCTURE_BUILD_INPUT)) ||
 			!services.CreateStructuredBufferNoUpload(
 				meshResource.indexBuffer,
@@ -7044,8 +7096,8 @@ bool NRIPersistentVoxelResidency::AdmitVariantResource(
 				PersistentVoxelBufferUsageFlags(nri::BufferUsageBits::SHADER_RESOURCE, nri::BufferUsageBits::ACCELERATION_STRUCTURE_BUILD_INPUT)) ||
 			!services.EnsureArenaBuffer(
 				vertexBuffer,
-				(uint64_t)arenaVertexCursor * sizeof(nri_scene::SceneVertex),
-				sizeof(nri_scene::SceneVertex),
+				(uint64_t)arenaVertexCursor * sizeof(NRIVoxelComputeSceneVertex),
+				sizeof(NRIVoxelComputeSceneVertex),
 				nri::BufferUsageBits::SHADER_RESOURCE,
 				PersistentVoxelComputeShaderResourceAccess()) ||
 			!services.EnsureArenaBuffer(
@@ -7056,8 +7108,8 @@ bool NRIPersistentVoxelResidency::AdmitVariantResource(
 				PersistentVoxelComputeShaderResourceAccess()) ||
 			!services.EnsureArenaBuffer(
 				primitiveBuffer,
-				(uint64_t)arenaPrimitiveCursor * sizeof(nri_scene::PrimitiveData),
-				sizeof(nri_scene::PrimitiveData),
+				(uint64_t)arenaPrimitiveCursor * sizeof(NRIVoxelComputePrimitiveData),
+				sizeof(NRIVoxelComputePrimitiveData),
 				nri::BufferUsageBits::SHADER_RESOURCE,
 				PersistentVoxelComputeShaderResourceAccess())))
 		{
@@ -7074,9 +7126,9 @@ bool NRIPersistentVoxelResidency::AdmitVariantResource(
 		meshResource.renderPrimitiveHash = variant.renderPrimitiveHash;
 		meshResource.transformBasisSignature = 0;
 		meshResource.meshBakeSpace = nri_scene::VoxelMeshBakeSpace::LocalSpace;
-		meshResource.vertexCount = (uint32_t)entry.uploadGeometry.vertices.size();
+		meshResource.vertexCount = (uint32_t)entry.uploadGpuVertices.size();
 		meshResource.indexCount = (uint32_t)entry.uploadGeometry.indices.size();
-		meshResource.primitiveCount = (uint32_t)entry.uploadGeometry.primitives.size();
+		meshResource.primitiveCount = (uint32_t)entry.uploadGpuPrimitives.size();
 		FillPersistentVoxelMeshBounds(entry.uploadGeometry.vertices, meshResource);
 		meshResource.bakedTranslation[0] = 0.0f;
 		meshResource.bakedTranslation[1] = 0.0f;
@@ -7154,12 +7206,12 @@ bool NRIPersistentVoxelResidency::AdmitVariantResource(
 		return true;
 	};
 
-	const uint64_t vertexBytes = entry.uploadGeometry.vertices.size() * sizeof(nri_scene::SceneVertex);
+	const uint64_t vertexBytes = entry.uploadGpuVertices.size() * sizeof(NRIVoxelComputeSceneVertex);
 	const uint64_t indexBytes = entry.uploadGeometry.indices.size() * sizeof(uint32_t);
-	const uint64_t primitiveBytes = entry.uploadGpuPrimitives.size() * sizeof(nri_scene::PrimitiveData);
+	const uint64_t primitiveBytes = entry.uploadGpuPrimitives.size() * sizeof(NRIVoxelComputePrimitiveData);
 	while (entry.state == PersistentVoxelAdmissionState::UploadingVertices)
 	{
-		if (!uploadBytes("vertex-private", entry.uploadMeshResource.vertexBuffer, 0, entry.uploadGeometry.vertices.data(), 0, vertexBytes, sizeof(nri_scene::SceneVertex), PersistentVoxelAccelerationStructureBuildInputAccess(), ResidentUploadKind_Vertex, entry.vertexBytesUploaded))
+		if (!uploadBytes("vertex-private", entry.uploadMeshResource.vertexBuffer, 0, entry.uploadGpuVertices.data(), 0, vertexBytes, sizeof(NRIVoxelComputeSceneVertex), PersistentVoxelAccelerationStructureBuildInputAccess(), ResidentUploadKind_Vertex, entry.vertexBytesUploaded))
 		{
 			return rollbackAdmission("buffer-stage-failed", "vertex-private");
 		}
@@ -7167,7 +7219,7 @@ bool NRIPersistentVoxelResidency::AdmitVariantResource(
 		{
 			return true;
 		}
-		if (!uploadBytes("vertex-arena", vertexBuffer, (uint64_t)entry.shaderVertexOffset * sizeof(nri_scene::SceneVertex), entry.uploadGeometry.vertices.data(), 0, vertexBytes, sizeof(nri_scene::SceneVertex), PersistentVoxelComputeShaderResourceAccess(), ResidentUploadKind_Vertex, entry.vertexArenaBytesUploaded))
+		if (!uploadBytes("vertex-arena", vertexBuffer, (uint64_t)entry.shaderVertexOffset * sizeof(NRIVoxelComputeSceneVertex), entry.uploadGpuVertices.data(), 0, vertexBytes, sizeof(NRIVoxelComputeSceneVertex), PersistentVoxelComputeShaderResourceAccess(), ResidentUploadKind_Vertex, entry.vertexArenaBytesUploaded))
 		{
 			return rollbackAdmission("buffer-stage-failed", "vertex-arena");
 		}
@@ -7199,7 +7251,7 @@ bool NRIPersistentVoxelResidency::AdmitVariantResource(
 	}
 	while (entry.state == PersistentVoxelAdmissionState::UploadingPrimitives)
 	{
-		if (!uploadBytes("primitive", primitiveBuffer, (uint64_t)entry.shaderPrimitiveOffset * sizeof(nri_scene::PrimitiveData), entry.uploadGpuPrimitives.data(), 0, primitiveBytes, sizeof(nri_scene::PrimitiveData), PersistentVoxelComputeShaderResourceAccess(), ResidentUploadKind_Primitive, entry.primitiveBytesUploaded))
+		if (!uploadBytes("primitive", primitiveBuffer, (uint64_t)entry.shaderPrimitiveOffset * sizeof(NRIVoxelComputePrimitiveData), entry.uploadGpuPrimitives.data(), 0, primitiveBytes, sizeof(NRIVoxelComputePrimitiveData), PersistentVoxelComputeShaderResourceAccess(), ResidentUploadKind_Primitive, entry.primitiveBytesUploaded))
 		{
 			return rollbackAdmission("buffer-stage-failed", "primitive");
 		}
@@ -7312,6 +7364,7 @@ bool NRIPersistentVoxelResidency::AdmitVariantResource(
 	entry.uploadMaterialResource = {};
 	entry.uploadGeometry = {};
 	entry.uploadGpuIndices.clear();
+	entry.uploadGpuVertices.clear();
 	entry.uploadGpuPrimitives.clear();
 	entry.uploadPrepared = false;
 	entry.uploadGeometryFromCompute = false;
@@ -8503,10 +8556,14 @@ bool NRIPersistentVoxelResidency::EnsureBatch(
 		}
 		const auto oldRange = meshResource.geometryRange;
 		NRIPersistentVoxelGeometryRangeHandle previousRange;
-		if (actorGeometry.vertices.size() > UINT32_MAX || actorGeometry.indices.size() > UINT32_MAX ||
-			actorGeometry.primitives.size() > UINT32_MAX ||
-			!AllocateGeometryRange(meshResource, meshResourceKey, (uint32_t)actorGeometry.vertices.size(),
-				(uint32_t)actorGeometry.indices.size(), (uint32_t)actorGeometry.primitives.size(), previousRange))
+		std::vector<NRIVoxelComputeSceneVertex> compactVertices;
+		std::vector<uint32_t> compactLocalIndices;
+		std::vector<NRIVoxelComputePrimitiveData> compactPrimitives;
+		PackCpuVoxelCompactGeometry(actorGeometry, compactVertices, compactLocalIndices, compactPrimitives);
+		if (compactVertices.size() > UINT32_MAX || compactLocalIndices.size() > UINT32_MAX ||
+			compactPrimitives.size() > UINT32_MAX ||
+			!AllocateGeometryRange(meshResource, meshResourceKey, (uint32_t)compactVertices.size(),
+				(uint32_t)compactLocalIndices.size(), (uint32_t)compactPrimitives.size(), previousRange))
 		{
 			Reset("persistent-voxel-range-allocation-failed", true, loadingTraceLevel >= 1 || voxelStatsEnabled, resetServices);
 			return false;
@@ -8523,9 +8580,9 @@ bool NRIPersistentVoxelResidency::EnsureBatch(
 				meshResource.meshKeyHash != cacheEntry.meshKeyHash) ||
 			(meshResourceTransformKeyed && meshResource.transformBasisSignature != cacheEntry.transformBasisSignature) ||
 			meshResource.meshBakeSpace != cacheEntry.meshBakeSpace ||
-			meshResource.vertexCount != (uint32_t)actorGeometry.vertices.size() ||
-			meshResource.indexCount != (uint32_t)actorGeometry.indices.size() ||
-			meshResource.primitiveCount != (uint32_t)actorGeometry.primitives.size() ||
+			meshResource.vertexCount != (uint32_t)compactVertices.size() ||
+			meshResource.indexCount != (uint32_t)compactLocalIndices.size() ||
+			meshResource.primitiveCount != (uint32_t)compactPrimitives.size() ||
 			meshResource.vertexBuffer.buffer == nullptr ||
 			meshResource.indexBuffer.buffer == nullptr;
 		const bool sharedArenaChanged =
@@ -8542,8 +8599,8 @@ bool NRIPersistentVoxelResidency::EnsureBatch(
 			InvalidateEnemyFamilyGeometry();
 			meshResource.resourceKey = meshResourceKey;
 			const auto allocation = batchServices.PrepareGeometryAllocation(meshResource, nullptr,
-				(uint32_t)actorGeometry.vertices.size(), (uint32_t)actorGeometry.indices.size(),
-				(uint32_t)actorGeometry.primitives.size(), true);
+				(uint32_t)compactVertices.size(), (uint32_t)compactLocalIndices.size(),
+				(uint32_t)compactPrimitives.size(), true);
 			if (allocation != NRIPersistentVoxelAllocationResult::Disabled && allocation != NRIPersistentVoxelAllocationResult::Ready)
 			{
 				RollbackUnsubmittedGeometryRange(meshResource, oldRange);
@@ -8558,44 +8615,26 @@ bool NRIPersistentVoxelResidency::EnsureBatch(
 			const uint32_t shaderVertexOffset = meshResource.vertexOffset;
 			const uint32_t shaderIndexOffset = meshResource.indexOffset;
 			const uint32_t shaderPrimitiveOffset = meshResource.primitiveOffset;
-			std::vector<uint32_t> gpuIndices = actorGeometry.indices;
+			std::vector<uint32_t> gpuIndices = compactLocalIndices;
 			for (uint32_t& index : gpuIndices)
 			{
 				index += shaderVertexOffset;
 			}
 
-			std::vector<nri_scene::PrimitiveData> gpuPrimitives = actorGeometry.primitives;
-			const size_t primitiveCount = std::min(gpuPrimitives.size(), actorGeometry.primitiveProvenance.size());
-			for (size_t primitiveIndex = 0; primitiveIndex < primitiveCount; ++primitiveIndex)
-			{
-				const int32_t chunkIndex = actorGeometry.primitiveProvenance[primitiveIndex].mapChunkIndex;
-				gpuPrimitives[primitiveIndex].reserved0 = chunkIndex >= 0 ? (uint32_t)chunkIndex : UINT32_MAX;
-			}
-			for (size_t primitiveIndex = primitiveCount; primitiveIndex < gpuPrimitives.size(); ++primitiveIndex)
-			{
-				gpuPrimitives[primitiveIndex].reserved0 = UINT32_MAX;
-			}
-			for (nri_scene::PrimitiveData& primitive : gpuPrimitives)
-			{
-				primitive.indices[0] += shaderVertexOffset;
-				primitive.indices[1] += shaderVertexOffset;
-				primitive.indices[2] += shaderVertexOffset;
-			}
-
 			if ((meshResourceChanged &&
 					(!batchServices.EnsureStructuredBuffer(
 						meshResource.vertexBuffer,
-						actorGeometry.vertices.data(),
-						actorGeometry.vertices.size() * sizeof(nri_scene::SceneVertex),
-						sizeof(nri_scene::SceneVertex),
+						compactVertices.data(),
+						compactVertices.size() * sizeof(NRIVoxelComputeSceneVertex),
+						sizeof(NRIVoxelComputeSceneVertex),
 						PersistentVoxelBufferUsageFlags(nri::BufferUsageBits::SHADER_RESOURCE, nri::BufferUsageBits::ACCELERATION_STRUCTURE_BUILD_INPUT),
 						PersistentVoxelAccelerationStructureBuildInputAccess(),
 						"persistent_voxel_mesh_vertex",
 						ResidentUploadKind_Vertex) ||
 					!batchServices.EnsureStructuredBuffer(
 						meshResource.indexBuffer,
-						actorGeometry.indices.data(),
-						actorGeometry.indices.size() * sizeof(uint32_t),
+						compactLocalIndices.data(),
+						compactLocalIndices.size() * sizeof(uint32_t),
 						sizeof(uint32_t),
 						PersistentVoxelBufferUsageFlags(nri::BufferUsageBits::SHADER_RESOURCE, nri::BufferUsageBits::ACCELERATION_STRUCTURE_BUILD_INPUT),
 						PersistentVoxelAccelerationStructureBuildInputAccess(),
@@ -8603,8 +8642,8 @@ bool NRIPersistentVoxelResidency::EnsureBatch(
 						ResidentUploadKind_Index))) ||
 				!batchServices.EnsureArenaBuffer(
 					vertexBuffer,
-					(uint64_t)arenaVertexCursor * sizeof(nri_scene::SceneVertex),
-					sizeof(nri_scene::SceneVertex),
+					(uint64_t)arenaVertexCursor * sizeof(NRIVoxelComputeSceneVertex),
+					sizeof(NRIVoxelComputeSceneVertex),
 					nri::BufferUsageBits::SHADER_RESOURCE,
 					PersistentVoxelComputeShaderResourceAccess()) ||
 				!batchServices.EnsureArenaBuffer(
@@ -8615,8 +8654,8 @@ bool NRIPersistentVoxelResidency::EnsureBatch(
 					PersistentVoxelComputeShaderResourceAccess()) ||
 				!batchServices.EnsureArenaBuffer(
 					primitiveBuffer,
-					(uint64_t)arenaPrimitiveCursor * sizeof(nri_scene::PrimitiveData),
-					sizeof(nri_scene::PrimitiveData),
+					(uint64_t)arenaPrimitiveCursor * sizeof(NRIVoxelComputePrimitiveData),
+					sizeof(NRIVoxelComputePrimitiveData),
 					nri::BufferUsageBits::SHADER_RESOURCE,
 					PersistentVoxelComputeShaderResourceAccess()))
 			{
@@ -8627,16 +8666,16 @@ bool NRIPersistentVoxelResidency::EnsureBatch(
 			{
 				batchServices.NoteBufferUpload(
 					ResidentUploadKind_Vertex,
-					actorGeometry.vertices.size() * sizeof(nri_scene::SceneVertex),
+					compactVertices.size() * sizeof(NRIVoxelComputeSceneVertex),
 					"persistent_voxel_mesh_vertex");
 				batchServices.NoteBufferUpload(
 					ResidentUploadKind_Index,
-					actorGeometry.indices.size() * sizeof(uint32_t),
+					compactLocalIndices.size() * sizeof(uint32_t),
 					"persistent_voxel_mesh_index");
 			}
 			batchServices.NoteBufferUpload(
 				ResidentUploadKind_Vertex,
-				actorGeometry.vertices.size() * sizeof(nri_scene::SceneVertex),
+				compactVertices.size() * sizeof(NRIVoxelComputeSceneVertex),
 				"persistent_voxel_mesh_vertex");
 			batchServices.NoteBufferUpload(
 				ResidentUploadKind_Index,
@@ -8644,13 +8683,13 @@ bool NRIPersistentVoxelResidency::EnsureBatch(
 				"persistent_voxel_mesh_index");
 			batchServices.NoteBufferUpload(
 				ResidentUploadKind_Primitive,
-				gpuPrimitives.size() * sizeof(nri_scene::PrimitiveData),
+				compactPrimitives.size() * sizeof(NRIVoxelComputePrimitiveData),
 				"persistent_voxel_mesh_primitive");
 			if (!batchServices.StageBufferCopyRange(
 					vertexBuffer,
-					(uint64_t)shaderVertexOffset * sizeof(nri_scene::SceneVertex),
-					actorGeometry.vertices.data(),
-					actorGeometry.vertices.size() * sizeof(nri_scene::SceneVertex),
+					(uint64_t)shaderVertexOffset * sizeof(NRIVoxelComputeSceneVertex),
+					compactVertices.data(),
+					compactVertices.size() * sizeof(NRIVoxelComputeSceneVertex),
 					PersistentVoxelComputeShaderResourceAccess(),
 					ResidentUploadKind_Vertex) ||
 				!batchServices.StageBufferCopyRange(
@@ -8662,9 +8701,9 @@ bool NRIPersistentVoxelResidency::EnsureBatch(
 					ResidentUploadKind_Index) ||
 				!batchServices.StageBufferCopyRange(
 					primitiveBuffer,
-					(uint64_t)shaderPrimitiveOffset * sizeof(nri_scene::PrimitiveData),
-					gpuPrimitives.data(),
-					gpuPrimitives.size() * sizeof(nri_scene::PrimitiveData),
+					(uint64_t)shaderPrimitiveOffset * sizeof(NRIVoxelComputePrimitiveData),
+					compactPrimitives.data(),
+					compactPrimitives.size() * sizeof(NRIVoxelComputePrimitiveData),
 					PersistentVoxelComputeShaderResourceAccess(),
 					ResidentUploadKind_Primitive))
 			{
@@ -8686,9 +8725,9 @@ bool NRIPersistentVoxelResidency::EnsureBatch(
 				meshResource.renderPrimitiveHash = cacheEntry.renderPrimitiveHash;
 				meshResource.transformBasisSignature = cacheEntry.transformBasisSignature;
 				meshResource.meshBakeSpace = cacheEntry.meshBakeSpace;
-				meshResource.vertexCount = (uint32_t)actorGeometry.vertices.size();
-				meshResource.indexCount = (uint32_t)actorGeometry.indices.size();
-				meshResource.primitiveCount = (uint32_t)actorGeometry.primitives.size();
+				meshResource.vertexCount = (uint32_t)compactVertices.size();
+				meshResource.indexCount = (uint32_t)compactLocalIndices.size();
+				meshResource.primitiveCount = (uint32_t)compactPrimitives.size();
 				FillPersistentVoxelMeshBounds(actorGeometry.vertices, meshResource);
 				meshResource.bakedTranslation[0] = cacheEntry.bakedTranslation[0];
 				meshResource.bakedTranslation[1] = cacheEntry.bakedTranslation[1];
@@ -8708,9 +8747,9 @@ bool NRIPersistentVoxelResidency::EnsureBatch(
 			if (voxelStatsEnabled)
 			{
 				const uint64_t uploadBytes =
-					(uint64_t)actorGeometry.vertices.size() * sizeof(nri_scene::SceneVertex) +
+					(uint64_t)compactVertices.size() * sizeof(NRIVoxelComputeSceneVertex) +
 					(uint64_t)gpuIndices.size() * sizeof(uint32_t) +
-					(uint64_t)gpuPrimitives.size() * sizeof(nri_scene::PrimitiveData);
+					(uint64_t)compactPrimitives.size() * sizeof(NRIVoxelComputePrimitiveData);
 				Printf("PERF pt voxel mesh variant NRI: frame=%u action=%s reason=none actor_key=0x%llx resource_key=0x%llx mesh_key=0x%llx mat_key=0x%llx ref_count=%u prims=%u vertices=%u indices=%u vertex_offset=%u index_offset=%u primitive_offset=%u space=%s basis_sig=0x%llx transform_keyed=%u blas=%u tlas_ready=%u tlas_published=%u upload_bytes=%llu ready=%u\n",
 					frameIndex,
 					meshResourceChanged ? "build" : "upload",
@@ -10605,15 +10644,15 @@ void NRIPersistentVoxelResidency::ReconcileResidency(
 		{
 			if (directOnlyAdmission && primitiveCount != 0)
 			{
-				return (uint64_t)primitiveCount * 2ull * (uint64_t)sizeof(nri_scene::SceneVertex) +
-					(uint64_t)primitiveCount * 3ull * (uint64_t)sizeof(uint32_t) +
-					(uint64_t)primitiveCount * (uint64_t)sizeof(nri_scene::PrimitiveData);
+				return (uint64_t)primitiveCount * 2ull * (uint64_t)sizeof(NRIVoxelComputeSceneVertex) +
+					(ShouldDirectPublishNRIVoxelComputeMeshing() ? 0ull : (uint64_t)primitiveCount * 3ull * (uint64_t)sizeof(uint32_t)) +
+					(uint64_t)primitiveCount * (uint64_t)sizeof(NRIVoxelComputePrimitiveData);
 			}
 			return 0;
 		}
-		return (uint64_t)surface->vertices.size() * (uint64_t)sizeof(nri_scene::SceneVertex) +
+		return (uint64_t)primitiveCount * 2ull * (uint64_t)sizeof(NRIVoxelComputeSceneVertex) +
 			(uint64_t)surface->indices.size() * (uint64_t)sizeof(uint32_t) +
-			(uint64_t)primitiveCount * (uint64_t)sizeof(nri_scene::PrimitiveData);
+			(uint64_t)primitiveCount * (uint64_t)sizeof(NRIVoxelComputePrimitiveData);
 	};
 
 	auto addDesired = [&](uint64_t meshKey, uint64_t materialKey, uint32_t sourceBits, int32_t priority, int32_t sourcePicnum, int32_t resolvedVoxelIndex, uint32_t primitiveCount, uint64_t uploadBytes, bool fromPreload, bool fromActor, bool gpuForce, bool gpuPrefer, bool cpuReady)
@@ -11000,6 +11039,7 @@ void NRIPersistentVoxelResidency::DiscardAdmissionEntry(PersistentVoxelAdmission
 	entry.bytesUploaded = 0;
 	entry.uploadGeometry = {};
 	entry.uploadGpuIndices.clear();
+	entry.uploadGpuVertices.clear();
 	entry.uploadGpuPrimitives.clear();
 	entry.uploadGeometryFromCompute = false;
 	entry.computeGeometryFailed = false;
@@ -11081,14 +11121,14 @@ bool NRIPersistentVoxelResidency::EnqueueAdmission(
 		if (admissionVariant.directOnlyAdmission || admissionVariant.surface == nullptr)
 		{
 			return
-				(uint64_t)admissionVariant.primitiveCount * 2ull * (uint64_t)sizeof(nri_scene::SceneVertex) +
-				(uint64_t)admissionVariant.primitiveCount * 3ull * (uint64_t)sizeof(uint32_t) +
-				(uint64_t)admissionVariant.primitiveCount * (uint64_t)sizeof(nri_scene::PrimitiveData);
+				(uint64_t)admissionVariant.primitiveCount * 2ull * (uint64_t)sizeof(NRIVoxelComputeSceneVertex) +
+				(ShouldDirectPublishNRIVoxelComputeMeshing() ? 0ull : (uint64_t)admissionVariant.primitiveCount * 3ull * (uint64_t)sizeof(uint32_t)) +
+				(uint64_t)admissionVariant.primitiveCount * (uint64_t)sizeof(NRIVoxelComputePrimitiveData);
 		}
 		return
-			(uint64_t)admissionVariant.surface->vertices.size() * (uint64_t)sizeof(nri_scene::SceneVertex) +
+			(uint64_t)admissionVariant.primitiveCount * 2ull * (uint64_t)sizeof(NRIVoxelComputeSceneVertex) +
 			(uint64_t)admissionVariant.surface->indices.size() * (uint64_t)sizeof(uint32_t) +
-			(uint64_t)admissionVariant.primitiveCount * (uint64_t)sizeof(nri_scene::PrimitiveData);
+			(uint64_t)admissionVariant.primitiveCount * (uint64_t)sizeof(NRIVoxelComputePrimitiveData);
 	};
 	const uint64_t estimatedBytes = estimateAdmissionBytes(variant);
 	const int32_t variantAdmissionRank =

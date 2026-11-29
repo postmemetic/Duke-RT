@@ -170,12 +170,13 @@ bool NRIAccelerationStructureManager::BuildBottomLevel(
 	bool reuseAccelerationStructure = false;
 	{
 		ScopedPtPerfTimer phaseTimer(renderer.mLastPerfShellTraceStats.dynamicAsSetupMs);
+		const uint32_t vertexStride = vertexBuffer.stride != 0 ? vertexBuffer.stride : (uint32_t)sizeof(nri_scene::SceneVertex);
 		dynamicGeometryDesc.flags = nri::BottomLevelGeometryBits::OPAQUE_GEOMETRY;
 		dynamicGeometryDesc.type = nri::BottomLevelGeometryType::TRIANGLES;
 		dynamicGeometryDesc.triangles.vertexBuffer = vertexBuffer.buffer;
-		dynamicGeometryDesc.triangles.vertexOffset = (uint64_t)vertexOffset * sizeof(nri_scene::SceneVertex);
+		dynamicGeometryDesc.triangles.vertexOffset = (uint64_t)vertexOffset * vertexStride;
 		dynamicGeometryDesc.triangles.vertexNum = vertexCount;
-		dynamicGeometryDesc.triangles.vertexStride = sizeof(nri_scene::SceneVertex);
+		dynamicGeometryDesc.triangles.vertexStride = vertexStride;
 		dynamicGeometryDesc.triangles.vertexFormat = nri::Format::RGB32_SFLOAT;
 		dynamicGeometryDesc.triangles.indexBuffer = indexBuffer.buffer;
 		dynamicGeometryDesc.triangles.indexOffset = (uint64_t)indexOffset * sizeof(uint32_t);

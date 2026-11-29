@@ -115,9 +115,9 @@ bool NRIPersistentVoxelResidency::AllocateGeometryRange(PersistentVoxelMeshVaria
     const auto reused = [](const NRIPersistentVoxelMaterialRangeHandle& range, uint64_t high)
     { return high > range.offset ? std::min<uint64_t>(range.capacity, high - range.offset) : 0; };
     PerfAuditAdd(PerfAuditMetric::VoxelGeometryRangeReusedBytes,
-        reused(replacement.vertices, oldHigh[0]) * sizeof(nri_scene::SceneVertex) +
+        reused(replacement.vertices, oldHigh[0]) * sizeof(NRIVoxelComputeSceneVertex) +
         reused(replacement.indices, oldHigh[1]) * sizeof(uint32_t) +
-        reused(replacement.primitives, oldHigh[2]) * sizeof(nri_scene::PrimitiveData));
+        reused(replacement.primitives, oldHigh[2]) * sizeof(NRIVoxelComputePrimitiveData));
     previous = resource.geometryRange;
     resource.geometryRange = replacement;
     resource.vertexOffset = replacement.vertices.offset;
@@ -157,8 +157,8 @@ void NRIPersistentVoxelResidency::ReleaseCompletedGeometryRange(NRIPersistentVox
         TraceGeometryLease(committedRetirement ? "retired" : "rollback", 0, range);
         PerfAuditAdd(PerfAuditMetric::VoxelGeometryRangeReleases);
         PerfAuditAdd(PerfAuditMetric::VoxelGeometryRangeReleasedBytes,
-            uint64_t(range.vertices.capacity) * sizeof(nri_scene::SceneVertex) +
-            uint64_t(range.indices.capacity) * sizeof(uint32_t) + uint64_t(range.primitives.capacity) * sizeof(nri_scene::PrimitiveData));
+            uint64_t(range.vertices.capacity) * sizeof(NRIVoxelComputeSceneVertex) +
+            uint64_t(range.indices.capacity) * sizeof(uint32_t) + uint64_t(range.primitives.capacity) * sizeof(NRIVoxelComputePrimitiveData));
         if (committedRetirement) ++reclaimGeometryRevision;
         SyncGeometryCursors();
         MarkMaintenanceMutation();
@@ -221,9 +221,9 @@ bool NRIPersistentVoxelResidency::TryReserveOverflowPage(PersistentVoxelMeshVari
     if (!runtime || !actorDemand.Upgrade(mesh, frame).requestedConsumers) return false;
     if (mode == 1)
     {
-        const bool fits = uint64_t(arenaVertexCursor) * sizeof(nri_scene::SceneVertex) <= vertexBuffer.size &&
+        const bool fits = uint64_t(arenaVertexCursor) * sizeof(NRIVoxelComputeSceneVertex) <= vertexBuffer.size &&
             uint64_t(arenaIndexCursor) * sizeof(uint32_t) <= indexBuffer.size &&
-            uint64_t(arenaPrimitiveCursor) * sizeof(nri_scene::PrimitiveData) <= primitiveBuffer.size;
+            uint64_t(arenaPrimitiveCursor) * sizeof(NRIVoxelComputePrimitiveData) <= primitiveBuffer.size;
         if (fits || !HasOverflowNoFit(mesh) || !actorDemand.Upgrade(mesh, frame).consumers)
             return false;
     }
