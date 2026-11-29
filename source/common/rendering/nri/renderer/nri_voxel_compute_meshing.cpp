@@ -523,6 +523,7 @@ namespace
 		bool buildBlas = false;
 		bool fullGeneratedReadback = false;
 		bool directProduction = false;
+		bool parallelNoFinalize = false;
 		const NRIBufferResource* outputVertexBuffer = nullptr;
 		const NRIBufferResource* outputIndexBuffer = nullptr;
 		const NRIBufferResource* outputPrimitiveBuffer = nullptr;
@@ -1701,6 +1702,7 @@ namespace
 		slot.buildBlas = false;
 		slot.fullGeneratedReadback = false;
 		slot.directProduction = false;
+		slot.parallelNoFinalize = false;
 		slot.outputVertexBuffer = nullptr;
 		slot.outputIndexBuffer = nullptr;
 		slot.outputPrimitiveBuffer = nullptr;
@@ -1790,7 +1792,8 @@ namespace
 			PendingReadbackJob& job = slot.pendingJobs[i];
 			const NRIVoxelComputeResult& result = results[i];
 			const bool ok = result.MismatchMask == 0u &&
-				((slot.emit && result.Status == NRI_VOXEL_COMPUTE_STATUS_EMIT_OK) ||
+				((slot.emit && (result.Status == NRI_VOXEL_COMPUTE_STATUS_EMIT_OK ||
+					(slot.parallelNoFinalize && result.Status == NRI_VOXEL_COMPUTE_STATUS_SCAN_OK))) ||
 				(!slot.emit && result.Status == NRI_VOXEL_COMPUTE_STATUS_COUNT_OK));
 			okCount += ok ? 1u : 0u;
 			mismatchCount += ok ? 0u : 1u;
@@ -2247,10 +2250,19 @@ bool RequestNRIVoxelComputeDirectPublicationBatch(
 		return true;
 	}
 
+	bool anyLoadingRequest = false;
+	for (const PreparedRequest& item : prepared)
+	{
+		if (item.request != nullptr && item.request->loadingPhase)
+		{
+			anyLoadingRequest = true;
+			break;
+		}
+	}
 	NRIVoxelComputeBatchPlanSettings settings = {};
 	settings.activeLevelGeneration = planRequests.front().levelGeneration;
 	settings.maxJobsPerBatch = maxJobs;
-	settings.maxBytesPerBatch = (uint64_t)std::max(0, (int)nri_ptvoxeladmitmaxbytesruntime);
+	settings.maxBytesPerBatch = (uint64_t)std::max(0, (int)(anyLoadingRequest ? nri_ptvoxeladmitmaxbytesloading : nri_ptvoxeladmitmaxbytesruntime));
 	const NRIVoxelComputeBatchPlan plan = BuildNRIVoxelComputeBatchPlan(planRequests, settings);
 	if (!plan.rejected.empty())
 	{
@@ -2888,64 +2900,73 @@ void DispatchNRIVoxelComputeMeshingDiagnostics(NRIRenderer& renderer, uint64_t f
 	const NRIBufferResource* outputVertexBuffer = nullptr;
 	const NRIBufferResource* outputIndexBuffer = nullptr;
 	const NRIBufferResource* outputPrimitiveBuffer = nullptr;
-	size_t jobsToProcess = std::min<size_t>(state.queuedJobs.size(), (size_t)std::max(1, (int)nri_ptvoxelcomputemaxjobs));
+	const bool loadingPhase = renderer.mPersistentVoxels.loadingWarmupActive || renderer.mPersistentVoxels.preloadPending;
+	const size_t maxBatchJobs = (size_t)std::max(1, (int)nri_ptvoxelcomputemaxjobs);
+	std::vector<size_t> selectedJobIndices;
+	selectedJobIndices.reserve(std::min(state.queuedJobs.size(), maxBatchJobs));
 	if (directSource)
 	{
 		const PendingVoxelComputeJob& first = state.queuedJobs.front();
-		if (directArchivePage == nullptr)
+		if (directArchivePage != nullptr)
 		{
-			jobsToProcess = 0;
-		}
-		else if (first.oversizedExclusive)
-		{
-			jobsToProcess = 1;
-		}
-		else
-		{
-			jobsToProcess = 0;
-			uint64_t dispatchReservationBytes = 0;
-			const uint64_t dispatchByteLimit = (uint64_t)std::max(0, (int)nri_ptvoxeladmitmaxbytesruntime);
-			while (jobsToProcess < state.queuedJobs.size() && jobsToProcess < (size_t)std::max(1, (int)nri_ptvoxelcomputemaxjobs))
+			if (first.oversizedExclusive)
 			{
-				const PendingVoxelComputeJob& candidate = state.queuedJobs[jobsToProcess];
-				if (!candidate.directPublication || candidate.oversizedExclusive ||
-					candidate.outputKind != first.outputKind ||
-					candidate.outputBuffers.vertices != first.outputBuffers.vertices ||
-					candidate.outputBuffers.indices != first.outputBuffers.indices ||
-					candidate.outputBuffers.primitives != first.outputBuffers.primitives)
+				selectedJobIndices.push_back(0);
+			}
+			else
+			{
+				uint64_t dispatchReservationBytes = 0;
+				const uint64_t dispatchByteLimit = (uint64_t)std::max(0, (int)(loadingPhase ? nri_ptvoxeladmitmaxbytesloading : nri_ptvoxeladmitmaxbytesruntime));
+				for (size_t idx = 0; idx < state.queuedJobs.size() && selectedJobIndices.size() < maxBatchJobs; ++idx)
 				{
-					break;
+					const PendingVoxelComputeJob& candidate = state.queuedJobs[idx];
+					if (!candidate.directPublication || candidate.oversizedExclusive ||
+						candidate.outputKind != first.outputKind ||
+						candidate.outputBuffers.vertices != first.outputBuffers.vertices ||
+						candidate.outputBuffers.indices != first.outputBuffers.indices ||
+						candidate.outputBuffers.primitives != first.outputBuffers.primitives)
+					{
+						continue;
+					}
+					if (dispatchByteLimit != 0 && !selectedJobIndices.empty() &&
+						(candidate.reservationBytes > dispatchByteLimit - std::min(dispatchReservationBytes, dispatchByteLimit)))
+					{
+						continue;
+					}
+					auto archived = state.rawSourceArchive.find(candidate.model);
+					if (archived == state.rawSourceArchive.end() || !archived->second.uploaded || archived->second.failed ||
+						archived->second.pageIndex != directArchivePageIndex)
+					{
+						continue;
+					}
+					dispatchReservationBytes += candidate.reservationBytes;
+					selectedJobIndices.push_back(idx);
 				}
-				if (dispatchByteLimit != 0 && jobsToProcess != 0 &&
-					(candidate.reservationBytes > dispatchByteLimit - std::min(dispatchReservationBytes, dispatchByteLimit)))
-				{
-					break;
-				}
-				auto archived = state.rawSourceArchive.find(candidate.model);
-				if (archived == state.rawSourceArchive.end() || !archived->second.uploaded || archived->second.failed ||
-					archived->second.pageIndex != directArchivePageIndex)
-				{
-					break;
-				}
-				dispatchReservationBytes += candidate.reservationBytes;
-				jobsToProcess++;
 			}
 		}
 	}
 	else
 	{
-		jobsToProcess = 0;
-		while (jobsToProcess < state.queuedJobs.size() &&
-			jobsToProcess < (size_t)std::max(1, (int)nri_ptvoxelcomputemaxjobs) &&
-			!state.queuedJobs[jobsToProcess].directPublication)
+		for (size_t idx = 0; idx < state.queuedJobs.size() && selectedJobIndices.size() < maxBatchJobs; ++idx)
 		{
-			jobsToProcess++;
+			if (state.queuedJobs[idx].directPublication)
+			{
+				break;
+			}
+			selectedJobIndices.push_back(idx);
 		}
 	}
-	if (jobsToProcess == 0)
+	if (selectedJobIndices.empty())
 	{
 		return;
 	}
+	auto eraseSelectedQueuedJobs = [&]()
+	{
+		for (size_t i = selectedJobIndices.size(); i > 0; --i)
+		{
+			state.queuedJobs.erase(state.queuedJobs.begin() + (ptrdiff_t)selectedJobIndices[i - 1u]);
+		}
+	};
 	const uint64_t recordingFenceValue = renderer.GetRecordingCommandFenceValue();
 	if (recordingFenceValue == 0)
 	{
@@ -2973,7 +2994,7 @@ void DispatchNRIVoxelComputeMeshingDiagnostics(NRIRenderer& renderer, uint64_t f
 	slot.outputSet = renderer.mVoxelComputeOutputSets[slotIndex];
 	CompletionSlotRecordingGuard recordingGuard = { &state.completionRing, slotIndex, false, frameNumber };
 	NRIScopedGpuTiming admissionGpuTiming(renderer.mFrameBuffer, NRIGpuTimingScope::VoxelAdmission);
-	for (size_t queuedIndex = 0; queuedIndex < jobsToProcess; ++queuedIndex)
+	for (size_t queuedIndex : selectedJobIndices)
 	{
 		PendingVoxelComputeJob& queued = state.queuedJobs[queuedIndex];
 		RawVoxelSourceArchiveEntry* jobArchive = nullptr;
@@ -3123,7 +3144,7 @@ void DispatchNRIVoxelComputeMeshingDiagnostics(NRIRenderer& renderer, uint64_t f
 	}
 	if (gpuJobs.empty() || (!directSource && gpuSlabs.empty()))
 	{
-		state.queuedJobs.erase(state.queuedJobs.begin(), state.queuedJobs.begin() + jobsToProcess);
+		eraseSelectedQueuedJobs();
 		recordingGuard.abortReason = "empty-batch";
 		return;
 	}
@@ -3254,7 +3275,7 @@ void DispatchNRIVoxelComputeMeshingDiagnostics(NRIRenderer& renderer, uint64_t f
 		recordingGuard.abortReason = "upload-map";
 		return;
 	}
-	state.queuedJobs.erase(state.queuedJobs.begin(), state.queuedJobs.begin() + jobsToProcess);
+	eraseSelectedQueuedJobs();
 	for (const PendingReadbackJob& pending : pendingJobs)
 	{
 		if (pending.consumeKey != 0)
@@ -3516,14 +3537,6 @@ void DispatchNRIVoxelComputeMeshingDiagnostics(NRIRenderer& renderer, uint64_t f
 			"Raze.VoxelCompute.EmitParallel",
 			{ parallelPlan.classifyEmitGroupCountX, parallelPlan.jobCount, 1 },
 			emitRecordMs);
-		nri::Buffer* emitBuffers[] = { slot.resultBuffer.buffer };
-		storageBarrier(emitBuffers, (uint32_t)std::size(emitBuffers));
-		dispatchStage(
-			NRIRenderer::PipelineSlot::VoxelComputeFinalize,
-			NRIGpuTimingScope::VoxelFinalize,
-			"Raze.VoxelCompute.Finalize",
-			{ parallelPlan.jobCount, 1, 1 },
-			finalizeRecordMs);
 	}
 	else
 	{
@@ -3703,7 +3716,8 @@ void DispatchNRIVoxelComputeMeshingDiagnostics(NRIRenderer& renderer, uint64_t f
 	slot.emit = emit;
 	slot.buildBlas = buildBlas;
 	slot.fullGeneratedReadback = fullGeneratedReadback;
-	slot.directProduction = parallelArchivedEmit && directOutput && !fullGeneratedReadback;
+	slot.directProduction = (greedyArchivedEmit || parallelArchivedEmit) && directOutput && !fullGeneratedReadback;
+	slot.parallelNoFinalize = parallelArchivedEmit;
 	assert(!slot.directProduction || (slot.fullGeometryBytes == 0 && state.completionHostWaits == 0));
 	slot.outputVertexBuffer = outputVertexBuffer;
 	slot.outputIndexBuffer = outputIndexBuffer;

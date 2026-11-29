@@ -4,44 +4,115 @@ StructuredBuffer<NRIVoxelComputeJob> VoxelComputeJobs : register(t0, space0);
 RWStructuredBuffer<NRIVoxelComputeResult> VoxelComputeResults : register(u0, space1);
 RWStructuredBuffer<NRIVoxelComputeSlabScratch> VoxelComputeScratch : register(u4, space1);
 
-[numthreads(1, 1, 1)]
-void main(uint3 dispatchThreadId : SV_DispatchThreadID)
+#define SCAN_THREADS 256u
+
+groupshared uint gFaceScan[SCAN_THREADS];
+groupshared uint gVoxelSum[SCAN_THREADS];
+groupshared uint gStatusOr[SCAN_THREADS];
+groupshared uint gRunningFaceTotal;
+groupshared uint gRunningVoxelTotal;
+groupshared uint gRunningMismatch;
+
+[numthreads(SCAN_THREADS, 1, 1)]
+void main(uint3 groupId : SV_GroupID, uint3 groupThreadId : SV_GroupThreadID)
 {
-	const uint jobIndex = dispatchThreadId.x;
+	const uint jobIndex = groupId.x;
+	const uint tid = groupThreadId.x;
 	if (jobIndex >= gVoxelComputeConstants.JobCount)
 	{
 		return;
 	}
 
 	const NRIVoxelComputeJob job = VoxelComputeJobs[jobIndex];
-	uint faceCount = 0u;
-	uint voxelCount = 0u;
-	uint mismatchMask = gVoxelComputeConstants.AlgorithmVersion == 3u ? 0u : NRI_VOXEL_COMPUTE_MISMATCH_ALGORITHM;
-	if (job.ScratchCount != job.SlabCount || job.ScratchOffset > gVoxelComputeConstants.ScratchRecordCount ||
-		job.ScratchCount > gVoxelComputeConstants.ScratchRecordCount - job.ScratchOffset)
+	if (tid == 0u)
 	{
-		mismatchMask |= NRI_VOXEL_COMPUTE_MISMATCH_SCRATCH_RANGE;
-	}
-	else
-	{
-		for (uint localSlab = 0u; localSlab < job.ScratchCount; ++localSlab)
+		gRunningFaceTotal = 0u;
+		gRunningVoxelTotal = 0u;
+		gRunningMismatch = gVoxelComputeConstants.AlgorithmVersion == 3u ? 0u : NRI_VOXEL_COMPUTE_MISMATCH_ALGORITHM;
+		if (job.ScratchCount != job.SlabCount || job.ScratchOffset > gVoxelComputeConstants.ScratchRecordCount ||
+			job.ScratchCount > gVoxelComputeConstants.ScratchRecordCount - job.ScratchOffset)
 		{
-			const uint scratchIndex = job.ScratchOffset + localSlab;
-			NRIVoxelComputeSlabScratch scratch = VoxelComputeScratch[scratchIndex];
-			scratch.FaceOffset = faceCount;
-			VoxelComputeScratch[scratchIndex] = scratch;
-			mismatchMask |= scratch.StatusMask;
-			if (scratch.FaceCount > 0xffffffffu - faceCount || scratch.VoxelCount > 0xffffffffu - voxelCount)
-			{
-				mismatchMask |= NRI_VOXEL_COMPUTE_MISMATCH_ARITHMETIC_OVERFLOW;
-			}
-			else
-			{
-				faceCount += scratch.FaceCount;
-				voxelCount += scratch.VoxelCount;
-			}
+			gRunningMismatch |= NRI_VOXEL_COMPUTE_MISMATCH_SCRATCH_RANGE;
 		}
 	}
+	GroupMemoryBarrierWithGroupSync();
+
+	const bool rangeOk = (gRunningMismatch & NRI_VOXEL_COMPUTE_MISMATCH_SCRATCH_RANGE) == 0u;
+	if (rangeOk)
+	{
+		for (uint base = 0u; base < job.ScratchCount; base += SCAN_THREADS)
+		{
+			const uint localSlab = base + tid;
+			const bool valid = localSlab < job.ScratchCount;
+			NRIVoxelComputeSlabScratch scratch = (NRIVoxelComputeSlabScratch)0;
+			if (valid)
+			{
+				scratch = VoxelComputeScratch[job.ScratchOffset + localSlab];
+			}
+
+			const uint elemFaces = valid ? scratch.FaceCount : 0u;
+			gFaceScan[tid] = elemFaces;
+			gVoxelSum[tid] = valid ? scratch.VoxelCount : 0u;
+			gStatusOr[tid] = valid ? scratch.StatusMask : 0u;
+			GroupMemoryBarrierWithGroupSync();
+
+			// Inclusive Hillis-Steele scan for faces + parallel reduction for voxels/status.
+			[unroll]
+			for (uint offset = 1u; offset < SCAN_THREADS; offset <<= 1u)
+			{
+				const uint addFace = tid >= offset ? gFaceScan[tid - offset] : 0u;
+				GroupMemoryBarrierWithGroupSync();
+				gFaceScan[tid] += addFace;
+				GroupMemoryBarrierWithGroupSync();
+			}
+
+			[unroll]
+			for (uint stride = SCAN_THREADS >> 1u; stride > 0u; stride >>= 1u)
+			{
+				if (tid < stride)
+				{
+					gVoxelSum[tid] += gVoxelSum[tid + stride];
+					gStatusOr[tid] |= gStatusOr[tid + stride];
+				}
+				GroupMemoryBarrierWithGroupSync();
+			}
+
+			const uint blockFaceBase = gRunningFaceTotal;
+			const uint exclusiveLocal = gFaceScan[tid] - elemFaces;
+			if (valid)
+			{
+				scratch.FaceOffset = blockFaceBase + exclusiveLocal;
+				VoxelComputeScratch[job.ScratchOffset + localSlab] = scratch;
+			}
+			GroupMemoryBarrierWithGroupSync();
+
+			if (tid == 0u)
+			{
+				const uint blockFaces = gFaceScan[SCAN_THREADS - 1u];
+				const uint blockVoxels = gVoxelSum[0];
+				gRunningMismatch |= gStatusOr[0];
+				if (blockFaces > 0xffffffffu - gRunningFaceTotal || blockVoxels > 0xffffffffu - gRunningVoxelTotal)
+				{
+					gRunningMismatch |= NRI_VOXEL_COMPUTE_MISMATCH_ARITHMETIC_OVERFLOW;
+				}
+				else
+				{
+					gRunningFaceTotal += blockFaces;
+					gRunningVoxelTotal += blockVoxels;
+				}
+			}
+			GroupMemoryBarrierWithGroupSync();
+		}
+	}
+
+	if (tid != 0u)
+	{
+		return;
+	}
+
+	const uint faceCount = gRunningFaceTotal;
+	const uint voxelCount = gRunningVoxelTotal;
+	uint mismatchMask = gRunningMismatch;
 
 	const bool arithmeticFits = faceCount <= 0xffffffffu / 6u;
 	const uint indexCount = arithmeticFits ? faceCount * 6u : 0u;

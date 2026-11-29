@@ -85,6 +85,7 @@ struct NRIVoxelComputeDirectPublishRequest
 	uint32_t priority = 0;
 	uint64_t age = 0;
 	bool validationReadbackAllowed = false;
+	bool loadingPhase = false;
 };
 
 struct NRIVoxelComputeDirectPublishBatchResult

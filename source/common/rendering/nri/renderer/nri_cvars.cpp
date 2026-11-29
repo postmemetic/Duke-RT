@@ -365,9 +365,9 @@ CVAR(Int, nri_ptvoxelcomputemode, 6, 0)
 
 CVAR(Int, nri_ptvoxelcomputealgorithm, 3, 0)
 
-CVAR(Int, nri_ptvoxelcomputemaxjobs, 4, 0)
+CVAR(Int, nri_ptvoxelcomputemaxjobs, 16, 0)
 
-CVAR(Int, nri_ptvoxelcomputeruntimemaxjobs, 2, 0)
+CVAR(Int, nri_ptvoxelcomputeruntimemaxjobs, 4, 0)
 
 CVAR(Int, nri_ptvoxelcomputedirectmaxprimitives, 0, 0)
 

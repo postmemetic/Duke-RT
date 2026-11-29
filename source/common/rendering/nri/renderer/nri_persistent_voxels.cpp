@@ -6877,6 +6877,7 @@ bool NRIPersistentVoxelResidency::AdmitVariantResource(
 				request.primitives.capacity = meshResource.primitiveCapacity;
 				request.materialBase = entry.uploadMaterialResource.materialOffset;
 				request.materialCount = entry.uploadMaterialResource.materialCount;
+				request.loadingPhase = !runtimePump;
 				const uint32_t normalizedPriority =
 					(uint32_t)((int64_t)entry.priority - (int64_t)INT32_MIN);
 				request.priority = UINT32_MAX - normalizedPriority;
