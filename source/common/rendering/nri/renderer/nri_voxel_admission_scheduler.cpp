@@ -312,6 +312,33 @@ void NRIVoxelAdmissionScheduler::CountStageTransition(NRIVoxelAdmissionStage fro
 	m_snapshot.stageCounts[(size_t)to]++;
 }
 
+void NRIVoxelAdmissionScheduler::RemoveFromQueue(std::deque<uint64_t>& queue, uint64_t tokenId)
+{
+	auto found = std::find(queue.begin(), queue.end(), tokenId);
+	if (found != queue.end())
+	{
+		queue.erase(found);
+	}
+}
+
+void NRIVoxelAdmissionScheduler::RetireReleasedTerminalToken(uint64_t tokenId)
+{
+	static constexpr size_t MaxRetainedTerminalTokens = 128;
+	m_retiredTerminalTokenIds.push_back(tokenId);
+	while (m_retiredTerminalTokenIds.size() > MaxRetainedTerminalTokens)
+	{
+		const uint64_t evictedId = m_retiredTerminalTokenIds.front();
+		m_retiredTerminalTokenIds.pop_front();
+		auto found = m_tokens.find(evictedId);
+		if (found != m_tokens.end() && IsTerminal(found->second.stage) &&
+			found->second.reservationState == NRIVoxelAdmissionReservationState::Released)
+		{
+			m_prunedTerminalStageCounts[(size_t)found->second.stage]++;
+			m_tokens.erase(found);
+		}
+	}
+}
+
 bool NRIVoxelAdmissionScheduler::Transition(Token& token, NRIVoxelAdmissionStage expected, NRIVoxelAdmissionStage next)
 {
 	if (token.stage != expected || IsTerminal(token.stage) || IsTerminal(next))
@@ -473,6 +500,7 @@ bool NRIVoxelAdmissionScheduler::SubmitCompute(uint64_t tokenId)
 	{
 		return false;
 	}
+	RemoveFromQueue(m_computeQueue, tokenId);
 	token->computeSlot = slot;
 	m_computeSlots.emplace(slot, tokenId);
 	m_snapshot.computeInFlight++;
@@ -577,6 +605,7 @@ bool NRIVoxelAdmissionScheduler::SubmitBlas(uint64_t tokenId)
 	{
 		return false;
 	}
+	RemoveFromQueue(m_blasQueue, tokenId);
 	token->blasLane = lane;
 	m_blasLanes.emplace(lane, tokenId);
 	m_snapshot.blasInFlight++;
@@ -703,9 +732,18 @@ bool NRIVoxelAdmissionScheduler::Terminalize(Token& token, NRIVoxelAdmissionStag
 		m_snapshot.invalidTransitions++;
 		return false;
 	}
-	const bool fenceOwned = token.stage == NRIVoxelAdmissionStage::ComputeSubmitted ||
-		token.stage == NRIVoxelAdmissionStage::BlasSubmitted;
-	const bool admissionActive = IsAdmissionActive(token.stage);
+	const NRIVoxelAdmissionStage previousStage = token.stage;
+	const bool fenceOwned = previousStage == NRIVoxelAdmissionStage::ComputeSubmitted ||
+		previousStage == NRIVoxelAdmissionStage::BlasSubmitted;
+	const bool admissionActive = IsAdmissionActive(previousStage);
+	if (previousStage == NRIVoxelAdmissionStage::ComputeQueued)
+	{
+		RemoveFromQueue(m_computeQueue, token.tokenId);
+	}
+	else if (previousStage == NRIVoxelAdmissionStage::BlasQueued)
+	{
+		RemoveFromQueue(m_blasQueue, token.tokenId);
+	}
 	if (token.stage == NRIVoxelAdmissionStage::TlasPending)
 	{
 		m_tlasPending.erase(token.mesh);
@@ -753,9 +791,13 @@ bool NRIVoxelAdmissionScheduler::Terminalize(Token& token, NRIVoxelAdmissionStag
 		m_snapshot.retirePendingBytes += totalBytes;
 		m_snapshot.retirePendingBlasBytes += blasBytes;
 	}
-	else if (token.reservationState != NRIVoxelAdmissionReservationState::Released)
+	else
 	{
-		ReleaseReservation(token);
+		if (token.reservationState != NRIVoxelAdmissionReservationState::Released)
+		{
+			ReleaseReservation(token);
+		}
+		RetireReleasedTerminalToken(token.tokenId);
 	}
 	return true;
 }
@@ -771,6 +813,10 @@ bool NRIVoxelAdmissionScheduler::MarkTlasReady(uint64_t tokenId)
 	m_tlasPending.erase(token->mesh);
 	CountStageTransition(token->stage, NRIVoxelAdmissionStage::Ready);
 	token->stage = NRIVoxelAdmissionStage::Ready;
+	if (token->reservationState == NRIVoxelAdmissionReservationState::Released)
+	{
+		RetireReleasedTerminalToken(tokenId);
+	}
 	return true;
 }
 
@@ -817,6 +863,7 @@ bool NRIVoxelAdmissionScheduler::RetireTerminalReservation(uint64_t tokenId)
 		return false;
 	}
 	ReleaseReservation(*token);
+	RetireReleasedTerminalToken(tokenId);
 	return true;
 }
 
@@ -870,6 +917,8 @@ void NRIVoxelAdmissionScheduler::Reset(uint64_t activeMapGeneration)
 	m_blasLanes.clear();
 	m_computeQueue.clear();
 	m_blasQueue.clear();
+	m_retiredTerminalTokenIds.clear();
+	m_prunedTerminalStageCounts = {};
 	m_snapshot = {};
 	m_snapshot.activeMapGeneration = activeMapGeneration;
 	m_nextTokenId = 1;
@@ -989,6 +1038,7 @@ NRIVoxelAdmissionInvariantReport NRIVoxelAdmissionScheduler::ValidateInvariants(
 	};
 
 	NRIVoxelAdmissionSnapshot derived = {};
+	derived.stageCounts = m_prunedTerminalStageCounts;
 	uint32_t derivedBulkActive = 0;
 	uint32_t derivedBulkCompute = 0;
 	uint32_t derivedBulkBlas = 0;

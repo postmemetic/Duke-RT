@@ -286,6 +286,8 @@ private:
 	uint32_t AvailableComputeSlot(const Token* token) const;
 	bool HasQueuedExclusiveToken() const;
 	void CountStageTransition(NRIVoxelAdmissionStage from, NRIVoxelAdmissionStage to);
+	void RemoveFromQueue(std::deque<uint64_t>& queue, uint64_t tokenId);
+	void RetireReleasedTerminalToken(uint64_t tokenId);
 
 	NRIVoxelAdmissionLimits m_limits;
 	TokenMap m_tokens;
@@ -296,6 +298,8 @@ private:
 	std::unordered_map<uint32_t, uint64_t> m_blasLanes;
 	std::deque<uint64_t> m_computeQueue;
 	std::deque<uint64_t> m_blasQueue;
+	std::deque<uint64_t> m_retiredTerminalTokenIds;
+	std::array<uint32_t, (size_t)NRIVoxelAdmissionStage::Count> m_prunedTerminalStageCounts = {};
 	NRIVoxelAdmissionSnapshot m_snapshot;
 	uint64_t m_nextTokenId = 1;
 	uint64_t m_nextSequence = 1;
