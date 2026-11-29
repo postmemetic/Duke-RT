@@ -7381,16 +7381,6 @@ bool NRIPersistentVoxelResidency::EnsureBatch(
 			publicationBatchReady = false;
 		}
 	}
-	FilterEnemyPublicationEntries(sourceEntries);
-	if (sourceEntries == &enemyPublicationEntries)
-	{
-		// The source cursor continues tracking complete authority. Its batch
-		// fast path cannot apply a representation-filtered consumer view.
-		usePublication = false;
-		publicationBatchReady = false;
-	}
-	NRIVoxelPublicationEntryRange cacheEntries(*sourceEntries);
-	const bool hasPersistentVoxelCacheEntries = !sourceEntries->empty();
 	auto tracePublication = [&]()
 	{
 		if (voxelStatsEnabled || publicationValidateThisFrame)
@@ -7404,17 +7394,21 @@ bool NRIPersistentVoxelResidency::EnsureBatch(
 		}
 	};
 
+	nri_voxel_actor_reference::Index(batch);
+	if (usePublication && !sourceEntries->empty() &&
+		TryApplyPublishedActors(cacheSerial, frameIndex, settings, publicationValidateThisFrame, outStats))
+	{
+		tracePublication();
+		return true;
+	}
+
+	FilterEnemyPublicationEntries(sourceEntries);
+	NRIVoxelPublicationEntryRange cacheEntries(*sourceEntries);
+	const bool hasPersistentVoxelCacheEntries = !sourceEntries->empty();
 	if (!hasPersistentVoxelCacheEntries)
 	{
 		ClearActorInstances(resetServices);
 		return false;
-	}
-
-	nri_voxel_actor_reference::Index(batch);
-	if (usePublication && TryApplyPublishedActors(cacheSerial, frameIndex, settings, publicationValidateThisFrame, outStats))
-	{
-		tracePublication();
-		return true;
 	}
 
 	// Only a completed full update may recertify this batch after fast rejection.

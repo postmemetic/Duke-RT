@@ -102,8 +102,14 @@ void NRIPersistentVoxelResidency::RememberPublishedActors(bool buildPending)
 	if (detail) PerfAuditAdd(PerfAuditMetric::VoxelBatchPublicationReadyCalls);
 	publicationBatchReady = false;
 	publicationActorIndices.clear();
-	if (!actorPublication || !actorPublicationCursor.Accepted() || !batch.valid || buildPending ||
-		batch.activeActorCount != actorPublicationCursor.Entries().size()) return;
+	if (!actorPublication || !actorPublicationCursor.Accepted() || !batch.valid || buildPending) return;
+	size_t includedCount = 0;
+	for (const auto& entry : actorPublicationCursor.Entries())
+	{
+		if (!ShouldSkipEnemyVoxelPreparation(entry.ownerWorldEpoch, entry.ownerLifetimeGeneration))
+			++includedCount;
+	}
+	if (includedCount == 0 || batch.activeActorCount != includedCount) return;
 	publicationActorIndices.reserve(batch.activeActorCount);
 	uint64_t rows = 0;
 	for (uint32_t i : batch.actorIndex.Active())
@@ -118,9 +124,10 @@ void NRIPersistentVoxelResidency::RememberPublishedActors(bool buildPending)
 	}
 	if (detail) PerfAuditAdd(PerfAuditMetric::VoxelBatchPublicationReadyRows, rows);
 	nri_voxel_actor_reference::Published(batch, publicationActorIndices, false);
-	if (publicationActorIndices.size() != actorPublicationCursor.Entries().size()) return;
+	if (publicationActorIndices.size() != includedCount) return;
 	for (const auto& entry : actorPublicationCursor.Entries())
 	{
+		if (ShouldSkipEnemyVoxelPreparation(entry.ownerWorldEpoch, entry.ownerLifetimeGeneration)) continue;
 		const auto instance = instances.find(entry.identityKey);
 		if (publicationActorIndices.find(entry.identityKey) == publicationActorIndices.end() ||
 			instance == instances.end() || instance->second.pending) return;
@@ -140,7 +147,7 @@ bool NRIPersistentVoxelResidency::TryApplyPublishedActors(uint64_t cacheSerial, 
 		batchPublicationGenerations.binding != generations.binding ||
 		batchPublicationGenerations.authority != generations.authority) return false;
 	const auto& entries = actorPublicationCursor.Entries();
-	if (entries.size() != batch.activeActorCount || entries.size() != publicationActorIndices.size()) return false;
+	if (entries.empty() || batch.activeActorCount == 0 || batch.activeActorCount != publicationActorIndices.size()) return false;
 	const bool missedBatchDelta = batchPublicationGenerations.revision != actorPublication->baseRevision &&
 		batchPublicationGenerations.revision != generations.revision;
 	publicationTransformDirty.assign(entries.size(), publicationResynchronized || missedBatchDelta ? 1u : 0u);
@@ -157,11 +164,16 @@ bool NRIPersistentVoxelResidency::TryApplyPublishedActors(uint64_t cacheSerial, 
 		}
 	}
 	publicationFastActors.clear();
-	publicationFastActors.reserve(entries.size());
+	publicationFastActors.reserve(batch.activeActorCount);
 	bool shadowMatches = true;
 	for (uint32_t i = 0; i < entries.size(); ++i)
 	{
 		const auto& entry = entries[i];
+		if (ShouldSkipEnemyVoxelPreparation(entry.ownerWorldEpoch, entry.ownerLifetimeGeneration))
+		{
+			if (publicationActorIndices.find(entry.identityKey) != publicationActorIndices.end()) return false;
+			continue;
+		}
 		const auto actorIt = publicationActorIndices.find(entry.identityKey);
 		const auto instanceIt = instances.find(entry.identityKey);
 		if (actorIt == publicationActorIndices.end() || actorIt->second >= batch.actors.size() ||
@@ -210,6 +222,10 @@ bool NRIPersistentVoxelResidency::TryApplyPublishedActors(uint64_t cacheSerial, 
 			++stats.persistentVoxelPublicationStateChecks;
 		}
 		publicationFastActors.push_back(next);
+	}
+	if (publicationFastActors.empty() || publicationFastActors.size() != batch.activeActorCount)
+	{
+		return false;
 	}
 	if (!shadowMatches)
 	{
