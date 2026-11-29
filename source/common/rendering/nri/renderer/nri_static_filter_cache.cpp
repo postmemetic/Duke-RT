@@ -57,16 +57,39 @@ struct StaticFilterAudit
 
 struct StaticSpan { uint32_t count = 0; uint32_t slot = UINT32_MAX; };
 
+StaticSpan ResolveChunkSubSpan(const StaticMapSceneCache& scene, uint32_t slot,
+	uint32_t chunkPrimitiveOffset, uint32_t chunkPrimitiveCount, uint32_t requestedOffset)
+{
+	const uint32_t splitOpaqueCount = slot < scene.chunks.size() ?
+		scene.chunks[slot].blasSplitOpaquePrimitiveCount : 0u;
+	if (splitOpaqueCount > 0u && splitOpaqueCount < chunkPrimitiveCount)
+	{
+		if (requestedOffset == chunkPrimitiveOffset)
+			return { splitOpaqueCount, slot };
+		if (requestedOffset == chunkPrimitiveOffset + splitOpaqueCount)
+			return { chunkPrimitiveCount - splitOpaqueCount, slot };
+		return {};
+	}
+	if (requestedOffset == chunkPrimitiveOffset)
+		return { chunkPrimitiveCount, slot };
+	return {};
+}
+
 StaticSpan ResolveSpan(const StaticMapSceneCache& scene, const ResidentMapChunkRegistry& registry,
 	uint32_t chunkIndex, uint32_t primitiveOffset, StaticFilterAudit& audit)
 {
 	if (registry.valid && chunkIndex < registry.entries.size())
 	{
 		const auto& entry = registry.entries[chunkIndex];
-		if (entry.valid && entry.chunkIndex == chunkIndex && entry.primitiveOffset == primitiveOffset)
+		if (entry.valid && entry.chunkIndex == chunkIndex)
 		{
-			if (audit.enabled) ++audit.directHits;
-			return { entry.primitiveCount, entry.staticSceneChunkListIndex };
+			const StaticSpan span = ResolveChunkSubSpan(
+				scene, entry.staticSceneChunkListIndex, entry.primitiveOffset, entry.primitiveCount, primitiveOffset);
+			if (span.count != 0u)
+			{
+				if (audit.enabled) ++audit.directHits;
+				return span;
+			}
 		}
 	}
 	if (registry.valid)
@@ -74,16 +97,24 @@ StaticSpan ResolveSpan(const StaticMapSceneCache& scene, const ResidentMapChunkR
 		for (const auto& entry : registry.entries)
 		{
 			if (audit.enabled) ++audit.registryFallbackEntries;
-			if (entry.valid && entry.chunkIndex == chunkIndex && entry.primitiveOffset == primitiveOffset)
-				return { entry.primitiveCount, entry.staticSceneChunkListIndex };
+			if (entry.valid && entry.chunkIndex == chunkIndex)
+			{
+				const StaticSpan span = ResolveChunkSubSpan(
+					scene, entry.staticSceneChunkListIndex, entry.primitiveOffset, entry.primitiveCount, primitiveOffset);
+				if (span.count != 0u) return span;
+			}
 		}
 	}
 	for (uint32_t slot = 0; slot < scene.chunks.size(); ++slot)
 	{
 		if (audit.enabled) ++audit.chunkFallbackEntries;
 		const auto& chunk = scene.chunks[slot];
-		if (chunk.active && chunk.chunkIndex == chunkIndex && chunk.primitiveOffset == primitiveOffset)
-			return { chunk.primitiveCount, slot };
+		if (chunk.active && chunk.chunkIndex == chunkIndex)
+		{
+			const StaticSpan span = ResolveChunkSubSpan(
+				scene, slot, chunk.primitiveOffset, chunk.primitiveCount, primitiveOffset);
+			if (span.count != 0u) return span;
+		}
 	}
 	return {};
 }
@@ -146,11 +177,13 @@ bool NRIStaticFilterCache::Key::operator==(const Key& rhs) const
 void NRIStaticFilterCache::InvalidateGeometry()
 {
 	mEntries.clear();
+	mAlphaEntries.clear();
 }
 
 void NRIStaticFilterCache::InvalidateChunk(uint32_t slot)
 {
 	if (slot < mEntries.size()) mEntries[slot].valid = false;
+	if (slot < mAlphaEntries.size()) mAlphaEntries[slot].valid = false;
 }
 
 void NRIStaticFilterCache::InvalidatePrimitiveRange(uint32_t first, uint32_t count)
@@ -163,7 +196,12 @@ void NRIStaticFilterCache::InvalidatePrimitiveRange(uint32_t first, uint32_t cou
 		if (entry.valid && (uint64_t)entry.key.primitiveOffset + entry.key.primitiveCount > first &&
 			(uint64_t)first + count > entry.key.primitiveOffset) entry.valid = false;
 	}
-	if (PerfAuditActive()) PerfAuditAdd(PerfAuditMetric::StaticFilterInvalidationEntriesVisited, mEntries.size());
+	for (auto& entry : mAlphaEntries)
+	{
+		if (entry.valid && (uint64_t)entry.key.primitiveOffset + entry.key.primitiveCount > first &&
+			(uint64_t)first + count > entry.key.primitiveOffset) entry.valid = false;
+	}
+	if (PerfAuditActive()) PerfAuditAdd(PerfAuditMetric::StaticFilterInvalidationEntriesVisited, mEntries.size() + mAlphaEntries.size());
 }
 
 void NRIStaticFilterCache::PublishMaterials(const std::vector<nri_scene::MaterialData>& materials,
@@ -213,13 +251,25 @@ bool NRIStaticFilterCache::ResolveIntrinsicMask(const StaticMapSceneCache& scene
 	if (mQuarantined || !mMaterialsPublished || mMaterialPolicies.size() != scene.gpuMaterials.size() ||
 		scene.contentBuildSerial == 0 || slot >= scene.chunks.size()) return false;
 	const auto& chunk = scene.chunks[slot];
-	if (chunk.chunkIndex != instance.metadata0 || chunk.primitiveOffset != instance.primitiveBase ||
-		chunk.primitiveCount != count || count == 0 || (uint64_t)instance.primitiveBase + count > scene.geometry.primitives.size())
+	const bool isAlphaSubSpan =
+		chunk.blasSplitOpaquePrimitiveCount > 0u &&
+		chunk.blasSplitOpaquePrimitiveCount < chunk.primitiveCount &&
+		instance.primitiveBase == chunk.primitiveOffset + chunk.blasSplitOpaquePrimitiveCount &&
+		count == chunk.primitiveCount - chunk.blasSplitOpaquePrimitiveCount;
+	const bool isPrimarySpan =
+		instance.primitiveBase == chunk.primitiveOffset &&
+		(count == chunk.primitiveCount ||
+			(chunk.blasSplitOpaquePrimitiveCount > 0u &&
+				chunk.blasSplitOpaquePrimitiveCount < chunk.primitiveCount &&
+				count == chunk.blasSplitOpaquePrimitiveCount));
+	if (chunk.chunkIndex != instance.metadata0 || (!isPrimarySpan && !isAlphaSubSpan) ||
+		count == 0 || (uint64_t)instance.primitiveBase + count > scene.geometry.primitives.size())
 		return false;
 	const Key key{ scene.contentBuildSerial, mMaterialRevision, chunk.chunkIndex, instance.primitiveBase,
 		count, chunk.materialOffset, chunk.materialCount, instance.materialBase };
-	mEntries.resize(scene.chunks.size());
-	auto& entry = mEntries[slot];
+	auto& table = isAlphaSubSpan ? mAlphaEntries : mEntries;
+	table.resize(scene.chunks.size());
+	auto& entry = table[slot];
 	if (entry.valid && entry.key == key)
 	{
 		hit = true;
@@ -253,7 +303,7 @@ bool NRIStaticFilterCache::ResolveIntrinsicMask(const StaticMapSceneCache& scene
 
 uint64_t NRIStaticFilterCache::CapacityBytes() const
 {
-	return mEntries.capacity() * sizeof(Entry) + mMaterialPolicies.capacity() * sizeof(uint32_t);
+	return (mEntries.capacity() + mAlphaEntries.capacity()) * sizeof(Entry) + mMaterialPolicies.capacity() * sizeof(uint32_t);
 }
 
 void ApplyNRIStaticFilterCandidateFlags(StaticMapSceneCache& scene,

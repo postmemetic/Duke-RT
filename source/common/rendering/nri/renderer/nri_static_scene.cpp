@@ -247,7 +247,8 @@ namespace
 
 			const StaticMapSceneCache::ChunkCache& chunk = staticScene.chunks[buildInput.chunkListIndex];
 			const StaticMapChunkAtlas::ChunkEntry& atlasChunk = atlas.chunks[buildInput.chunkListIndex];
-			if (!chunk.active || !atlasChunk.valid || atlasChunk.indexCount == 0 || atlasChunk.primitiveCount == 0)
+			if (!chunk.active || !atlasChunk.valid || atlasChunk.indexCount == 0 || atlasChunk.primitiveCount == 0 ||
+				(chunk.opaquePrimitiveCount > 0u && chunk.opaquePrimitiveCount < chunk.primitiveCount))
 			{
 				continue;
 			}
@@ -776,6 +777,7 @@ namespace
 		sceneRecord.visibilityChunk = UINT32_MAX;
 		sceneRecord.metadata0 = chunkIndex;
 		sceneRecord.metadata1 = sectorIndex;
+		sceneRecord.metadata2 = 0;
 		builder.AddLegacyInstance(instance, sceneRecord);
 	}
 
@@ -820,14 +822,39 @@ namespace
 				chunkIndex = atlasChunk.chunkIndex;
 			}
 
-			AppendStaticMapInstance(
-				primitiveOffset,
-				chunkIndex,
-				ResolveStaticMapChunkSectorIndex(mapWorld, chunkIndex),
-				ResolveStaticSegmentOrChunkAccelerationStructure(staticScene, atlas, chunkListIndex, segmentRouteStats),
-				services,
-				outTlasInstances,
-				outSceneInstances);
+			const uint32_t sectorIndex = ResolveStaticMapChunkSectorIndex(mapWorld, chunkIndex);
+			if (chunk.alphaAccelerationStructure.accelerationStructure != nullptr &&
+				chunk.blasSplitOpaquePrimitiveCount > 0u &&
+				chunk.blasSplitOpaquePrimitiveCount < chunk.primitiveCount)
+			{
+				AppendStaticMapInstance(
+					primitiveOffset,
+					chunkIndex,
+					sectorIndex,
+					chunk.accelerationStructure,
+					services,
+					outTlasInstances,
+					outSceneInstances);
+				AppendStaticMapInstance(
+					primitiveOffset + chunk.blasSplitOpaquePrimitiveCount,
+					chunkIndex,
+					sectorIndex,
+					chunk.alphaAccelerationStructure,
+					services,
+					outTlasInstances,
+					outSceneInstances);
+			}
+			else
+			{
+				AppendStaticMapInstance(
+					primitiveOffset,
+					chunkIndex,
+					sectorIndex,
+					ResolveStaticSegmentOrChunkAccelerationStructure(staticScene, atlas, chunkListIndex, segmentRouteStats),
+					services,
+					outTlasInstances,
+					outSceneInstances);
+			}
 		}
 	}
 }
@@ -867,18 +894,43 @@ void nri_static_scene::BuildStaticMapInstances(
 			}
 
 			const auto& chunk = staticScene.chunks[entry.staticSceneChunkListIndex];
-			AppendStaticMapInstance(
-				entry.primitiveOffset,
-				entry.chunkIndex,
-				ResolveStaticMapChunkSectorIndex(input.mapWorld, entry.chunkIndex),
-				ResolveStaticSegmentOrChunkAccelerationStructure(
-					staticScene,
-					input.atlas,
-					entry.staticSceneChunkListIndex,
-					input.segmentRouteStats),
-				services,
-				outTlasInstances,
-				outSceneInstances);
+			const uint32_t sectorIndex = ResolveStaticMapChunkSectorIndex(input.mapWorld, entry.chunkIndex);
+			if (chunk.alphaAccelerationStructure.accelerationStructure != nullptr &&
+				chunk.blasSplitOpaquePrimitiveCount > 0u &&
+				chunk.blasSplitOpaquePrimitiveCount < entry.primitiveCount)
+			{
+				AppendStaticMapInstance(
+					entry.primitiveOffset,
+					entry.chunkIndex,
+					sectorIndex,
+					chunk.accelerationStructure,
+					services,
+					outTlasInstances,
+					outSceneInstances);
+				AppendStaticMapInstance(
+					entry.primitiveOffset + chunk.blasSplitOpaquePrimitiveCount,
+					entry.chunkIndex,
+					sectorIndex,
+					chunk.alphaAccelerationStructure,
+					services,
+					outTlasInstances,
+					outSceneInstances);
+			}
+			else
+			{
+				AppendStaticMapInstance(
+					entry.primitiveOffset,
+					entry.chunkIndex,
+					sectorIndex,
+					ResolveStaticSegmentOrChunkAccelerationStructure(
+						staticScene,
+						input.atlas,
+						entry.staticSceneChunkListIndex,
+						input.segmentRouteStats),
+					services,
+					outTlasInstances,
+					outSceneInstances);
+			}
 		}
 		return;
 	}
@@ -917,6 +969,7 @@ bool nri_static_scene::BuildStaticMapBlasBuildInputs(
 		buildInput.vertexCount = atlas.vertexCount;
 		buildInput.indexOffsetBytes = (uint64_t)atlasChunk.indexOffset * sizeof(uint32_t);
 		buildInput.indexCount = atlasChunk.indexCount;
+		buildInput.opaquePrimitiveCount = staticScene.chunks[chunkListIndex].opaquePrimitiveCount;
 		outBuildInputs.push_back(buildInput);
 	}
 	return true;
@@ -978,6 +1031,7 @@ bool nri_static_scene::BuildStaticMapAccelerationStructures(
 		for (auto& chunk : staticScene.chunks)
 		{
 			services.destroyAccelerationStructureResource(services.user, chunk.accelerationStructure);
+			services.destroyAccelerationStructureResource(services.user, chunk.alphaAccelerationStructure);
 			chunk.residentBlasScratchSizeCacheKey = nullptr;
 			chunk.residentBlasBuildScratchSize = 0;
 			chunk.residentBlasUpdateScratchSize = 0;
@@ -986,6 +1040,7 @@ bool nri_static_scene::BuildStaticMapAccelerationStructures(
 			chunk.residentBlasVertexNum = 0;
 			chunk.residentBlasIndexOffset = 0;
 			chunk.residentBlasIndexNum = 0;
+			chunk.blasSplitOpaquePrimitiveCount = 0;
 		}
 	}
 
@@ -994,14 +1049,20 @@ bool nri_static_scene::BuildStaticMapAccelerationStructures(
 	{
 		LoadingWindow::Scope::ServiceIfActive();
 		auto& chunk = staticScene.chunks[buildInput.chunkListIndex];
-		nri::BottomLevelGeometryDesc geometryDesc =
+		const uint32_t opaqueIndexCount = buildInput.opaquePrimitiveCount * 3u;
+		const bool splitChunk = buildInput.opaquePrimitiveCount > 0u && opaqueIndexCount < buildInput.indexCount;
+		nri::BottomLevelGeometryDesc opaqueDesc =
 			BuildStaticMapBlasGeometryDesc(buildInput, staticResources.vertexBuffer.buffer, staticResources.indexBuffer.buffer);
+		if (splitChunk)
+		{
+			opaqueDesc.triangles.indexNum = opaqueIndexCount;
+		}
 
 		nri::AccelerationStructureDesc blasDesc = {};
 		blasDesc.type = nri::AccelerationStructureType::BOTTOM_LEVEL;
 		blasDesc.flags = GetStaticMapChunkBlasBuildBits();
 		blasDesc.geometryOrInstanceNum = 1;
-		blasDesc.geometries = &geometryDesc;
+		blasDesc.geometries = &opaqueDesc;
 		if (services.createBottomLevelAccelerationStructure == nullptr ||
 			!services.createBottomLevelAccelerationStructure(services.user, blasDesc, chunk.accelerationStructure))
 		{
@@ -1019,8 +1080,27 @@ bool nri_static_scene::BuildStaticMapAccelerationStructures(
 		chunk.residentBlasIndexBuffer = staticResources.indexBuffer.buffer;
 		chunk.residentBlasVertexNum = buildInput.vertexCount;
 		chunk.residentBlasIndexOffset = buildInput.indexOffsetBytes;
-		chunk.residentBlasIndexNum = buildInput.indexCount;
+		chunk.residentBlasIndexNum = splitChunk ? opaqueIndexCount : buildInput.indexCount;
+		chunk.blasSplitOpaquePrimitiveCount = splitChunk ? buildInput.opaquePrimitiveCount : 0u;
 		maxScratchSize = std::max(maxScratchSize, scratchSize);
+
+		if (splitChunk)
+		{
+			nri::BottomLevelGeometryDesc alphaDesc = opaqueDesc;
+			alphaDesc.triangles.indexOffset = buildInput.indexOffsetBytes + (uint64_t)opaqueIndexCount * sizeof(uint32_t);
+			alphaDesc.triangles.indexNum = buildInput.indexCount - opaqueIndexCount;
+			nri::AccelerationStructureDesc alphaBlasDesc = blasDesc;
+			alphaBlasDesc.geometries = &alphaDesc;
+			if (!services.createBottomLevelAccelerationStructure(services.user, alphaBlasDesc, chunk.alphaAccelerationStructure))
+			{
+				return false;
+			}
+			const uint64_t alphaScratchSize =
+				services.getAccelerationStructureBuildScratchBufferSize != nullptr ?
+				services.getAccelerationStructureBuildScratchBufferSize(services.user, chunk.alphaAccelerationStructure) :
+				0;
+			maxScratchSize = std::max(maxScratchSize, alphaScratchSize);
+		}
 	}
 
 	if (!PopulateStaticSegmentBlasCache(
@@ -1043,17 +1123,24 @@ bool nri_static_scene::BuildStaticMapAccelerationStructures(
 	}
 
 	std::vector<NRIAccelerationStructureResource*> blasBarrierResources;
-	blasBarrierResources.reserve(staticScene.chunks.size());
+	blasBarrierResources.reserve(staticScene.chunks.size() * 2u);
 	for (size_t buildInputIndex = 0; buildInputIndex < blasBuildInputs.size(); ++buildInputIndex)
 	{
 		const NRIStaticMapBlasBuildInput& buildInput = blasBuildInputs[buildInputIndex];
 		auto& chunk = staticScene.chunks[buildInput.chunkListIndex];
-		nri::BottomLevelGeometryDesc geometryDesc =
+		const uint32_t opaqueIndexCount = chunk.blasSplitOpaquePrimitiveCount * 3u;
+		const bool splitChunk = chunk.alphaAccelerationStructure.accelerationStructure != nullptr &&
+			opaqueIndexCount > 0u && opaqueIndexCount < buildInput.indexCount;
+		nri::BottomLevelGeometryDesc opaqueDesc =
 			BuildStaticMapBlasGeometryDesc(buildInput, staticResources.vertexBuffer.buffer, staticResources.indexBuffer.buffer);
+		if (splitChunk)
+		{
+			opaqueDesc.triangles.indexNum = opaqueIndexCount;
+		}
 
 		nri::BuildBottomLevelAccelerationStructureDesc build = {};
 		build.dst = chunk.accelerationStructure.accelerationStructure;
-		build.geometries = &geometryDesc;
+		build.geometries = &opaqueDesc;
 		build.geometryNum = 1;
 		build.scratchBuffer = staticResources.scratchBuffer.buffer;
 		build.scratchOffset = 0;
@@ -1061,13 +1148,30 @@ bool nri_static_scene::BuildStaticMapAccelerationStructures(
 		{
 			services.cmdBuildBottomLevelAccelerationStructure(services.user, build);
 		}
+		blasBarrierResources.push_back(&chunk.accelerationStructure);
+
+		if (splitChunk)
+		{
+			if (services.cmdScratchReuseBarrier != nullptr)
+			{
+				services.cmdScratchReuseBarrier(services.user, staticResources.scratchBuffer);
+			}
+			nri::BottomLevelGeometryDesc alphaDesc = opaqueDesc;
+			alphaDesc.triangles.indexOffset = buildInput.indexOffsetBytes + (uint64_t)opaqueIndexCount * sizeof(uint32_t);
+			alphaDesc.triangles.indexNum = buildInput.indexCount - opaqueIndexCount;
+			build.dst = chunk.alphaAccelerationStructure.accelerationStructure;
+			build.geometries = &alphaDesc;
+			if (services.cmdBuildBottomLevelAccelerationStructure != nullptr)
+			{
+				services.cmdBuildBottomLevelAccelerationStructure(services.user, build);
+			}
+			blasBarrierResources.push_back(&chunk.alphaAccelerationStructure);
+		}
 
 		if (buildInputIndex + 1 < blasBuildInputs.size() && services.cmdScratchReuseBarrier != nullptr)
 		{
 			services.cmdScratchReuseBarrier(services.user, staticResources.scratchBuffer);
 		}
-
-		blasBarrierResources.push_back(&chunk.accelerationStructure);
 	}
 
 	BuildStaticSegmentBlasCacheResources(
@@ -1174,6 +1278,7 @@ bool nri_static_scene::BuildLiveStaticMapAccelerationStructures(
 		for (auto& chunk : staticScene.chunks)
 		{
 			services.destroyAccelerationStructureResource(services.user, chunk.accelerationStructure);
+			services.destroyAccelerationStructureResource(services.user, chunk.alphaAccelerationStructure);
 			chunk.residentBlasScratchSizeCacheKey = nullptr;
 			chunk.residentBlasBuildScratchSize = 0;
 			chunk.residentBlasUpdateScratchSize = 0;
@@ -1182,6 +1287,7 @@ bool nri_static_scene::BuildLiveStaticMapAccelerationStructures(
 			chunk.residentBlasVertexNum = 0;
 			chunk.residentBlasIndexOffset = 0;
 			chunk.residentBlasIndexNum = 0;
+			chunk.blasSplitOpaquePrimitiveCount = 0;
 		}
 	}
 
@@ -1190,14 +1296,20 @@ bool nri_static_scene::BuildLiveStaticMapAccelerationStructures(
 	{
 		auto& chunk = staticScene.chunks[buildInput.chunkListIndex];
 		LoadingWindow::Scope::ServiceIfActive();
-		nri::BottomLevelGeometryDesc geometryDesc =
+		const uint32_t opaqueIndexCount = buildInput.opaquePrimitiveCount * 3u;
+		const bool splitChunk = buildInput.opaquePrimitiveCount > 0u && opaqueIndexCount < buildInput.indexCount;
+		nri::BottomLevelGeometryDesc opaqueDesc =
 			BuildStaticMapBlasGeometryDesc(buildInput, input.staticVertexBuffer->buffer, input.staticIndexBuffer->buffer);
+		if (splitChunk)
+		{
+			opaqueDesc.triangles.indexNum = opaqueIndexCount;
+		}
 
 		nri::AccelerationStructureDesc blasDesc = {};
 		blasDesc.type = nri::AccelerationStructureType::BOTTOM_LEVEL;
 		blasDesc.flags = GetStaticMapChunkBlasBuildBits();
 		blasDesc.geometryOrInstanceNum = 1;
-		blasDesc.geometries = &geometryDesc;
+		blasDesc.geometries = &opaqueDesc;
 		if (services.createBottomLevelAccelerationStructure == nullptr ||
 			!services.createBottomLevelAccelerationStructure(services.user, blasDesc, chunk.accelerationStructure))
 		{
@@ -1215,8 +1327,27 @@ bool nri_static_scene::BuildLiveStaticMapAccelerationStructures(
 		chunk.residentBlasIndexBuffer = input.staticIndexBuffer->buffer;
 		chunk.residentBlasVertexNum = buildInput.vertexCount;
 		chunk.residentBlasIndexOffset = buildInput.indexOffsetBytes;
-		chunk.residentBlasIndexNum = buildInput.indexCount;
+		chunk.residentBlasIndexNum = splitChunk ? opaqueIndexCount : buildInput.indexCount;
+		chunk.blasSplitOpaquePrimitiveCount = splitChunk ? buildInput.opaquePrimitiveCount : 0u;
 		maxScratchSize = std::max(maxScratchSize, scratchSize);
+
+		if (splitChunk)
+		{
+			nri::BottomLevelGeometryDesc alphaDesc = opaqueDesc;
+			alphaDesc.triangles.indexOffset = buildInput.indexOffsetBytes + (uint64_t)opaqueIndexCount * sizeof(uint32_t);
+			alphaDesc.triangles.indexNum = buildInput.indexCount - opaqueIndexCount;
+			nri::AccelerationStructureDesc alphaBlasDesc = blasDesc;
+			alphaBlasDesc.geometries = &alphaDesc;
+			if (!services.createBottomLevelAccelerationStructure(services.user, alphaBlasDesc, chunk.alphaAccelerationStructure))
+			{
+				return false;
+			}
+			const uint64_t alphaScratchSize =
+				services.getAccelerationStructureBuildScratchBufferSize != nullptr ?
+				services.getAccelerationStructureBuildScratchBufferSize(services.user, chunk.alphaAccelerationStructure) :
+				0;
+			maxScratchSize = std::max(maxScratchSize, alphaScratchSize);
+		}
 	}
 
 	if (!PopulateStaticSegmentBlasCache(
@@ -1239,17 +1370,24 @@ bool nri_static_scene::BuildLiveStaticMapAccelerationStructures(
 	}
 
 	std::vector<NRIAccelerationStructureResource*> blasBarrierResources;
-	blasBarrierResources.reserve(staticScene.chunks.size());
+	blasBarrierResources.reserve(staticScene.chunks.size() * 2u);
 	for (size_t buildInputIndex = 0; buildInputIndex < blasBuildInputs.size(); ++buildInputIndex)
 	{
 		const NRIStaticMapBlasBuildInput& buildInput = blasBuildInputs[buildInputIndex];
 		auto& chunk = staticScene.chunks[buildInput.chunkListIndex];
-		nri::BottomLevelGeometryDesc geometryDesc =
+		const uint32_t opaqueIndexCount = chunk.blasSplitOpaquePrimitiveCount * 3u;
+		const bool splitChunk = chunk.alphaAccelerationStructure.accelerationStructure != nullptr &&
+			opaqueIndexCount > 0u && opaqueIndexCount < buildInput.indexCount;
+		nri::BottomLevelGeometryDesc opaqueDesc =
 			BuildStaticMapBlasGeometryDesc(buildInput, input.staticVertexBuffer->buffer, input.staticIndexBuffer->buffer);
+		if (splitChunk)
+		{
+			opaqueDesc.triangles.indexNum = opaqueIndexCount;
+		}
 
 		nri::BuildBottomLevelAccelerationStructureDesc build = {};
 		build.dst = chunk.accelerationStructure.accelerationStructure;
-		build.geometries = &geometryDesc;
+		build.geometries = &opaqueDesc;
 		build.geometryNum = 1;
 		build.scratchBuffer = input.scratchBuffer->buffer;
 		build.scratchOffset = 0;
@@ -1257,13 +1395,30 @@ bool nri_static_scene::BuildLiveStaticMapAccelerationStructures(
 		{
 			services.cmdBuildBottomLevelAccelerationStructure(services.user, build);
 		}
+		blasBarrierResources.push_back(&chunk.accelerationStructure);
+
+		if (splitChunk)
+		{
+			if (services.cmdScratchReuseBarrier != nullptr)
+			{
+				services.cmdScratchReuseBarrier(services.user, *input.scratchBuffer);
+			}
+			nri::BottomLevelGeometryDesc alphaDesc = opaqueDesc;
+			alphaDesc.triangles.indexOffset = buildInput.indexOffsetBytes + (uint64_t)opaqueIndexCount * sizeof(uint32_t);
+			alphaDesc.triangles.indexNum = buildInput.indexCount - opaqueIndexCount;
+			build.dst = chunk.alphaAccelerationStructure.accelerationStructure;
+			build.geometries = &alphaDesc;
+			if (services.cmdBuildBottomLevelAccelerationStructure != nullptr)
+			{
+				services.cmdBuildBottomLevelAccelerationStructure(services.user, build);
+			}
+			blasBarrierResources.push_back(&chunk.alphaAccelerationStructure);
+		}
 
 		if (buildInputIndex + 1 < blasBuildInputs.size() && services.cmdScratchReuseBarrier != nullptr)
 		{
 			services.cmdScratchReuseBarrier(services.user, *input.scratchBuffer);
 		}
-
-		blasBarrierResources.push_back(&chunk.accelerationStructure);
 	}
 
 	BuildStaticSegmentBlasCacheResources(
@@ -1334,6 +1489,7 @@ void nri_static_scene::DestroyStaticMapSceneResources(
 		for (auto& chunk : staticScene.chunks)
 		{
 			services.destroyAccelerationStructureResource(services.user, chunk.accelerationStructure);
+			services.destroyAccelerationStructureResource(services.user, chunk.alphaAccelerationStructure);
 			chunk.residentBlasScratchSizeCacheKey = nullptr;
 			chunk.residentBlasBuildScratchSize = 0;
 			chunk.residentBlasUpdateScratchSize = 0;
@@ -1406,6 +1562,7 @@ bool nri_static_scene::DestroyLiveStaticMapSceneCache(
 		for (auto& chunk : staticScene.chunks)
 		{
 			services.destroyAccelerationStructureResource(services.user, chunk.accelerationStructure);
+			services.destroyAccelerationStructureResource(services.user, chunk.alphaAccelerationStructure);
 			chunk.residentBlasScratchSizeCacheKey = nullptr;
 			chunk.residentBlasBuildScratchSize = 0;
 			chunk.residentBlasUpdateScratchSize = 0;
@@ -1700,6 +1857,48 @@ void nri_static_scene::AppendStaticMapSceneCacheChunk(
 		return;
 	}
 
+	uint32_t opaquePrimitiveCount = 0;
+	if (chunkGeometry.indices.size() == chunkGeometry.primitives.size() * 3u)
+	{
+		const auto isAlphaPrimitive = [&](const nri_scene::PrimitiveData& prim)
+		{
+			if (prim.materialIndex >= chunkMaterials.materials.size()) return false;
+			const auto& mat = chunkMaterials.materials[prim.materialIndex];
+			return (mat.flags & nri_scene::MaterialFlag_AlphaClip) != 0u || mat.alpha < 0.999f;
+		};
+		uint32_t alphaCount = 0;
+		for (const auto& prim : chunkGeometry.primitives)
+			if (isAlphaPrimitive(prim)) ++alphaCount;
+		const uint32_t totalPrims = (uint32_t)chunkGeometry.primitives.size();
+		if (alphaCount > 0u && alphaCount < totalPrims)
+		{
+			opaquePrimitiveCount = totalPrims - alphaCount;
+			std::vector<nri_scene::PrimitiveData> reorderedPrims;
+			std::vector<uint32_t> reorderedIndices;
+			std::vector<nri_scene::SurfaceProvenance> reorderedProv;
+			reorderedPrims.reserve(totalPrims);
+			reorderedIndices.reserve(chunkGeometry.indices.size());
+			const bool hasProv = chunkGeometry.primitiveProvenance.size() == totalPrims;
+			if (hasProv) reorderedProv.reserve(totalPrims);
+			for (int pass = 0; pass < 2; ++pass)
+			{
+				const bool wantAlpha = pass == 1;
+				for (uint32_t p = 0; p < totalPrims; ++p)
+				{
+					if (isAlphaPrimitive(chunkGeometry.primitives[p]) != wantAlpha) continue;
+					reorderedPrims.push_back(chunkGeometry.primitives[p]);
+					reorderedIndices.push_back(chunkGeometry.indices[p * 3u + 0u]);
+					reorderedIndices.push_back(chunkGeometry.indices[p * 3u + 1u]);
+					reorderedIndices.push_back(chunkGeometry.indices[p * 3u + 2u]);
+					if (hasProv) reorderedProv.push_back(chunkGeometry.primitiveProvenance[p]);
+				}
+			}
+			chunkGeometry.primitives = std::move(reorderedPrims);
+			chunkGeometry.indices = std::move(reorderedIndices);
+			if (hasProv) chunkGeometry.primitiveProvenance = std::move(reorderedProv);
+		}
+	}
+
 	StaticMapSceneCache::ChunkCache chunkCache = {};
 	chunkCache.chunkIndex = chunk.chunkIndex;
 	chunkCache.vertexOffset = (uint32_t)outStaticScene.geometry.vertices.size();
@@ -1710,6 +1909,7 @@ void nri_static_scene::AppendStaticMapSceneCacheChunk(
 	chunkCache.primitiveCount = (uint32_t)chunkGeometry.primitives.size();
 	chunkCache.materialOffset = (uint32_t)outStaticScene.materialBridge.materials.size();
 	chunkCache.materialCount = (uint32_t)chunkMaterials.materials.size();
+	chunkCache.opaquePrimitiveCount = opaquePrimitiveCount;
 	chunkCache.geometryTopologySignature = nri_static_scene_geometry::ComputeGeometryTopologySignature(chunkGeometry);
 	chunkCache.primitiveLayoutSignature = nri_static_scene_geometry::ComputePrimitiveLayoutSignature(chunkGeometry);
 	chunkCache.exactGeometrySignature = nri_runtime_mutation::ComputeExactGeometrySignature(chunkSceneView);

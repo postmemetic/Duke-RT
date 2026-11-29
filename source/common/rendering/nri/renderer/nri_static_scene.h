@@ -138,6 +138,8 @@ struct StaticMapSceneCache
 		uint32_t primitiveCount = 0;
 		uint32_t materialOffset = 0;
 		uint32_t materialCount = 0;
+		uint32_t opaquePrimitiveCount = 0;
+		uint32_t blasSplitOpaquePrimitiveCount = 0;
 		uint64_t geometryTopologySignature = 0;
 		uint64_t primitiveLayoutSignature = 0;
 		uint64_t exactGeometrySignature = 0;
@@ -174,6 +176,7 @@ struct StaticMapSceneCache
 		nri_scene::MaterialBridgeData materialBridge;
 		std::vector<ResidentMaterialSliceCacheEntry> residentMaterialSliceCache;
 		NRIAccelerationStructureResource accelerationStructure;
+		NRIAccelerationStructureResource alphaAccelerationStructure;
 	};
 
 	bool valid = false;
@@ -377,6 +380,7 @@ struct NRIStaticMapBlasBuildInput
 	uint32_t vertexCount = 0;
 	uint64_t indexOffsetBytes = 0;
 	uint32_t indexCount = 0;
+	uint32_t opaquePrimitiveCount = 0;
 };
 
 struct NRIStaticSceneAccelerationBuildServices

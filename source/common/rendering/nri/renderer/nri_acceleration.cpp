@@ -1617,6 +1617,7 @@ void NRIRenderer::DestroyAccelerationStructures()
 	for (auto& chunk : mStaticMapScene.chunks)
 	{
 		DestroyAccelerationStructureResource(chunk.accelerationStructure);
+		DestroyAccelerationStructureResource(chunk.alphaAccelerationStructure);
 		chunk.residentBlasScratchSizeCacheKey = nullptr;
 		chunk.residentBlasBuildScratchSize = 0;
 		chunk.residentBlasUpdateScratchSize = 0;
@@ -1625,6 +1626,7 @@ void NRIRenderer::DestroyAccelerationStructures()
 		chunk.residentBlasVertexNum = 0;
 		chunk.residentBlasIndexOffset = 0;
 		chunk.residentBlasIndexNum = 0;
+		chunk.blasSplitOpaquePrimitiveCount = 0;
 	}
 	DestroyDynamicBottomLevelAccelerationStructures();
 	mPersistentVoxels.Reset("destroy-acceleration-structures", true, (int)nri_ptloadingtrace >= 1 || (bool)nri_voxelstats, BuildNRIPersistentVoxelResetServices(*this));

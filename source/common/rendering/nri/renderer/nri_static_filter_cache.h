@@ -41,6 +41,7 @@ private:
 	};
 	struct Entry { Key key; uint32_t mask = 0; bool pureChunkProvenance = false; bool valid = false; };
 	std::vector<Entry> mEntries;
+	std::vector<Entry> mAlphaEntries;
 	std::vector<uint32_t> mMaterialPolicies;
 	uint64_t mMaterialRevision = 1;
 	uint32_t mMaterialWriteDepth = 0;
