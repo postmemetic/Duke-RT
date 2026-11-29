@@ -24,7 +24,7 @@ public:
 		uint32_t first = 0, uint32_t count = UINT32_MAX);
 	bool ResolveIntrinsicMask(const StaticMapSceneCache& scene, uint32_t chunkListIndex,
 		const SceneInstanceData& instance, uint32_t primitiveCount, uint32_t& mask,
-		bool& hit, uint64_t& rows, uint64_t& invalidMaterials);
+		bool& pureChunkProvenance, bool& hit, uint64_t& rows, uint64_t& invalidMaterials);
 	void Quarantine() { mQuarantined = true; }
 	bool IsQuarantined() const { return mQuarantined; }
 	uint64_t CapacityBytes() const;
@@ -39,7 +39,7 @@ private:
 		uint32_t materialOffset = 0, materialCount = 0, instanceMaterialBase = 0;
 		bool operator==(const Key& rhs) const;
 	};
-	struct Entry { Key key; uint32_t mask = 0; bool valid = false; };
+	struct Entry { Key key; uint32_t mask = 0; bool pureChunkProvenance = false; bool valid = false; };
 	std::vector<Entry> mEntries;
 	std::vector<uint32_t> mMaterialPolicies;
 	uint64_t mMaterialRevision = 1;

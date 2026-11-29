@@ -3360,6 +3360,10 @@ bool TraceScenePath(float3 startOrigin, float3 startDirection, float maxDistance
 			remainingDistance = max(remainingDistance - hitData.distance, 0.0);
 			origin = hitData.position + direction * 0.05 + portalData.delta;
 			exitDirection = direction;
+			if ((traceMask & NRI_TLAS_MASK_MAIN) != 0u)
+			{
+				traceMask = NRI_TLAS_MASK_UNGATED_MAIN;
+			}
 			gateVisibleChunks = false;
 			gateSpatialAbsence = false;
 			portalBudget--;
@@ -3384,14 +3388,15 @@ bool TraceScenePath(float3 startOrigin, float3 startDirection, float maxDistance
 
 bool TraceScenePath(float3 startOrigin, float3 startDirection, float maxDistance, uint mirrorBudget, uint portalBudget, out HitData hitData, out float3 exitDirection)
 {
-	return TraceScenePath(startOrigin, startDirection, maxDistance, NRI_TLAS_MASK_MAIN, mirrorBudget, portalBudget, false, true, false, false, TRACE_STATS_KIND_UNGATED, false, hitData, exitDirection);
+	return TraceScenePath(startOrigin, startDirection, maxDistance, NRI_TLAS_MASK_UNGATED_MAIN, mirrorBudget, portalBudget, false, true, false, false, TRACE_STATS_KIND_UNGATED, false, hitData, exitDirection);
 }
 
 HitData TracePrimary(float3 origin, float3 direction, bool gateVisibleChunks, bool forceSpatialProbeRay, out float3 exitDirection)
 {
 	HitData hitData = MakeEmptyHitData();
 	const uint mirrorBudget = max(1u, (gTraceConstants.BounceCounts >> 4u) & 0xfu);
-	TraceScenePath(origin, direction, 100000.0, NRI_TLAS_MASK_MAIN, mirrorBudget, GetPortalTraversalDepth(), gateVisibleChunks, true, false, false, TRACE_STATS_KIND_PRIMARY, forceSpatialProbeRay, hitData, exitDirection);
+	const uint primaryTraceMask = gateVisibleChunks ? NRI_TLAS_MASK_MAIN : NRI_TLAS_MASK_UNGATED_MAIN;
+	TraceScenePath(origin, direction, 100000.0, primaryTraceMask, mirrorBudget, GetPortalTraversalDepth(), gateVisibleChunks, true, false, false, TRACE_STATS_KIND_PRIMARY, forceSpatialProbeRay, hitData, exitDirection);
 	return hitData;
 }
 
@@ -3484,7 +3489,7 @@ float ComputePointLightShadow(float3 position, float3 normal, float3 lightDirect
 bool TraceClosestSurface(float3 startOrigin, float3 direction, float maxDistance, out HitData hitData)
 {
 	uint traversalTemporalFlags = 0u;
-	return TraceClosestSurface(startOrigin, direction, maxDistance, NRI_TLAS_MASK_MAIN, false, true, false, false, TRACE_STATS_KIND_UNGATED, false, traversalTemporalFlags, hitData);
+	return TraceClosestSurface(startOrigin, direction, maxDistance, NRI_TLAS_MASK_UNGATED_MAIN, false, true, false, false, TRACE_STATS_KIND_UNGATED, false, traversalTemporalFlags, hitData);
 }
 
 float ComputeFastPointLightShadow(float3 position, float3 normal, float3 lightDirection, float lightDistance, bool forceSpatialProbeRay)

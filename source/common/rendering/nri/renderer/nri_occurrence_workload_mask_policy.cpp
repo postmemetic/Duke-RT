@@ -128,7 +128,7 @@ NRIOccurrenceWorkloadMaskDecision EvaluateNRIOccurrenceWorkloadMaskPolicy(
 	bool actorIndirectSprites = false;
 	decision.reflection = CertifyReflectionOnly(geometry, span, actorIndirectSprites);
 	if (decision.reflection == NRIOccurrenceWorkloadCertificate::Certified)
-		decision.certifiedRemovalMask |= NRI_TLAS_MASK_MAIN | NRI_TLAS_MASK_SHADOW |
+		decision.certifiedRemovalMask |= NRI_TLAS_MASK_MAIN | NRI_TLAS_MASK_UNGATED_MAIN | NRI_TLAS_MASK_SHADOW |
 			(actorIndirectSprites ? 0u : NRI_TLAS_MASK_GI);
 	if (surfaceLightCandidate)
 	{
@@ -137,7 +137,7 @@ NRIOccurrenceWorkloadMaskDecision EvaluateNRIOccurrenceWorkloadMaskPolicy(
 			decision.certifiedRemovalMask |= NRI_TLAS_MASK_SHADOW;
 	}
 
-	uint32_t permittedMask = NRI_TLAS_MASK_MAIN;
+	uint32_t permittedMask = NRI_TLAS_MASK_MAIN | NRI_TLAS_MASK_UNGATED_MAIN;
 	if (facts.shadowRemovalPermitted)
 		permittedMask |= NRI_TLAS_MASK_SHADOW;
 	if (facts.giRemovalPermitted)

@@ -1,6 +1,7 @@
 #include "nri_static_filter_cache.h"
 #include "nri_static_scene.h"
 #include "nri_filter_candidate_policy.h"
+#include "nri_tlas_masks.h"
 #include "nri_diagnostic_names.h"
 #include "perf_audit.h"
 #include "printf.h"
@@ -87,37 +88,51 @@ StaticSpan ResolveSpan(const StaticMapSceneCache& scene, const ResidentMapChunkR
 	return {};
 }
 
-// Deliberately independent of MaterialPolicy and cached classification. Keep the
-// original short-circuit predicate and invalid-material-before-reflection order.
-bool RawRequiresCandidate(const StaticMapSceneCache& scene, const SceneInstanceData& instance,
+struct RawStaticFilterClassification
+{
+	bool requiresCandidate = false;
+	bool pureChunkProvenance = false;
+};
+
+// Deliberately independent of MaterialPolicy and cached classification.
+RawStaticFilterClassification ClassifyRawStaticChunk(const StaticMapSceneCache& scene, const SceneInstanceData& instance,
 	uint32_t count, uint32_t enabledPolicyMask, bool hiddenDetermines,
 	uint64_t& rows, uint64_t& invalidMaterials, bool countWork)
 {
-	bool requiresCandidate = hiddenDetermines;
+	const uint32_t intrinsicPolicyMask = enabledPolicyMask & ~NRIFilterCandidatePolicy_Visibility;
+	bool hasIntrinsicCandidate = false;
+	bool pureChunkProvenance = instance.visibilityChunk == UINT32_MAX || instance.visibilityChunk == instance.metadata0;
 	for (uint32_t local = 0; local < count; ++local)
 	{
 		if (countWork) ++rows;
 		const auto& primitive = scene.geometry.primitives[instance.primitiveBase + local];
+		if (instance.visibilityChunk == UINT32_MAX && primitive.reserved0 != instance.metadata0)
+			pureChunkProvenance = false;
 		if (primitive.materialIndex >= scene.gpuMaterials.size())
 		{
 			if (countWork) ++invalidMaterials;
 			continue;
 		}
-		const auto& material = scene.gpuMaterials[primitive.materialIndex];
-		if (((enabledPolicyMask & NRIFilterCandidatePolicy_ReflectionOnly) != 0u &&
-				(primitive.flags & nri_scene::PrimitiveFlag_ReflectionOnly) != 0u) ||
-			((enabledPolicyMask & NRIFilterCandidatePolicy_OneWay) != 0u &&
-				(material.flags & nri_scene::MaterialFlag_OneWay) != 0u) ||
-			((enabledPolicyMask & NRIFilterCandidatePolicy_NoShadow) != 0u &&
-				(material.lightingFlags & nri_scene::MaterialLightingFlag_NoShadowCast) != 0u) ||
-			((enabledPolicyMask & NRIFilterCandidatePolicy_Alpha) != 0u &&
-				((material.flags & nri_scene::MaterialFlag_AlphaClip) != 0u || material.alpha < 0.999f)))
+		if (!hasIntrinsicCandidate)
 		{
-			requiresCandidate = true;
-			break;
+			const auto& material = scene.gpuMaterials[primitive.materialIndex];
+			if (((intrinsicPolicyMask & NRIFilterCandidatePolicy_ReflectionOnly) != 0u &&
+					(primitive.flags & nri_scene::PrimitiveFlag_ReflectionOnly) != 0u) ||
+				((intrinsicPolicyMask & NRIFilterCandidatePolicy_OneWay) != 0u &&
+					(material.flags & nri_scene::MaterialFlag_OneWay) != 0u) ||
+				((intrinsicPolicyMask & NRIFilterCandidatePolicy_NoShadow) != 0u &&
+					(material.lightingFlags & nri_scene::MaterialLightingFlag_NoShadowCast) != 0u) ||
+				((intrinsicPolicyMask & NRIFilterCandidatePolicy_Alpha) != 0u &&
+					((material.flags & nri_scene::MaterialFlag_AlphaClip) != 0u || material.alpha < 0.999f)))
+			{
+				hasIntrinsicCandidate = true;
+			}
 		}
 	}
-	return requiresCandidate;
+	RawStaticFilterClassification result;
+	result.pureChunkProvenance = pureChunkProvenance;
+	result.requiresCandidate = hasIntrinsicCandidate || (hiddenDetermines && !pureChunkProvenance);
+	return result;
 }
 }
 
@@ -190,10 +205,11 @@ void NRIStaticFilterCache::PublishMaterials(const std::vector<nri_scene::Materia
 }
 
 bool NRIStaticFilterCache::ResolveIntrinsicMask(const StaticMapSceneCache& scene, uint32_t slot,
-	const SceneInstanceData& instance, uint32_t count, uint32_t& mask, bool& hit,
-	uint64_t& rows, uint64_t& invalidMaterials)
+	const SceneInstanceData& instance, uint32_t count, uint32_t& mask,
+	bool& pureChunkProvenance, bool& hit, uint64_t& rows, uint64_t& invalidMaterials)
 {
 	hit = false;
+	pureChunkProvenance = false;
 	if (mQuarantined || !mMaterialsPublished || mMaterialPolicies.size() != scene.gpuMaterials.size() ||
 		scene.contentBuildSerial == 0 || slot >= scene.chunks.size()) return false;
 	const auto& chunk = scene.chunks[slot];
@@ -208,14 +224,18 @@ bool NRIStaticFilterCache::ResolveIntrinsicMask(const StaticMapSceneCache& scene
 	{
 		hit = true;
 		mask = entry.mask;
+		pureChunkProvenance = entry.pureChunkProvenance &&
+			(instance.visibilityChunk == UINT32_MAX || instance.visibilityChunk == chunk.chunkIndex);
 		return true;
 	}
 	mask = NRIFilterCandidatePolicy_None;
+	bool pure = true;
 	const bool audit = PerfAuditActive();
 	for (uint32_t local = 0; local < count; ++local)
 	{
 		if (audit) ++rows;
 		const auto& primitive = scene.geometry.primitives[instance.primitiveBase + local];
+		if (primitive.reserved0 != chunk.chunkIndex) pure = false;
 		// Invalid material suppresses reflection-only too, matching the old path.
 		if (primitive.materialIndex >= scene.gpuMaterials.size())
 		{
@@ -226,7 +246,8 @@ bool NRIStaticFilterCache::ResolveIntrinsicMask(const StaticMapSceneCache& scene
 		if ((primitive.flags & nri_scene::PrimitiveFlag_ReflectionOnly) != 0u)
 			mask |= NRIFilterCandidatePolicy_ReflectionOnly;
 	}
-	entry = { key, mask, true };
+	entry = { key, mask, pure, true };
+	pureChunkProvenance = pure && (instance.visibilityChunk == UINT32_MAX || instance.visibilityChunk == chunk.chunkIndex);
 	return true;
 }
 
@@ -261,46 +282,42 @@ void ApplyNRIStaticFilterCandidateFlags(StaticMapSceneCache& scene,
 		const bool hiddenDetermines = (options.enabledPolicyMask & NRIFilterCandidatePolicy_Visibility) != 0u &&
 			options.visibleChunkGate && !visible;
 		if (audit.enabled && hiddenDetermines) ++audit.hiddenDetermined;
-		bool requiresCandidate = hiddenDetermines;
-		bool usedHiddenEarlyOut = false, usedCacheHit = false, usedCacheBuild = false;
-		if (options.useCache && !cache.IsQuarantined() && hiddenDetermines)
+		const uint32_t intrinsicPolicyMask = options.enabledPolicyMask & ~NRIFilterCandidatePolicy_Visibility;
+		bool requiresCandidate = false;
+		bool pureChunkProvenance = false;
+		bool usedCacheHit = false, usedCacheBuild = false;
+		uint32_t intrinsic = 0;
+		bool hit = false;
+		if (options.useCache && cache.ResolveIntrinsicMask(scene, span.slot, instance, span.count,
+			intrinsic, pureChunkProvenance, hit, audit.primitiveRows, audit.invalidMaterials))
 		{
-			usedHiddenEarlyOut = true;
-			if (audit.enabled) ++audit.earlyOuts;
+			requiresCandidate = (intrinsic & intrinsicPolicyMask) != 0u ||
+				(hiddenDetermines && !pureChunkProvenance);
+			usedCacheHit = hit;
+			usedCacheBuild = !hit;
+			if (audit.enabled) { if (hit) ++audit.hits; else ++audit.builds; }
 		}
 		else
 		{
-			uint32_t intrinsic = 0;
-			bool hit = false;
-			if (options.useCache && cache.ResolveIntrinsicMask(scene, span.slot, instance, span.count,
-				intrinsic, hit, audit.primitiveRows, audit.invalidMaterials))
-			{
-				requiresCandidate = hiddenDetermines || (intrinsic & options.enabledPolicyMask) != 0u;
-				usedCacheHit = hit;
-				usedCacheBuild = !hit;
-				if (audit.enabled) { if (hit) ++audit.hits; else ++audit.builds; }
-			}
-			else
-			{
-				if (audit.enabled) ++audit.fallbacks;
-				requiresCandidate = RawRequiresCandidate(scene, instance, span.count, options.enabledPolicyMask,
-					hiddenDetermines, audit.primitiveRows, audit.invalidMaterials, audit.enabled);
-			}
+			if (audit.enabled) ++audit.fallbacks;
+			const auto raw = ClassifyRawStaticChunk(scene, instance, span.count, options.enabledPolicyMask,
+				hiddenDetermines, audit.primitiveRows, audit.invalidMaterials, audit.enabled);
+			requiresCandidate = raw.requiresCandidate;
+			pureChunkProvenance = raw.pureChunkProvenance;
 		}
 		if (options.validate)
 		{
 			PerfAuditScope timer(PerfAuditMetric::StaticFilterValidationNs);
 			uint64_t ignoredInvalid = 0;
-			const bool reference = RawRequiresCandidate(scene, instance, span.count, options.enabledPolicyMask,
+			const auto reference = ClassifyRawStaticChunk(scene, instance, span.count, options.enabledPolicyMask,
 				hiddenDetermines, audit.referenceRows, ignoredInvalid, audit.enabled);
 			++audit.checks;
 			if (audit.enabled)
 			{
-				if (usedHiddenEarlyOut) PerfAuditAdd(PerfAuditMetric::StaticFilterVisibilityValidationChecks);
 				if (usedCacheHit) PerfAuditAdd(PerfAuditMetric::StaticFilterCacheHitValidationChecks);
 				if (usedCacheBuild) PerfAuditAdd(PerfAuditMetric::StaticFilterCacheBuildValidationChecks);
 			}
-			if (reference != requiresCandidate)
+			if (reference.requiresCandidate != requiresCandidate || reference.pureChunkProvenance != pureChunkProvenance)
 			{
 				++audit.mismatches;
 				if (!cache.IsQuarantined())
@@ -310,8 +327,13 @@ void ApplyNRIStaticFilterCandidateFlags(StaticMapSceneCache& scene,
 						instance.metadata0, instance.primitiveBase, span.count);
 				}
 				cache.Quarantine();
-				requiresCandidate = reference;
+				requiresCandidate = reference.requiresCandidate;
+				pureChunkProvenance = reference.pureChunkProvenance;
 			}
+		}
+		if (hiddenDetermines && pureChunkProvenance)
+		{
+			instances[index].mask = (uint8_t)(instances[index].mask & ~(uint8_t)NRI_TLAS_MASK_MAIN);
 		}
 		if (requiresCandidate)
 		{
