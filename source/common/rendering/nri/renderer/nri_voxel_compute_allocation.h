@@ -44,8 +44,11 @@ struct NRIVoxelComputeProviderSource
     uint32_t primitiveCount = 0;
     uint32_t slabCapacity = 0;
     uint32_t colorRunCapacity = 0;
+    uint32_t quadCapacity = 0;
+    bool greedyQuads = false;
     bool slabAllocated = false;
     bool colorRunsAllocated = false;
+    bool quadsAllocated = false;
     bool uploaded = false;
     bool fullReadback = false;
 };

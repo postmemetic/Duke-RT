@@ -30,7 +30,212 @@ namespace
 {
 	constexpr uint32_t RawArchiveSlabPageCapacity = 4u * 1024u * 1024u / sizeof(NRIVoxelComputeSlabRecord);
 	constexpr uint32_t RawArchiveColorRunPageCapacity = 4u * 1024u * 1024u / sizeof(NRIVoxelComputeColorRunRecord);
+	constexpr uint32_t RawArchiveQuadPageCapacity = 4u * 1024u * 1024u / sizeof(NRIVoxelComputeQuadRecord);
 	constexpr uint32_t RuntimeRawSourceScansPerFrame = 1;
+
+	uint32_t EncodeGreedyNormalKey(int32_t voxelZ, uint32_t faceCullBit, uint32_t zTop, uint32_t zLength, uint32_t cullMask)
+	{
+		int32_t ox = 0, oy = 0, oz = 0;
+		if ((cullMask & 1u) != 0u) ox -= 1;
+		if ((cullMask & 2u) != 0u) ox += 1;
+		if ((cullMask & 4u) != 0u) oz += 1;
+		if ((cullMask & 8u) != 0u) oz -= 1;
+		if (voxelZ == (int32_t)zTop && (cullMask & 16u) != 0u) oy += 1;
+		if (voxelZ + 1 == (int32_t)(zTop + zLength) && (cullMask & 32u) != 0u) oy -= 1;
+
+		int32_t fx = 0, fy = 0, fz = 0;
+		if (faceCullBit == 1u) fx = -1;
+		else if (faceCullBit == 2u) fx = 1;
+		else if (faceCullBit == 4u) fz = 1;
+		else if (faceCullBit == 8u) fz = -1;
+		else if (faceCullBit == 16u) fy = 1;
+		else fy = -1;
+
+		const int32_t d = ox * fx + oy * fy + oz * fz;
+		const int32_t nx = ((ox == 0 && oy == 0 && oz == 0) || d <= 0) ? fx : ox;
+		const int32_t ny = ((ox == 0 && oy == 0 && oz == 0) || d <= 0) ? fy : oy;
+		const int32_t nz = ((ox == 0 && oy == 0 && oz == 0) || d <= 0) ? fz : oz;
+		return (uint32_t)(nx + 1) | ((uint32_t)(ny + 1) << 2u) | ((uint32_t)(nz + 1) << 4u);
+	}
+
+	bool BuildGreedyVoxelQuads(
+		const FVoxelRawMeshStats& stats,
+		const TArray<FVoxelRawSlabRecord>& slabs,
+		const TArray<FVoxelRawColorRunRecord>& colorRuns,
+		std::vector<NRIVoxelComputeQuadRecord>& outQuads)
+	{
+		outQuads.clear();
+		if (stats.sizeX == 0u || stats.sizeY == 0u || stats.sizeZ == 0u ||
+			stats.sizeX > 511u || stats.sizeY > 511u || stats.sizeZ > 511u ||
+			slabs.Size() == 0 || colorRuns.Size() == 0)
+		{
+			return false;
+		}
+
+		struct FaceSliceGrid
+		{
+			uint32_t faceDir = 0;
+			uint32_t planeCount = 0;
+			uint32_t width = 0;
+			uint32_t height = 0;
+			size_t baseOffset = 0;
+			std::vector<uint8_t> planeNonEmpty;
+		};
+
+		FaceSliceGrid grids[6] = {
+			{ 0u, stats.sizeX + 1u, stats.sizeY, stats.sizeZ, 0, {} },
+			{ 1u, stats.sizeX + 1u, stats.sizeY, stats.sizeZ, 0, {} },
+			{ 2u, stats.sizeY + 1u, stats.sizeX, stats.sizeZ, 0, {} },
+			{ 3u, stats.sizeY + 1u, stats.sizeX, stats.sizeZ, 0, {} },
+			{ 4u, stats.sizeZ + 1u, stats.sizeX, stats.sizeY, 0, {} },
+			{ 5u, stats.sizeZ + 1u, stats.sizeX, stats.sizeY, 0, {} },
+		};
+
+		constexpr uint64_t kMaxMaskCells = 32ull * 1024ull * 1024ull;
+		uint64_t totalCells = 0;
+		for (FaceSliceGrid& grid : grids)
+		{
+			const uint64_t cells = (uint64_t)grid.planeCount * grid.width * grid.height;
+			if (cells == 0u || cells > kMaxMaskCells - std::min(totalCells, kMaxMaskCells))
+			{
+				return false;
+			}
+			grid.baseOffset = (size_t)totalCells;
+			grid.planeNonEmpty.assign(grid.planeCount, 0u);
+			totalCells += cells;
+		}
+
+		static std::vector<uint16_t> sMaskCells;
+		if (sMaskCells.size() < (size_t)totalCells)
+		{
+			sMaskCells.resize((size_t)totalCells, 0u);
+		}
+		std::memset(sMaskCells.data(), 0, (size_t)totalCells * sizeof(uint16_t));
+
+		auto setCell = [&](uint32_t dir, uint32_t plane, uint32_t u, uint32_t v, uint32_t color, uint32_t normalKey)
+		{
+			FaceSliceGrid& grid = grids[dir];
+			const size_t idx = grid.baseOffset + ((size_t)plane * grid.height + v) * grid.width + u;
+			sMaskCells[idx] = (uint16_t)(0x8000u | ((color & 0xffu) << 6u) | (normalKey & 0x3fu));
+			grid.planeNonEmpty[plane] = 1u;
+		};
+
+		for (unsigned int slabIdx = 0; slabIdx < slabs.Size(); ++slabIdx)
+		{
+			const FVoxelRawSlabRecord& slab = slabs[slabIdx];
+			if (slab.x >= stats.sizeX || slab.y >= stats.sizeY || slab.zLength == 0u ||
+				slab.zTop >= stats.sizeZ || slab.zTop + slab.zLength > stats.sizeZ ||
+				slab.colorRunCount == 0u ||
+				(uint64_t)slab.colorRunOffset + slab.colorRunCount > colorRuns.Size())
+			{
+				return false;
+			}
+			const uint32_t cull = slab.cullMask;
+			if ((cull & 16u) != 0u)
+			{
+				const uint32_t color = colorRuns[slab.colorRunOffset].color;
+				const uint32_t normalKey = EncodeGreedyNormalKey((int32_t)slab.zTop, 16u, slab.zTop, slab.zLength, cull);
+				setCell(4u, slab.zTop, slab.x, slab.y, color, normalKey);
+			}
+			if ((cull & 32u) != 0u)
+			{
+				const uint32_t color = colorRuns[slab.colorRunOffset + slab.colorRunCount - 1u].color;
+				const int32_t bottomVoxelZ = (int32_t)(slab.zTop + slab.zLength - 1u);
+				const uint32_t normalKey = EncodeGreedyNormalKey(bottomVoxelZ, 32u, slab.zTop, slab.zLength, cull);
+				setCell(5u, slab.zTop + slab.zLength, slab.x, slab.y, color, normalKey);
+			}
+			if ((cull & 15u) != 0u)
+			{
+				for (uint32_t localRun = 0u; localRun < slab.colorRunCount; ++localRun)
+				{
+					const FVoxelRawColorRunRecord& run = colorRuns[slab.colorRunOffset + localRun];
+					if (run.zLength == 0u || run.zOffset > slab.zLength || run.zLength > slab.zLength - run.zOffset)
+					{
+						return false;
+					}
+					const uint32_t zStart = slab.zTop + run.zOffset;
+					const uint32_t zEnd = zStart + run.zLength;
+					for (uint32_t z = zStart; z < zEnd; ++z)
+					{
+						if ((cull & 1u) != 0u)
+							setCell(0u, slab.x, slab.y, z, run.color, EncodeGreedyNormalKey((int32_t)z, 1u, slab.zTop, slab.zLength, cull));
+						if ((cull & 2u) != 0u)
+							setCell(1u, slab.x + 1u, slab.y, z, run.color, EncodeGreedyNormalKey((int32_t)z, 2u, slab.zTop, slab.zLength, cull));
+						if ((cull & 4u) != 0u)
+							setCell(2u, slab.y, slab.x, z, run.color, EncodeGreedyNormalKey((int32_t)z, 4u, slab.zTop, slab.zLength, cull));
+						if ((cull & 8u) != 0u)
+							setCell(3u, slab.y + 1u, slab.x, z, run.color, EncodeGreedyNormalKey((int32_t)z, 8u, slab.zTop, slab.zLength, cull));
+					}
+				}
+			}
+		}
+
+		outQuads.reserve(std::max<size_t>(64u, stats.adjacencySurfaceFaceCount / 2u));
+		for (const FaceSliceGrid& grid : grids)
+		{
+			const uint32_t w = grid.width;
+			const uint32_t h = grid.height;
+			for (uint32_t plane = 0u; plane < grid.planeCount; ++plane)
+			{
+				if (grid.planeNonEmpty[plane] == 0u)
+				{
+					continue;
+				}
+				uint16_t* slice = sMaskCells.data() + grid.baseOffset + (size_t)plane * h * w;
+				for (uint32_t v = 0u; v < h; ++v)
+				{
+					uint16_t* row = slice + (size_t)v * w;
+					for (uint32_t u = 0u; u < w; )
+					{
+						const uint16_t cell = row[u];
+						if (cell == 0u)
+						{
+							++u;
+							continue;
+						}
+						uint32_t du = 1u;
+						while (u + du < w && row[u + du] == cell)
+						{
+							++du;
+						}
+						uint32_t dv = 1u;
+						while (v + dv < h)
+						{
+							const uint16_t* nextRow = slice + (size_t)(v + dv) * w + u;
+							bool full = true;
+							for (uint32_t k = 0u; k < du; ++k)
+							{
+								if (nextRow[k] != cell)
+								{
+									full = false;
+									break;
+								}
+							}
+							if (!full)
+							{
+								break;
+							}
+							++dv;
+						}
+						for (uint32_t cy = 0u; cy < dv; ++cy)
+						{
+							uint16_t* clearRow = slice + (size_t)(v + cy) * w + u;
+							for (uint32_t cx = 0u; cx < du; ++cx)
+							{
+								clearRow[cx] = 0u;
+							}
+						}
+						const uint32_t color = (cell >> 6u) & 0xffu;
+						const uint32_t normalKey = cell & 0x3fu;
+						outQuads.push_back(NRIVoxelComputeQuadRecord::Pack(
+							grid.faceDir, plane, u, v, du, dv, color, normalKey));
+						u += du;
+					}
+				}
+			}
+		}
+		return !outQuads.empty();
+	}
 
 	uint32_t AdjacencySurfacePrimitiveCount(const FVoxelRawMeshStats& stats)
 	{
@@ -226,11 +431,15 @@ namespace
 		uint32_t slabCount = 0;
 		uint32_t colorRunOffset = 0;
 		uint32_t colorRunCount = 0;
+		uint32_t quadOffset = 0;
+		uint32_t quadCount = 0;
 		uint64_t slabBytes = 0;
 		uint64_t faceBytes = 0;
 		uint64_t colorRunBytes = 0;
+		uint64_t quadBytes = 0;
 		NRIVoxelComputeDirectPublishBounds bounds;
 		float surfaceArea = 0.0f;
+		bool greedyQuads = false;
 		bool uploadQueued = false;
 		bool uploaded = false;
 		bool failed = false;
@@ -241,14 +450,19 @@ namespace
 	{
 		std::vector<NRIVoxelComputeSlabRecord> slabs;
 		std::vector<NRIVoxelComputeColorRunRecord> colorRuns;
+		std::vector<NRIVoxelComputeQuadRecord> quads;
 		NRIBufferResource slabUploadBuffer = {};
 		NRIBufferResource colorRunUploadBuffer = {};
+		NRIBufferResource quadUploadBuffer = {};
 		NRIBufferResource slabBuffer = {};
 		NRIBufferResource colorRunBuffer = {};
+		NRIBufferResource quadBuffer = {};
 		uint32_t uploadedSlabCount = 0;
 		uint32_t uploadedColorRunCount = 0;
+		uint32_t uploadedQuadCount = 0;
 		uint64_t uploadFenceValue = 0;
 		NRIVoxelComputeBudgetRetry allocationRetry;
+		bool greedyOnly = false;
 		bool uploadInFlight = false;
 		bool failed = false;
 	};
@@ -385,7 +599,8 @@ namespace
 		std::unordered_map<FVoxelModel*, RawVoxelSourceArchiveEntry> rawSourceArchive;
 		NRIVoxelComputeRawArchivePlan rawArchivePlan = {
 			RawArchiveSlabPageCapacity,
-			RawArchiveColorRunPageCapacity
+			RawArchiveColorRunPageCapacity,
+			RawArchiveQuadPageCapacity
 		};
 		std::vector<RawVoxelSourceArchivePage> rawArchivePages;
 		NRIAccelerationStructureResource diagnosticBlas = {};
@@ -597,8 +812,29 @@ namespace
 		const DirectPublishGeometrySummary geometrySummary = BuildDirectPublishGeometrySummary(entry.stats, packedSlabs);
 		entry.bounds = geometrySummary.bounds;
 		entry.surfaceArea = geometrySummary.surfaceArea;
+
+		std::vector<NRIVoxelComputeQuadRecord> packedQuads;
+		const bool useGreedyQuads =
+			SelectedComputeAlgorithm() == NRIVoxelComputeAlgorithm::ParallelVoxelAdjacencyCoalescedV3 &&
+			BuildGreedyVoxelQuads(entry.stats, slabs, *colorRuns, packedQuads);
+
 		NRIVoxelComputeRawArchiveSourceRange range = {};
-		if (!state.rawArchivePlan.CommitSource(
+		if (useGreedyQuads)
+		{
+			const uint32_t greedyFaces = (uint32_t)packedQuads.size();
+			entry.stats.adjacencySurfaceFaceCount = greedyFaces;
+			entry.stats.adjacencySurfaceVertexCount = greedyFaces * 4u;
+			entry.stats.adjacencySurfaceIndexCount = greedyFaces * 6u;
+			if (!state.rawArchivePlan.CommitGreedySource(
+				RawSourceKey(model),
+				greedyFaces,
+				preloadRecorded,
+				range))
+			{
+				return nullptr;
+			}
+		}
+		else if (!state.rawArchivePlan.CommitSource(
 			RawSourceKey(model),
 			(uint32_t)packedSlabs.size(),
 			(uint32_t)packedColorRuns.size(),
@@ -614,6 +850,9 @@ namespace
 		entry.slabCount = range.slabCount;
 		entry.colorRunOffset = range.colorRunOffset;
 		entry.colorRunCount = range.colorRunCount;
+		entry.quadOffset = range.quadOffset;
+		entry.quadCount = range.quadCount;
+		entry.greedyQuads = range.greedyQuads;
 		while (state.rawArchivePages.size() < state.rawArchivePlan.GetPageCount())
 		{
 			const uint32_t pageIndex = (uint32_t)state.rawArchivePages.size();
@@ -623,21 +862,42 @@ namespace
 				return nullptr;
 			}
 			state.rawArchivePages.emplace_back();
-			state.rawArchivePages.back().slabs.reserve(pagePlan->slabCapacity);
-			state.rawArchivePages.back().colorRuns.reserve(pagePlan->colorRunCapacity);
+			RawVoxelSourceArchivePage& newPage = state.rawArchivePages.back();
+			newPage.greedyOnly = pagePlan->greedyOnly;
+			if (pagePlan->greedyOnly)
+			{
+				newPage.quads.reserve(pagePlan->quadCapacity);
+			}
+			else
+			{
+				newPage.slabs.reserve(pagePlan->slabCapacity);
+				newPage.colorRuns.reserve(pagePlan->colorRunCapacity);
+			}
 		}
 		RawVoxelSourceArchivePage& page = state.rawArchivePages[entry.pageIndex];
-		if (page.slabs.size() != entry.slabOffset || page.colorRuns.size() != entry.colorRunOffset)
+		if (entry.greedyQuads)
 		{
-			state.rawArchivePlan.FailSource(RawSourceKey(model));
-			return nullptr;
+			if (!page.greedyOnly || page.quads.size() != entry.quadOffset)
+			{
+				state.rawArchivePlan.FailSource(RawSourceKey(model));
+				return nullptr;
+			}
+			page.quads.insert(page.quads.end(), packedQuads.begin(), packedQuads.end());
 		}
-		for (NRIVoxelComputeSlabRecord& slab : packedSlabs)
+		else
 		{
-			slab.ColorRunOffset += entry.colorRunOffset;
+			if (page.greedyOnly || page.slabs.size() != entry.slabOffset || page.colorRuns.size() != entry.colorRunOffset)
+			{
+				state.rawArchivePlan.FailSource(RawSourceKey(model));
+				return nullptr;
+			}
+			for (NRIVoxelComputeSlabRecord& slab : packedSlabs)
+			{
+				slab.ColorRunOffset += entry.colorRunOffset;
+			}
+			page.slabs.insert(page.slabs.end(), packedSlabs.begin(), packedSlabs.end());
+			page.colorRuns.insert(page.colorRuns.end(), packedColorRuns.begin(), packedColorRuns.end());
 		}
-		page.slabs.insert(page.slabs.end(), packedSlabs.begin(), packedSlabs.end());
-		page.colorRuns.insert(page.colorRuns.end(), packedColorRuns.begin(), packedColorRuns.end());
 		if (faces != nullptr)
 		{
 			CopyFaceRecords(*faces, entry.faces);
@@ -645,6 +905,7 @@ namespace
 		entry.slabBytes = (uint64_t)entry.slabCount * sizeof(NRIVoxelComputeSlabRecord);
 		entry.faceBytes = (uint64_t)entry.faces.size() * sizeof(NRIVoxelComputeFaceRecord);
 		entry.colorRunBytes = (uint64_t)entry.colorRunCount * sizeof(NRIVoxelComputeColorRunRecord);
+		entry.quadBytes = (uint64_t)entry.quadCount * sizeof(NRIVoxelComputeQuadRecord);
 		entry.uploadQueued = true;
 		entry.preloadRecorded = range.preloadRecorded;
 		state.rawSourceArchiveMisses++;
@@ -694,7 +955,19 @@ namespace
 			return nullptr;
 		}
 		RawVoxelSourceArchivePage* page = FindRawArchivePage(found->second);
-		if (page == nullptr || page->slabBuffer.shaderView == nullptr || page->colorRunBuffer.shaderView == nullptr ||
+		if (page == nullptr)
+		{
+			return nullptr;
+		}
+		if (found->second.greedyQuads)
+		{
+			if (page->quadBuffer.shaderView == nullptr ||
+				found->second.quadOffset + found->second.quadCount > page->uploadedQuadCount)
+			{
+				return nullptr;
+			}
+		}
+		else if (page->slabBuffer.shaderView == nullptr || page->colorRunBuffer.shaderView == nullptr ||
 			found->second.slabOffset + found->second.slabCount > page->uploadedSlabCount ||
 			found->second.colorRunOffset + found->second.colorRunCount > page->uploadedColorRunCount)
 		{
@@ -1019,6 +1292,7 @@ namespace
 			}
 			services.DestroyBufferResource(page.slabUploadBuffer);
 			services.DestroyBufferResource(page.colorRunUploadBuffer);
+			services.DestroyBufferResource(page.quadUploadBuffer);
 			page.uploadInFlight = false;
 			page.uploadFenceValue = 0;
 		}
@@ -1050,15 +1324,150 @@ namespace
 
 		RawVoxelSourceArchivePage& page = state.rawArchivePages[pageIndex];
 		const uint64_t retryTick = GetNRIVoxelAdmissionRetryClock();
+		const bool alreadyUploaded = page.greedyOnly ?
+			(page.uploadedQuadCount == page.quads.size()) :
+			(page.uploadedSlabCount == page.slabs.size() && page.uploadedColorRunCount == page.colorRuns.size());
 		if (((bool)nri_ptvoxelallocationbudget && page.allocationRetry.Waiting(retryTick)) ||
-			page.failed || page.uploadInFlight ||
-			(page.uploadedSlabCount == page.slabs.size() && page.uploadedColorRunCount == page.colorRuns.size()))
+			page.failed || page.uploadInFlight || alreadyUploaded)
 		{
 			return;
 		}
 		const NRIVoxelComputeRawArchivePagePlan* pagePlan = state.rawArchivePlan.GetPage(pageIndex);
 		if (pagePlan == nullptr)
 		{
+			return;
+		}
+		if (page.greedyOnly)
+		{
+			const uint32_t totalQuadCount = (uint32_t)page.quads.size();
+			const uint32_t firstQuad = page.uploadedQuadCount;
+			const uint32_t uploadQuadCount = totalQuadCount - firstQuad;
+			const uint64_t uploadQuadBytes = (uint64_t)uploadQuadCount * sizeof(NRIVoxelComputeQuadRecord);
+
+			if ((bool)nri_ptvoxelallocationbudget)
+			{
+				const NRIVoxelComputeBufferAllocation requests[] = {
+					{ &page.quadBuffer, uint64_t(pagePlan->quadCapacity) * sizeof(NRIVoxelComputeQuadRecord), sizeof(NRIVoxelComputeQuadRecord), nri::BufferUsageBits::SHADER_RESOURCE, nri::MemoryLocation::DEVICE, nri::BufferView::STRUCTURED_BUFFER, true },
+					{ &page.quadUploadBuffer, uploadQuadBytes, sizeof(NRIVoxelComputeQuadRecord), nri::BufferUsageBits::NONE, nri::MemoryLocation::DEVICE_UPLOAD, nri::BufferView::STRUCTURED_BUFFER, false },
+				};
+				std::vector<const FVoxelModel*> ownerModels;
+				for (const auto& archived : state.rawSourceArchive)
+					if (archived.second.pageIndex == pageIndex) ownerModels.push_back(archived.first);
+				NRIVoxelComputeAllocationOwners owners;
+				owners.stage = NRIVoxelComputeProviderStage::RawSource;
+				owners.sourceModels = ownerModels.data();
+				owners.sourceCount = uint32_t(ownerModels.size());
+				const auto allocation = ReserveNRIVoxelComputeBuffers(renderer, requests, uint32_t(std::size(requests)), "raw-page", owners);
+				if (allocation != NRIPersistentVoxelAllocationResult::Ready && allocation != NRIPersistentVoxelAllocationResult::Disabled)
+				{
+					if (page.allocationRetry.Denied(retryTick, pageIndex))
+					{
+						for (const auto& job : state.queuedJobs)
+						{
+							const auto archived = state.rawSourceArchive.find(job.model);
+							if (archived != state.rawSourceArchive.end() && archived->second.pageIndex == pageIndex)
+								for (const auto& binding : job.directBindings) state.budgetDeferredDirectKeys.insert(binding.directKey);
+						}
+					}
+					return;
+				}
+				page.allocationRetry.Accepted();
+			}
+			const bool ok =
+				(page.quadBuffer.buffer != nullptr || CreateBuffer(
+					services,
+					page.quadBuffer,
+					(uint64_t)pagePlan->quadCapacity * sizeof(NRIVoxelComputeQuadRecord),
+					sizeof(NRIVoxelComputeQuadRecord),
+					nri::BufferUsageBits::SHADER_RESOURCE,
+					nri::MemoryLocation::DEVICE,
+					nri::BufferView::STRUCTURED_BUFFER,
+					true)) &&
+				EnsureBuffer(services, page.quadUploadBuffer, uploadQuadBytes, sizeof(NRIVoxelComputeQuadRecord), nri::BufferUsageBits::NONE, nri::MemoryLocation::DEVICE_UPLOAD, nri::BufferView::STRUCTURED_BUFFER, false) &&
+				CopyToUploadBuffer(services.context, page.quadUploadBuffer, page.quads.data() + firstQuad, uploadQuadBytes);
+
+			if (!ok)
+			{
+				page.failed = true;
+				for (auto& archivePair : state.rawSourceArchive)
+				{
+					if (archivePair.second.pageIndex == pageIndex)
+					{
+						archivePair.second.failed = true;
+						archivePair.second.uploaded = false;
+						archivePair.second.uploadQueued = false;
+					}
+				}
+				state.rawSourceArchiveUploadFailures++;
+				return;
+			}
+
+			NRIScopedGpuTiming admissionGpuTiming(timingDevice, NRIGpuTimingScope::VoxelAdmission);
+			NRIScopedGpuTiming uploadGpuTiming(timingDevice, NRIGpuTimingScope::VoxelUpload);
+
+			nri::BufferBarrierDesc uploadBarriers[2] = {};
+			uploadBarriers[0].buffer = page.quadUploadBuffer.buffer;
+			uploadBarriers[0].after = NRIResourceCopySourceAccess();
+			uploadBarriers[1].buffer = page.quadBuffer.buffer;
+			uploadBarriers[1].before = firstQuad == 0 ? nri::AccessStage{} : NRIResourceComputeShaderResourceAccess();
+			uploadBarriers[1].after = NRIResourceCopyDestinationAccess();
+			nri::BarrierDesc uploadBarrier = {};
+			uploadBarrier.buffers = uploadBarriers;
+			uploadBarrier.bufferNum = 2;
+			services.context.core->CmdBarrier(*services.context.commandBuffer, uploadBarrier);
+			services.context.core->CmdCopyBuffer(
+				*services.context.commandBuffer,
+				*page.quadBuffer.buffer,
+				(uint64_t)firstQuad * sizeof(NRIVoxelComputeQuadRecord),
+				*page.quadUploadBuffer.buffer,
+				0,
+				uploadQuadBytes);
+
+			nri::BufferBarrierDesc shaderBarriers[1] = {};
+			shaderBarriers[0].buffer = page.quadBuffer.buffer;
+			shaderBarriers[0].before = NRIResourceCopyDestinationAccess();
+			shaderBarriers[0].after = NRIResourceComputeShaderResourceAccess();
+			nri::BarrierDesc shaderBarrier = {};
+			shaderBarrier.buffers = shaderBarriers;
+			shaderBarrier.bufferNum = 1;
+			services.context.core->CmdBarrier(*services.context.commandBuffer, shaderBarrier);
+
+			uint64_t preloadBytes = 0;
+			uint64_t runtimeBytes = 0;
+			for (auto& archivePair : state.rawSourceArchive)
+			{
+				RawVoxelSourceArchiveEntry& entry = archivePair.second;
+				if (entry.pageIndex != pageIndex)
+				{
+					continue;
+				}
+				const bool wasUploaded = entry.uploaded;
+				entry.uploaded = !entry.failed &&
+					entry.quadOffset + entry.quadCount <= totalQuadCount;
+				entry.uploadQueued = !entry.uploaded;
+				if (!wasUploaded && entry.uploaded)
+				{
+					if (entry.preloadRecorded)
+					{
+						preloadBytes += entry.quadBytes;
+					}
+					else
+					{
+						const uint64_t latencyFrames = frameNumber >= entry.recordedFrame ? frameNumber - entry.recordedFrame : 0u;
+						state.rawSourceUploadLatencyFrames += latencyFrames;
+						state.rawSourceUploadLatencySamples++;
+						state.rawSourceUploadLatencyMaxFrames = std::max(state.rawSourceUploadLatencyMaxFrames, latencyFrames);
+						runtimeBytes += entry.quadBytes;
+					}
+				}
+			}
+
+			page.uploadedQuadCount = totalQuadCount;
+			page.uploadInFlight = true;
+			page.uploadFenceValue = recordingFenceValue;
+			state.rawSourceArchiveUploadBytes += uploadQuadBytes;
+			state.rawSourceArchivePreloadUploadBytes += preloadBytes;
+			state.rawSourceArchiveRuntimeUploadBytes += runtimeBytes;
 			return;
 		}
 		const uint32_t totalSlabCount = (uint32_t)page.slabs.size();
@@ -1600,7 +2009,7 @@ NRIVoxelComputeGeneratedGeometryStatus RequestNRIVoxelComputeGeneratedGeometry(u
 	job.stats = rawStats;
 	job.consumeKey = requestKey;
 	job.jobId = state.nextJobId++;
-	if (archivedSource != nullptr)
+	if (archivedSource != nullptr && !archivedSource->greedyQuads)
 	{
 		CopyRawArchiveRecords(*archivedSource, job.slabs, job.colorRuns);
 		job.faces = archivedSource->faces;
@@ -1796,12 +2205,9 @@ bool RequestNRIVoxelComputeDirectPublicationBatch(
 		planRequest.levelGeneration = item.levelGeneration;
 		planRequest.requestKey = directKey;
 		planRequest.materialBindingKey = request.materialBindingKey;
-		planRequest.source = {
-			archivedSource->slabOffset,
-			archivedSource->slabCount,
-			archivedSource->colorRunOffset,
-			archivedSource->colorRunCount
-		};
+		planRequest.source = archivedSource->greedyQuads ?
+			NRIVoxelComputeBatchSourceRange{ archivedSource->quadOffset, archivedSource->quadCount, 0u, archivedSource->quadCount } :
+			NRIVoxelComputeBatchSourceRange{ archivedSource->slabOffset, archivedSource->slabCount, archivedSource->colorRunOffset, archivedSource->colorRunCount };
 		planRequest.vertices = { request.vertices.offset, rawStats.adjacencySurfaceVertexCount, request.vertices.capacity };
 		planRequest.indices = { request.indices.offset, 1u, request.indices.capacity };
 		planRequest.primitives = { request.primitives.offset, expectedPrimitives, request.primitives.capacity };
@@ -2120,11 +2526,6 @@ bool CopyNRIVoxelComputeRawSourceArchiveSnapshot(
 		return false;
 	}
 	const RawVoxelSourceArchivePage& page = state.rawArchivePages[entry.pageIndex];
-	if ((uint64_t)entry.slabOffset + entry.slabCount > page.slabs.size())
-	{
-		return false;
-	}
-
 	outSnapshot.recordSerial = entry.recordSerial;
 	outSnapshot.contentHash = entry.stats.contentHash;
 	outSnapshot.sizeX = entry.stats.sizeX;
@@ -2135,6 +2536,23 @@ bool CopyNRIVoxelComputeRawSourceArchiveSnapshot(
 	outSnapshot.pivotX = entry.stats.pivotX;
 	outSnapshot.pivotY = entry.stats.pivotY;
 	outSnapshot.pivotZ = entry.stats.pivotZ;
+	if (entry.greedyQuads && entry.slabCount == 0u)
+	{
+		FVoxelRawMeshStats tmpStats = {};
+		TArray<FVoxelRawSlabRecord> tmpSlabs;
+		model->BuildRawMeshStats(tmpStats, &tmpSlabs, nullptr, nullptr);
+		outSnapshot.slabs.reserve(tmpSlabs.Size());
+		for (unsigned int i = 0; i < tmpSlabs.Size(); ++i)
+		{
+			const FVoxelRawSlabRecord& source = tmpSlabs[i];
+			outSnapshot.slabs.push_back({ source.x, source.y, source.zTop, source.cullMask, source.zLength });
+		}
+		return !outSnapshot.slabs.empty();
+	}
+	if ((uint64_t)entry.slabOffset + entry.slabCount > page.slabs.size())
+	{
+		return false;
+	}
 	outSnapshot.slabs.reserve(entry.slabCount);
 	for (uint32_t slabIndex = 0; slabIndex < entry.slabCount; ++slabIndex)
 	{
@@ -2191,7 +2609,7 @@ bool PreloadNRIVoxelComputeRawSource(FVoxelModel* model, NRIVoxelComputeRawSourc
 		{
 			outStats->alreadyResident++;
 			outStats->rawBytes += found->second.stats.rawByteCount;
-			outStats->uploadBytes += found->second.slabBytes + found->second.colorRunBytes;
+			outStats->uploadBytes += found->second.greedyQuads ? found->second.quadBytes : (found->second.slabBytes + found->second.colorRunBytes);
 			outStats->slabRecords += found->second.stats.slabCount;
 			outStats->colorRunRecords += found->second.colorRunCount;
 		}
@@ -2219,7 +2637,7 @@ bool PreloadNRIVoxelComputeRawSource(FVoxelModel* model, NRIVoxelComputeRawSourc
 	{
 		outStats->recorded++;
 		outStats->rawBytes += rawStats.rawByteCount;
-		outStats->uploadBytes += archivedSource->slabBytes + archivedSource->colorRunBytes;
+		outStats->uploadBytes += archivedSource->greedyQuads ? archivedSource->quadBytes : (archivedSource->slabBytes + archivedSource->colorRunBytes);
 		outStats->slabRecords += rawStats.slabCount;
 		outStats->colorRunRecords += archivedSource->colorRunCount;
 		outStats->buildMs += buildMs;
@@ -2250,8 +2668,11 @@ bool ReadNRIVoxelComputeProviderSource(FVoxelModel* model, NRIVoxelComputeProvid
 	source.primitiveCount = AdjacencySurfacePrimitiveCount(archive.stats);
 	source.slabCapacity = pagePlan->slabCapacity;
 	source.colorRunCapacity = pagePlan->colorRunCapacity;
+	source.quadCapacity = pagePlan->quadCapacity;
+	source.greedyQuads = archive.greedyQuads;
 	source.slabAllocated = page.slabBuffer.buffer != nullptr;
 	source.colorRunsAllocated = page.colorRunBuffer.buffer != nullptr;
+	source.quadsAllocated = page.quadBuffer.buffer != nullptr;
 	source.uploaded = archive.uploaded;
 	source.fullReadback = IsFullGeneratedReadbackEnabled();
 	return true;
@@ -2288,9 +2709,10 @@ NRIVoxelComputeMemoryUsage GetNRIVoxelComputeMemoryUsage()
 	{
 		usage.rawCpuBytes +=
 			(uint64_t)page.slabs.capacity() * sizeof(NRIVoxelComputeSlabRecord) +
-			(uint64_t)page.colorRuns.capacity() * sizeof(NRIVoxelComputeColorRunRecord);
-		usage.rawDeviceBytes += bufferBytes(page.slabBuffer) + bufferBytes(page.colorRunBuffer);
-		usage.rawUploadBytes += bufferBytes(page.slabUploadBuffer) + bufferBytes(page.colorRunUploadBuffer);
+			(uint64_t)page.colorRuns.capacity() * sizeof(NRIVoxelComputeColorRunRecord) +
+			(uint64_t)page.quads.capacity() * sizeof(NRIVoxelComputeQuadRecord);
+		usage.rawDeviceBytes += bufferBytes(page.slabBuffer) + bufferBytes(page.colorRunBuffer) + bufferBytes(page.quadBuffer);
+		usage.rawUploadBytes += bufferBytes(page.slabUploadBuffer) + bufferBytes(page.colorRunUploadBuffer) + bufferBytes(page.quadUploadBuffer);
 	}
 
 	usage.queuedJobCount = (uint32_t)state.queuedJobs.size();
@@ -2375,7 +2797,7 @@ void QueueNRIVoxelComputeCountJob(
 	job.cpuVertexCount = (uint32_t)cpuMesh.vertices.Size();
 	job.cpuIndexCount = (uint32_t)cpuMesh.indices.Size();
 	job.jobId = gVoxelComputeState.nextJobId++;
-	if (archivedSource != nullptr)
+	if (archivedSource != nullptr && !archivedSource->greedyQuads)
 	{
 		CopyRawArchiveRecords(*archivedSource, job.slabs, job.colorRuns);
 		job.faces = archivedSource->faces;
@@ -2441,8 +2863,12 @@ void DispatchNRIVoxelComputeMeshingDiagnostics(NRIRenderer& renderer, uint64_t f
 		}
 	}
 	const int requestedAlgorithm = (int)nri_ptvoxelcomputealgorithm;
+	const bool greedyArchivedEmit =
+		directSource && directArchivePage != nullptr && directArchivePage->greedyOnly &&
+		SelectedComputeAlgorithm() == NRIVoxelComputeAlgorithm::ParallelVoxelAdjacencyCoalescedV3;
 	bool parallelArchivedEmit =
-		directSource && SelectedComputeAlgorithm() == NRIVoxelComputeAlgorithm::ParallelVoxelAdjacencyCoalescedV3;
+		directSource && !greedyArchivedEmit && SelectedComputeAlgorithm() == NRIVoxelComputeAlgorithm::ParallelVoxelAdjacencyCoalescedV3;
+	uint32_t totalGreedyQuads = 0;
 	std::vector<NRIVoxelComputeJob> gpuJobs;
 	std::vector<NRIVoxelComputeSlabRecord> gpuSlabs;
 	std::vector<NRIVoxelComputeFaceRecord> gpuFaces;
@@ -2571,8 +2997,8 @@ void DispatchNRIVoxelComputeMeshingDiagnostics(NRIRenderer& renderer, uint64_t f
 		}
 
 		NRIVoxelComputeJob gpuJob = {};
-		gpuJob.SlabOffset = directSource ? jobArchive->slabOffset : slabOffset;
-		gpuJob.SlabCount = directSource ? jobArchive->slabCount : (uint32_t)queued.slabs.size();
+		gpuJob.SlabOffset = directSource ? (greedyArchivedEmit ? jobArchive->quadOffset : jobArchive->slabOffset) : slabOffset;
+		gpuJob.SlabCount = directSource ? (greedyArchivedEmit ? jobArchive->quadCount : jobArchive->slabCount) : (uint32_t)queued.slabs.size();
 		gpuJob.FaceOffset = directSource ? 0u : faceOffset;
 		gpuJob.ExpectedFaces = queued.directPublication ? queued.stats.adjacencySurfaceFaceCount : queued.stats.coalescedFaceCount;
 		gpuJob.ExpectedIndices = queued.directPublication ? queued.stats.adjacencySurfaceIndexCount : queued.stats.indexCount;
@@ -2589,6 +3015,12 @@ void DispatchNRIVoxelComputeMeshingDiagnostics(NRIRenderer& renderer, uint64_t f
 		gpuJob.VertexCapacity = queued.directPublication ? queued.vertices.capacity : gpuJob.ExpectedVerticesNoDedupe;
 		gpuJob.IndexCapacity = queued.directPublication ? queued.indices.capacity : gpuJob.ExpectedIndices;
 		gpuJob.PrimitiveCapacity = queued.directPublication ? queued.primitives.capacity : queued.stats.coalescedFaceCount * 2u;
+		if (greedyArchivedEmit)
+		{
+			gpuJob.ScratchOffset = totalGreedyQuads;
+			gpuJob.ScratchCount = gpuJob.ExpectedFaces;
+			totalGreedyQuads += gpuJob.ExpectedFaces;
+		}
 		gpuJobs.push_back(gpuJob);
 
 		PendingReadbackJob pending = {};
@@ -2697,9 +3129,13 @@ void DispatchNRIVoxelComputeMeshingDiagnostics(NRIRenderer& renderer, uint64_t f
 	}
 
 	const uint64_t jobBytes = (uint64_t)gpuJobs.size() * sizeof(NRIVoxelComputeJob);
-	const uint64_t slabBytes = directSource ? (uint64_t)directArchivePage->slabs.size() * sizeof(NRIVoxelComputeSlabRecord) : (uint64_t)gpuSlabs.size() * sizeof(NRIVoxelComputeSlabRecord);
+	const uint64_t slabBytes = directSource ?
+		(greedyArchivedEmit ? (uint64_t)directArchivePage->quads.size() * sizeof(NRIVoxelComputeQuadRecord) : (uint64_t)directArchivePage->slabs.size() * sizeof(NRIVoxelComputeSlabRecord)) :
+		(uint64_t)gpuSlabs.size() * sizeof(NRIVoxelComputeSlabRecord);
 	const uint64_t faceBytes = directSource ? 0 : (uint64_t)gpuFaces.size() * sizeof(NRIVoxelComputeFaceRecord);
-	const uint64_t colorRunBytes = directSource ? (uint64_t)directArchivePage->colorRuns.size() * sizeof(NRIVoxelComputeColorRunRecord) : (uint64_t)gpuColorRuns.size() * sizeof(NRIVoxelComputeColorRunRecord);
+	const uint64_t colorRunBytes = directSource ?
+		(greedyArchivedEmit ? 0u : (uint64_t)directArchivePage->colorRuns.size() * sizeof(NRIVoxelComputeColorRunRecord)) :
+		(uint64_t)gpuColorRuns.size() * sizeof(NRIVoxelComputeColorRunRecord);
 	const uint64_t resultBytes = (uint64_t)gpuJobs.size() * sizeof(NRIVoxelComputeResult);
 	const uint64_t vertexBytes = (uint64_t)emittedVertexCount * sizeof(NRIVoxelComputeSceneVertex);
 	const uint64_t indexBytes = (uint64_t)emittedIndexCount * sizeof(uint32_t);
@@ -2878,43 +3314,57 @@ void DispatchNRIVoxelComputeMeshingDiagnostics(NRIRenderer& renderer, uint64_t f
 	const NRIBufferResource& emitPrimitiveBuffer = directOutput ? *outputPrimitiveBuffer : slot.primitiveBuffer;
 
 	std::vector<nri::BufferBarrierDesc> computeBarriers;
-	computeBarriers.resize((directSource ? (emit ? 7 : 4) : (emit ? 8 : 4)) + (parallelArchivedEmit ? 1u : 0u));
-	computeBarriers[0].buffer = slot.jobBuffer.buffer;
-	computeBarriers[0].before = NRIResourceCopyDestinationAccess();
-	computeBarriers[0].after = NRIResourceComputeShaderResourceAccess();
-	computeBarriers[1].buffer = directSource ? directArchivePage->slabBuffer.buffer : slot.slabBuffer.buffer;
-	computeBarriers[1].before = directSource ? NRIResourceComputeShaderResourceAccess() : NRIResourceCopyDestinationAccess();
-	computeBarriers[1].after = NRIResourceComputeShaderResourceAccess();
-	computeBarriers[2].buffer = directSource ? directArchivePage->colorRunBuffer.buffer : slot.colorRunBuffer.buffer;
-	computeBarriers[2].before = directSource ? NRIResourceComputeShaderResourceAccess() : NRIResourceCopyDestinationAccess();
-	computeBarriers[2].after = NRIResourceComputeShaderResourceAccess();
-	computeBarriers[3].buffer = slot.resultBuffer.buffer;
-	computeBarriers[3].before = NRIResourceCopySourceAccess();
-	computeBarriers[3].after = { nri::AccessBits::SHADER_RESOURCE_STORAGE, nri::StageBits::COMPUTE_SHADER };
+	computeBarriers.reserve(9);
+	auto pushComputeBarrier = [&](nri::Buffer* buffer, nri::AccessStage before, nri::AccessStage after)
+	{
+		nri::BufferBarrierDesc desc = {};
+		desc.buffer = buffer;
+		desc.before = before;
+		desc.after = after;
+		computeBarriers.push_back(desc);
+	};
+	pushComputeBarrier(slot.jobBuffer.buffer, NRIResourceCopyDestinationAccess(), NRIResourceComputeShaderResourceAccess());
+	if (greedyArchivedEmit)
+	{
+		pushComputeBarrier(directArchivePage->quadBuffer.buffer, NRIResourceComputeShaderResourceAccess(), NRIResourceComputeShaderResourceAccess());
+	}
+	else
+	{
+		pushComputeBarrier(
+			directSource ? directArchivePage->slabBuffer.buffer : slot.slabBuffer.buffer,
+			directSource ? NRIResourceComputeShaderResourceAccess() : NRIResourceCopyDestinationAccess(),
+			NRIResourceComputeShaderResourceAccess());
+		pushComputeBarrier(
+			directSource ? directArchivePage->colorRunBuffer.buffer : slot.colorRunBuffer.buffer,
+			directSource ? NRIResourceComputeShaderResourceAccess() : NRIResourceCopyDestinationAccess(),
+			NRIResourceComputeShaderResourceAccess());
+	}
+	pushComputeBarrier(slot.resultBuffer.buffer, NRIResourceCopySourceAccess(), { nri::AccessBits::SHADER_RESOURCE_STORAGE, nri::StageBits::COMPUTE_SHADER });
 	if (emit)
 	{
-		computeBarriers[4].buffer = emitVertexBuffer.buffer;
-		computeBarriers[4].before = directOutput ? NRIResourceComputeShaderResourceAccess() : (buildBlas ? NRIResourceAccelerationStructureBuildInputAccess() : NRIResourceCopySourceAccess());
-		computeBarriers[4].after = { nri::AccessBits::SHADER_RESOURCE_STORAGE, nri::StageBits::COMPUTE_SHADER };
-		computeBarriers[5].buffer = emitIndexBuffer.buffer;
-		computeBarriers[5].before = directOutput ? NRIResourceComputeShaderResourceAccess() : (buildBlas ? NRIResourceAccelerationStructureBuildInputAccess() : NRIResourceCopySourceAccess());
-		computeBarriers[5].after = { nri::AccessBits::SHADER_RESOURCE_STORAGE, nri::StageBits::COMPUTE_SHADER };
-		computeBarriers[6].buffer = emitPrimitiveBuffer.buffer;
-		computeBarriers[6].before = directOutput ? NRIResourceComputeShaderResourceAccess() : NRIResourceCopySourceAccess();
-		computeBarriers[6].after = { nri::AccessBits::SHADER_RESOURCE_STORAGE, nri::StageBits::COMPUTE_SHADER };
+		pushComputeBarrier(
+			emitVertexBuffer.buffer,
+			directOutput ? NRIResourceComputeShaderResourceAccess() : (buildBlas ? NRIResourceAccelerationStructureBuildInputAccess() : NRIResourceCopySourceAccess()),
+			{ nri::AccessBits::SHADER_RESOURCE_STORAGE, nri::StageBits::COMPUTE_SHADER });
+		pushComputeBarrier(
+			emitIndexBuffer.buffer,
+			directOutput ? NRIResourceComputeShaderResourceAccess() : (buildBlas ? NRIResourceAccelerationStructureBuildInputAccess() : NRIResourceCopySourceAccess()),
+			{ nri::AccessBits::SHADER_RESOURCE_STORAGE, nri::StageBits::COMPUTE_SHADER });
+		pushComputeBarrier(
+			emitPrimitiveBuffer.buffer,
+			directOutput ? NRIResourceComputeShaderResourceAccess() : NRIResourceCopySourceAccess(),
+			{ nri::AccessBits::SHADER_RESOURCE_STORAGE, nri::StageBits::COMPUTE_SHADER });
 		if (!directSource)
 		{
-			computeBarriers[7].buffer = slot.faceBuffer.buffer;
-			computeBarriers[7].before = NRIResourceCopyDestinationAccess();
-			computeBarriers[7].after = NRIResourceComputeShaderResourceAccess();
+			pushComputeBarrier(slot.faceBuffer.buffer, NRIResourceCopyDestinationAccess(), NRIResourceComputeShaderResourceAccess());
 		}
 	}
 	if (parallelArchivedEmit)
 	{
-		nri::BufferBarrierDesc& scratchBarrier = computeBarriers.back();
-		scratchBarrier.buffer = slot.slabScratchBuffer.buffer;
-		scratchBarrier.before = { nri::AccessBits::SHADER_RESOURCE_STORAGE, nri::StageBits::COMPUTE_SHADER };
-		scratchBarrier.after = { nri::AccessBits::SHADER_RESOURCE_STORAGE, nri::StageBits::COMPUTE_SHADER };
+		pushComputeBarrier(
+			slot.slabScratchBuffer.buffer,
+			{ nri::AccessBits::SHADER_RESOURCE_STORAGE, nri::StageBits::COMPUTE_SHADER },
+			{ nri::AccessBits::SHADER_RESOURCE_STORAGE, nri::StageBits::COMPUTE_SHADER });
 	}
 	nri::BarrierDesc computeBarrier = {};
 	computeBarrier.buffers = computeBarriers.data();
@@ -2923,7 +3373,9 @@ void DispatchNRIVoxelComputeMeshingDiagnostics(NRIRenderer& renderer, uint64_t f
 
 	const nri::Descriptor* inputDescriptors[2] = {
 		slot.jobBuffer.shaderView,
-		directSource ? directArchivePage->slabBuffer.shaderView : slot.slabBuffer.shaderView
+		directSource ?
+			(greedyArchivedEmit ? directArchivePage->quadBuffer.shaderView : directArchivePage->slabBuffer.shaderView) :
+			slot.slabBuffer.shaderView
 	};
 	nri::UpdateDescriptorRangeDesc inputUpdate = {};
 	inputUpdate.descriptorSet = slot.inputSet;
@@ -2935,7 +3387,9 @@ void DispatchNRIVoxelComputeMeshingDiagnostics(NRIRenderer& renderer, uint64_t f
 	{
 		const nri::Descriptor* faceDescriptor[2] = {
 			slot.faceBuffer.shaderView,
-			directSource ? directArchivePage->colorRunBuffer.shaderView : slot.colorRunBuffer.shaderView
+			directSource ?
+				(greedyArchivedEmit ? slot.faceBuffer.shaderView : directArchivePage->colorRunBuffer.shaderView) :
+				slot.colorRunBuffer.shaderView
 		};
 		nri::UpdateDescriptorRangeDesc faceUpdate = {};
 		faceUpdate.descriptorSet = slot.inputSet;
@@ -2979,13 +3433,15 @@ void DispatchNRIVoxelComputeMeshingDiagnostics(NRIRenderer& renderer, uint64_t f
 
 	NRIVoxelComputeConstants constants = {};
 	constants.JobCount = (uint32_t)gpuJobs.size();
-	constants.SlabRecordCount = directSource ? (uint32_t)directArchivePage->slabs.size() : (uint32_t)gpuSlabs.size();
+	constants.SlabRecordCount = directSource ?
+		(greedyArchivedEmit ? (uint32_t)directArchivePage->quads.size() : (uint32_t)directArchivePage->slabs.size()) :
+		(uint32_t)gpuSlabs.size();
 	constants.FaceRecordCount = directSource ? 0u : (uint32_t)gpuFaces.size();
-	constants.ColorRunRecordCount = directSource ? (uint32_t)directArchivePage->colorRuns.size() : 0u;
-	constants.ScratchRecordCount = parallelArchivedEmit ? parallelPlan.scratchRecordCount : 0u;
+	constants.ColorRunRecordCount = directSource ? (greedyArchivedEmit ? 0u : (uint32_t)directArchivePage->colorRuns.size()) : 0u;
+	constants.ScratchRecordCount = greedyArchivedEmit ? totalGreedyQuads : (parallelArchivedEmit ? parallelPlan.scratchRecordCount : 0u);
 	constants.MaxSlabsPerJob = parallelArchivedEmit ? parallelPlan.maxSlabsPerJob : 0u;
-	constants.AlgorithmVersion = parallelArchivedEmit ? (uint32_t)NRIVoxelComputeAlgorithm::ParallelVoxelAdjacencyCoalescedV3 : (uint32_t)NRIVoxelComputeAlgorithm::SerialV1;
-	constants.Reserved0 = (directOutput && parallelArchivedEmit) ? 1u : 0u;
+	constants.AlgorithmVersion = (greedyArchivedEmit || parallelArchivedEmit) ? (uint32_t)NRIVoxelComputeAlgorithm::ParallelVoxelAdjacencyCoalescedV3 : (uint32_t)NRIVoxelComputeAlgorithm::SerialV1;
+	constants.Reserved0 = (directOutput && (greedyArchivedEmit || parallelArchivedEmit)) ? 1u : 0u;
 	constants.VertexRecordCount = emit ? (uint32_t)std::min<uint64_t>(emitVertexBuffer.size / sizeof(NRIVoxelComputeSceneVertex), UINT32_MAX) : 0u;
 	constants.IndexRecordCount = emit ? (uint32_t)std::min<uint64_t>(emitIndexBuffer.size / sizeof(uint32_t), UINT32_MAX) : 0u;
 	constants.PrimitiveRecordCount = emit ? (uint32_t)std::min<uint64_t>(emitPrimitiveBuffer.size / sizeof(NRIVoxelComputePrimitiveData), UINT32_MAX) : 0u;
@@ -2998,7 +3454,18 @@ void DispatchNRIVoxelComputeMeshingDiagnostics(NRIRenderer& renderer, uint64_t f
 	double emitRecordMs = 0.0;
 	double finalizeRecordMs = 0.0;
 	double transitionRecordMs = 0.0;
-	if (parallelArchivedEmit)
+	if (greedyArchivedEmit)
+	{
+		const auto start = std::chrono::steady_clock::now();
+		NRIScopedGpuTiming stageGpuTiming(renderer.mFrameBuffer, NRIGpuTimingScope::VoxelEmit);
+		context.core->CmdBeginAnnotation(*context.commandBuffer, "Raze.VoxelCompute.EmitQuads", nri::BGRA_UNUSED);
+		context.core->CmdSetPipeline(*context.commandBuffer, *renderer.GetPipeline(NRIRenderer::PipelineSlot::VoxelComputeEmitQuads));
+		const uint32_t groupCountX = (totalGreedyQuads + 127u) / 128u;
+		context.core->CmdDispatch(*context.commandBuffer, { std::max(1u, groupCountX), 1u, 1u });
+		context.core->CmdEndAnnotation(*context.commandBuffer);
+		emitRecordMs = DurationMs(start, std::chrono::steady_clock::now());
+	}
+	else if (parallelArchivedEmit)
 	{
 		auto dispatchStage = [&](NRIRenderer::PipelineSlot slot, NRIGpuTimingScope timingScope, const char* annotation, const nri::DispatchDesc& dispatch, double& elapsedMs)
 		{
@@ -3351,8 +3818,10 @@ void DestroyNRIVoxelComputeMeshingDiagnostics(NRIRenderer& renderer)
 	{
 		services.DestroyBufferResource(page.slabUploadBuffer);
 		services.DestroyBufferResource(page.colorRunUploadBuffer);
+		services.DestroyBufferResource(page.quadUploadBuffer);
 		services.DestroyBufferResource(page.slabBuffer);
 		services.DestroyBufferResource(page.colorRunBuffer);
+		services.DestroyBufferResource(page.quadBuffer);
 	}
 	for (VoxelComputeCompletionSlot& slot : state.completionSlots)
 	{

@@ -33,9 +33,12 @@ struct NRIVoxelComputeRawArchiveSourceRange
 	uint32_t slabCount = 0;
 	uint32_t colorRunOffset = 0;
 	uint32_t colorRunCount = 0;
+	uint32_t quadOffset = 0;
+	uint32_t quadCount = 0;
 	uint64_t serial = 0;
 	uint64_t queuedFrame = 0;
 	bool preloadRecorded = false;
+	bool greedyQuads = false;
 };
 
 struct NRIVoxelComputeRawArchivePagePlan
@@ -44,6 +47,9 @@ struct NRIVoxelComputeRawArchivePagePlan
 	uint32_t colorRunCapacity = 0;
 	uint32_t slabCount = 0;
 	uint32_t colorRunCount = 0;
+	uint32_t quadCapacity = 0;
+	uint32_t quadCount = 0;
+	bool greedyOnly = false;
 };
 
 struct NRIVoxelComputeRawSourcePendingJob
@@ -65,7 +71,7 @@ struct NRIVoxelComputeRawArchivePlanStats
 class NRIVoxelComputeRawArchivePlan
 {
 public:
-	NRIVoxelComputeRawArchivePlan(uint32_t slabPageCapacity, uint32_t colorRunPageCapacity);
+	NRIVoxelComputeRawArchivePlan(uint32_t slabPageCapacity, uint32_t colorRunPageCapacity, uint32_t quadPageCapacity = 524288u);
 
 	NRIVoxelComputeRawSourceQueueResult QueueSource(uint64_t sourceKey, uint64_t frameNumber, uint32_t maxPendingSources);
 	std::vector<NRIVoxelComputeRawSourcePendingJob> TakePendingSources(uint32_t maxSources);
@@ -73,6 +79,11 @@ public:
 		uint64_t sourceKey,
 		uint32_t slabCount,
 		uint32_t colorRunCount,
+		bool preloadRecorded,
+		NRIVoxelComputeRawArchiveSourceRange& outRange);
+	bool CommitGreedySource(
+		uint64_t sourceKey,
+		uint32_t quadCount,
 		bool preloadRecorded,
 		NRIVoxelComputeRawArchiveSourceRange& outRange);
 	bool FailSource(uint64_t sourceKey);
@@ -91,9 +102,11 @@ private:
 	};
 
 	uint32_t FindOrAddPage(uint32_t slabCount, uint32_t colorRunCount);
+	uint32_t FindOrAddGreedyPage(uint32_t quadCount);
 
 	uint32_t m_slabPageCapacity = 0;
 	uint32_t m_colorRunPageCapacity = 0;
+	uint32_t m_quadPageCapacity = 0;
 	uint64_t m_nextSerial = 1;
 	std::unordered_map<uint64_t, SourceRecord> m_sources;
 	std::deque<uint64_t> m_pendingSources;

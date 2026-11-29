@@ -5,9 +5,11 @@
 
 NRIVoxelComputeRawArchivePlan::NRIVoxelComputeRawArchivePlan(
 	uint32_t slabPageCapacity,
-	uint32_t colorRunPageCapacity)
+	uint32_t colorRunPageCapacity,
+	uint32_t quadPageCapacity)
 	: m_slabPageCapacity(std::max(1u, slabPageCapacity))
 	, m_colorRunPageCapacity(std::max(1u, colorRunPageCapacity))
+	, m_quadPageCapacity(std::max(1u, quadPageCapacity))
 {
 }
 
@@ -127,6 +129,61 @@ bool NRIVoxelComputeRawArchivePlan::CommitSource(
 	return true;
 }
 
+bool NRIVoxelComputeRawArchivePlan::CommitGreedySource(
+	uint64_t sourceKey,
+	uint32_t quadCount,
+	bool preloadRecorded,
+	NRIVoxelComputeRawArchiveSourceRange& outRange)
+{
+	outRange = {};
+	if (sourceKey == 0 || quadCount == 0)
+	{
+		return false;
+	}
+
+	SourceRecord& source = m_sources[sourceKey];
+	if (source.state == NRIVoxelComputeRawSourceState::Ready)
+	{
+		source.range.preloadRecorded = source.range.preloadRecorded || preloadRecorded;
+		outRange = source.range;
+		return true;
+	}
+	if (source.state == NRIVoxelComputeRawSourceState::Failed)
+	{
+		return false;
+	}
+	const bool wasPending =
+		source.state == NRIVoxelComputeRawSourceState::Pending ||
+		source.state == NRIVoxelComputeRawSourceState::Scanning;
+
+	const uint32_t pageIndex = FindOrAddGreedyPage(quadCount);
+	if (pageIndex == NRI_VOXEL_RAW_ARCHIVE_INVALID_PAGE)
+	{
+		return false;
+	}
+
+	NRIVoxelComputeRawArchivePagePlan& page = m_pages[pageIndex];
+	source.range.pageIndex = pageIndex;
+	source.range.slabOffset = 0;
+	source.range.slabCount = 0;
+	source.range.colorRunOffset = 0;
+	source.range.colorRunCount = 0;
+	source.range.quadOffset = page.quadCount;
+	source.range.quadCount = quadCount;
+	source.range.serial = m_nextSerial++;
+	source.range.preloadRecorded = preloadRecorded;
+	source.range.greedyQuads = true;
+	page.quadCount += quadCount;
+	source.state = NRIVoxelComputeRawSourceState::Ready;
+	if (m_stats.pendingSources != 0 && wasPending)
+	{
+		m_stats.pendingSources--;
+	}
+	m_stats.committedSources++;
+	outRange = source.range;
+	return true;
+}
+
 bool NRIVoxelComputeRawArchivePlan::FailSource(uint64_t sourceKey)
 {
 	auto found = m_sources.find(sourceKey);
@@ -179,7 +236,8 @@ uint32_t NRIVoxelComputeRawArchivePlan::FindOrAddPage(uint32_t slabCount, uint32
 	if (!m_pages.empty())
 	{
 		const NRIVoxelComputeRawArchivePagePlan& page = m_pages.back();
-		if (slabCount <= page.slabCapacity - page.slabCount &&
+		if (!page.greedyOnly &&
+			slabCount <= page.slabCapacity - page.slabCount &&
 			colorRunCount <= page.colorRunCapacity - page.colorRunCount)
 		{
 			return (uint32_t)m_pages.size() - 1u;
@@ -193,6 +251,29 @@ uint32_t NRIVoxelComputeRawArchivePlan::FindOrAddPage(uint32_t slabCount, uint32
 	NRIVoxelComputeRawArchivePagePlan page = {};
 	page.slabCapacity = std::max(m_slabPageCapacity, slabCount);
 	page.colorRunCapacity = std::max(m_colorRunPageCapacity, colorRunCount);
+	page.greedyOnly = false;
+	m_pages.push_back(page);
+	return (uint32_t)m_pages.size() - 1u;
+}
+
+uint32_t NRIVoxelComputeRawArchivePlan::FindOrAddGreedyPage(uint32_t quadCount)
+{
+	for (uint32_t i = (uint32_t)m_pages.size(); i > 0; --i)
+	{
+		const NRIVoxelComputeRawArchivePagePlan& page = m_pages[i - 1u];
+		if (page.greedyOnly && quadCount <= page.quadCapacity - page.quadCount)
+		{
+			return i - 1u;
+		}
+	}
+
+	if (m_pages.size() >= std::numeric_limits<uint32_t>::max())
+	{
+		return NRI_VOXEL_RAW_ARCHIVE_INVALID_PAGE;
+	}
+	NRIVoxelComputeRawArchivePagePlan page = {};
+	page.quadCapacity = std::max(m_quadPageCapacity, quadCount);
+	page.greedyOnly = true;
 	m_pages.push_back(page);
 	return (uint32_t)m_pages.size() - 1u;
 }

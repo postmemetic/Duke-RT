@@ -617,6 +617,7 @@ bool NRIPipelineStateManager::CreatePipelines(NRIRenderer& renderer)
 	const std::string voxelComputeClassify = "VoxelComputeClassify.cs." + suffix;
 	const std::string voxelComputeScan = "VoxelComputeScan.cs." + suffix;
 	const std::string voxelComputeEmitParallel = "VoxelComputeEmitParallel.cs." + suffix;
+	const std::string voxelComputeEmitQuads = "VoxelComputeEmitQuads.cs." + suffix;
 	const std::string voxelComputeFinalize = "VoxelComputeFinalize.cs." + suffix;
 	const std::string bloomDownsample = "BloomDownsample.cs." + suffix;
 	const std::string bloomUpsample = "BloomUpsample.cs." + suffix;
@@ -654,6 +655,7 @@ bool NRIPipelineStateManager::CreatePipelines(NRIRenderer& renderer)
 		{ voxelComputeClassify.c_str(), "Preparing voxel models", NRIRenderer::PipelineSlot::VoxelComputeClassify, renderer.mVoxelComputePipelineLayout },
 		{ voxelComputeScan.c_str(), "Preparing voxel models", NRIRenderer::PipelineSlot::VoxelComputeScan, renderer.mVoxelComputePipelineLayout },
 		{ voxelComputeEmitParallel.c_str(), "Preparing voxel models", NRIRenderer::PipelineSlot::VoxelComputeEmitParallel, renderer.mVoxelComputePipelineLayout },
+		{ voxelComputeEmitQuads.c_str(), "Preparing voxel models", NRIRenderer::PipelineSlot::VoxelComputeEmitQuads, renderer.mVoxelComputePipelineLayout },
 		{ voxelComputeFinalize.c_str(), "Preparing voxel models", NRIRenderer::PipelineSlot::VoxelComputeFinalize, renderer.mVoxelComputePipelineLayout },
 		{ bloomDownsample.c_str(), "Preparing glow effects", NRIRenderer::PipelineSlot::BloomDownsample, renderer.mBloomPipelineLayout },
 		{ bloomUpsample.c_str(), "Preparing glow effects", NRIRenderer::PipelineSlot::BloomUpsample, renderer.mBloomPipelineLayout },

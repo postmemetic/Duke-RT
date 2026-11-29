@@ -115,6 +115,38 @@ NRIVoxelComputeColorRun UnpackVoxelComputeColorRun(NRIVoxelComputeColorRunRecord
 	return run;
 }
 
+struct NRIVoxelComputeQuadRecord
+{
+	uint Packed0;
+	uint Packed1;
+};
+
+struct NRIVoxelComputeQuad
+{
+	uint Plane;
+	uint U0;
+	uint V0;
+	uint FaceDir;
+	uint DU;
+	uint DV;
+	uint Color;
+	uint NormalKey;
+};
+
+NRIVoxelComputeQuad UnpackVoxelComputeQuad(NRIVoxelComputeQuadRecord record)
+{
+	NRIVoxelComputeQuad quad;
+	quad.Plane = record.Packed0 & 0x1ffu;
+	quad.U0 = (record.Packed0 >> 9u) & 0x1ffu;
+	quad.V0 = (record.Packed0 >> 18u) & 0x1ffu;
+	quad.FaceDir = (record.Packed0 >> 27u) & 0x7u;
+	quad.DU = (record.Packed1 & 0x1ffu) + 1u;
+	quad.DV = ((record.Packed1 >> 9u) & 0x1ffu) + 1u;
+	quad.Color = (record.Packed1 >> 18u) & 0xffu;
+	quad.NormalKey = (record.Packed1 >> 26u) & 0x3fu;
+	return quad;
+}
+
 struct NRIVoxelComputeResult
 {
 	uint FaceCount;

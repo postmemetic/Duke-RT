@@ -74,12 +74,22 @@ NRIPersistentVoxelAllocationResult ForecastNRIVoxelComputeProviderAllocations(
     const auto read = nri::BufferUsageBits::SHADER_RESOURCE;
     const auto write = nri::BufferUsageBits::SHADER_RESOURCE_STORAGE;
     const auto none = nri::BufferUsageBits::NONE;
-    const uint64_t slabPageBytes = uint64_t(source.slabCapacity) * sizeof(NRIVoxelComputeSlabRecord);
-    const uint64_t colorPageBytes = uint64_t(source.colorRunCapacity) * sizeof(NRIVoxelComputeColorRunRecord);
-    if ((!source.slabAllocated && !add(slabPageBytes, sizeof(NRIVoxelComputeSlabRecord), read, device)) ||
-        (!source.colorRunsAllocated && !add(colorPageBytes, sizeof(NRIVoxelComputeColorRunRecord), read, device)) ||
-        (!source.uploaded && (!add(slabPageBytes, sizeof(NRIVoxelComputeSlabRecord), none, upload) ||
-            !add(colorPageBytes, sizeof(NRIVoxelComputeColorRunRecord), none, upload)))) return Result::RequirementsUnavailable;
+    if (source.greedyQuads)
+    {
+        const uint64_t quadPageBytes = uint64_t(source.quadCapacity) * sizeof(NRIVoxelComputeQuadRecord);
+        if ((!source.quadsAllocated && !add(quadPageBytes, sizeof(NRIVoxelComputeQuadRecord), read, device)) ||
+            (!source.uploaded && !add(quadPageBytes, sizeof(NRIVoxelComputeQuadRecord), none, upload)))
+            return Result::RequirementsUnavailable;
+    }
+    else
+    {
+        const uint64_t slabPageBytes = uint64_t(source.slabCapacity) * sizeof(NRIVoxelComputeSlabRecord);
+        const uint64_t colorPageBytes = uint64_t(source.colorRunCapacity) * sizeof(NRIVoxelComputeColorRunRecord);
+        if ((!source.slabAllocated && !add(slabPageBytes, sizeof(NRIVoxelComputeSlabRecord), read, device)) ||
+            (!source.colorRunsAllocated && !add(colorPageBytes, sizeof(NRIVoxelComputeColorRunRecord), read, device)) ||
+            (!source.uploaded && (!add(slabPageBytes, sizeof(NRIVoxelComputeSlabRecord), none, upload) ||
+                !add(colorPageBytes, sizeof(NRIVoxelComputeColorRunRecord), none, upload)))) return Result::RequirementsUnavailable;
+    }
     forecast.reservation.rawSourceBytes = forecast.bytes;
     // Reserve a fresh slot for this job even when a reusable slot probably fits.
     // Per-job aligned requirements bound a batched allocation, and parallel
@@ -90,7 +100,7 @@ NRIPersistentVoxelAllocationResult ForecastNRIVoxelComputeProviderAllocations(
         !add(sizeof(NRIVoxelComputeResult), sizeof(NRIVoxelComputeResult), write, device) ||
         !add(sizeof(NRIVoxelComputeResult), sizeof(NRIVoxelComputeResult), none, readback) ||
         !add(sizeof(NRIVoxelComputeFaceRecord), sizeof(NRIVoxelComputeFaceRecord), read, device) ||
-        !add(uint64_t(source.slabCount) * sizeof(NRIVoxelComputeSlabScratch), sizeof(NRIVoxelComputeSlabScratch), write, device))
+        (!source.greedyQuads && !add(uint64_t(source.slabCount) * sizeof(NRIVoxelComputeSlabScratch), sizeof(NRIVoxelComputeSlabScratch), write, device)))
         return Result::RequirementsUnavailable;
     if (source.fullReadback &&
         (!add(uint64_t(source.vertexCount) * sizeof(NRIVoxelComputeSceneVertex), sizeof(NRIVoxelComputeSceneVertex), none, readback) ||

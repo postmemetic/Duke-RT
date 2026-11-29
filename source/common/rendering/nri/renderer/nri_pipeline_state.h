@@ -29,6 +29,7 @@ enum class NRIPipelineSlot : uint32_t
 	VoxelComputeClassify,
 	VoxelComputeScan,
 	VoxelComputeEmitParallel,
+	VoxelComputeEmitQuads,
 	VoxelComputeFinalize,
 	BloomDownsample,
 	BloomUpsample,

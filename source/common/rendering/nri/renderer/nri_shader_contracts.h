@@ -433,6 +433,47 @@ struct NRIVoxelComputeColorRunRecord
 	}
 };
 
+struct NRIVoxelComputeQuadRecord
+{
+	// Packed0: plane:9 | (u0:9 << 9) | (v0:9 << 18) | (faceDir:3 << 27)
+	// Packed1: (du-1):9 | ((dv-1):9 << 9) | (color:8 << 18) | (normalKey:6 << 26)
+	uint32_t Packed0 = 0;
+	uint32_t Packed1 = 0;
+
+	uint32_t Plane() const { return Packed0 & 0x1ffu; }
+	uint32_t U0() const { return (Packed0 >> 9u) & 0x1ffu; }
+	uint32_t V0() const { return (Packed0 >> 18u) & 0x1ffu; }
+	uint32_t FaceDir() const { return (Packed0 >> 27u) & 0x7u; }
+	uint32_t DU() const { return (Packed1 & 0x1ffu) + 1u; }
+	uint32_t DV() const { return ((Packed1 >> 9u) & 0x1ffu) + 1u; }
+	uint32_t Color() const { return (Packed1 >> 18u) & 0xffu; }
+	uint32_t NormalKey() const { return (Packed1 >> 26u) & 0x3fu; }
+
+	static NRIVoxelComputeQuadRecord Pack(
+		uint32_t faceDir,
+		uint32_t plane,
+		uint32_t u0,
+		uint32_t v0,
+		uint32_t du,
+		uint32_t dv,
+		uint32_t color,
+		uint32_t normalKey)
+	{
+		NRIVoxelComputeQuadRecord record = {};
+		record.Packed0 =
+			(plane & 0x1ffu) |
+			((u0 & 0x1ffu) << 9u) |
+			((v0 & 0x1ffu) << 18u) |
+			((faceDir & 0x7u) << 27u);
+		record.Packed1 =
+			((du - 1u) & 0x1ffu) |
+			(((dv - 1u) & 0x1ffu) << 9u) |
+			((color & 0xffu) << 18u) |
+			((normalKey & 0x3fu) << 26u);
+		return record;
+	}
+};
+
 struct NRIVoxelComputeResult
 {
 	uint32_t FaceCount = 0;
@@ -501,6 +542,7 @@ static_assert(sizeof(NRIVoxelComputeConstants) == 48, "NRIVoxelComputeConstants 
 static_assert(sizeof(NRIVoxelComputeJob) == 80, "NRIVoxelComputeJob must match VoxelComputeConstants.hlsli.");
 static_assert(sizeof(NRIVoxelComputeSlabRecord) == 12, "NRIVoxelComputeSlabRecord must match VoxelComputeConstants.hlsli.");
 static_assert(sizeof(NRIVoxelComputeColorRunRecord) == 4, "NRIVoxelComputeColorRunRecord must match VoxelComputeConstants.hlsli.");
+static_assert(sizeof(NRIVoxelComputeQuadRecord) == 8, "NRIVoxelComputeQuadRecord must match VoxelComputeConstants.hlsli.");
 static_assert(sizeof(NRIVoxelComputeResult) == 48, "NRIVoxelComputeResult must match VoxelComputeConstants.hlsli.");
 static_assert(sizeof(NRIVoxelComputeSlabScratch) == 16, "NRIVoxelComputeSlabScratch must match VoxelComputeConstants.hlsli.");
 static_assert(sizeof(NRIVoxelComputeFaceRecord) == 56, "NRIVoxelComputeFaceRecord must match VoxelComputeConstants.hlsli.");
