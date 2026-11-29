@@ -112,7 +112,8 @@ void NRIVoxelActorDemand::Refresh(uint64_t nextGeneration, uint32_t frame,
         if (capturePoseRequests) poseRequests.erase(it->first);
         it = actors.erase(it);
     }
-    TrimHistory(meshes, frame); TrimHistory(materials, frame);
+    if ((frame % 30u) == 0u || meshes.size() > HistoryRecords) TrimHistory(meshes, frame);
+    if ((frame % 30u) == 0u || materials.size() > HistoryRecords) TrimHistory(materials, frame);
     RebuildPairs(frame);
 }
 

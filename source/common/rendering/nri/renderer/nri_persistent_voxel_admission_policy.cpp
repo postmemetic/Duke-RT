@@ -68,9 +68,11 @@ void NRIPersistentVoxelResidency::RefreshActorDemand(uint32_t frameIndex,
         actorDemand.Reset();
         return;
     }
-    std::vector<nri_scene::PersistentVoxelCacheEntryView> source;
+    static std::vector<nri_scene::PersistentVoxelCacheEntryView> source;
+    source.clear();
     if (!nri_scene::BuildPersistentVoxelCacheEntries(source)) { actorDemand.InvalidateAuthority(); pagePoseDemand.Reset(); return; }
-    std::vector<NRIVoxelActorDemandInput> inputs;
+    static std::vector<NRIVoxelActorDemandInput> inputs;
+    inputs.clear();
     inputs.reserve(source.size());
     for (const auto& item : source)
     {
@@ -111,21 +113,30 @@ void NRIPersistentVoxelResidency::RefreshActorDemand(uint32_t frameIndex,
             overflowPage.Published() && overflowPage.Owner() == anchor ? overflowPage.PublishedGeneration() : 0, inputs);
     }
     uint32_t coalesced = 0;
-    if (policy.coalesce)
+    if (policy.coalesce && admissionIndex.HasActiveWork())
     {
-        for (auto it = admissionQueue.begin(); it != admissionQueue.end();)
+        static std::vector<uint64_t> coalescedKeys;
+        coalescedKeys.clear();
+        for (uint64_t key : admissionIndex.ActiveKeys())
         {
+            auto it = admissionQueue.find(key);
+            if (it == admissionQueue.end()) continue;
             const auto& entry = it->second;
             if (entry.mapGeneration == residencyMapGeneration && entry.runtimeRequested && !entry.sourceBits &&
                 !entry.gpuForce && !entry.gpuPrefer && !IsRequiredAdmission(entry) &&
                 !actorDemand.Pair(entry.pairKey).consumers && Unstarted(entry))
             {
-                admissionIndex.Remove(it->first, GetAdmissionBucket(entry));
-                DiscardAdmissionEntry(it->second, services);
-                it = admissionQueue.erase(it);
-                coalesced++;
+                coalescedKeys.push_back(key);
             }
-            else ++it;
+        }
+        for (uint64_t key : coalescedKeys)
+        {
+            auto it = admissionQueue.find(key);
+            if (it == admissionQueue.end()) continue;
+            admissionIndex.Remove(it->first, GetAdmissionBucket(it->second));
+            DiscardAdmissionEntry(it->second, services);
+            admissionQueue.erase(it);
+            coalesced++;
         }
         if (coalesced) MarkMaintenanceMutation();
     }
