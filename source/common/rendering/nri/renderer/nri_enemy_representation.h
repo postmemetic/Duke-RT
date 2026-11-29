@@ -1,7 +1,9 @@
 #pragma once
 
 #include "nri_enemy_representation_policy.h"
+#include "../scene/nri_scene_bridge.h"
 #include <cstdint>
+#include <utility>
 #include <vector>
 
 namespace nri_scene { struct ActorSpriteFallbackCandidate; }
@@ -16,6 +18,16 @@ struct NRIEnemyFamilyResidency
     bool complete = false, recoveryPricesKnown = false;
     const char* reason = "unknown-family";
     std::vector<uint64_t> meshes;
+    uint32_t nextReadyCheckFrame = UINT32_MAX;
+    bool cachedTransformKeyed = false;
+    bool cachedRecoveryEnabled = false;
+    const void* cachedArenaViews[3] = {};
+};
+
+struct NRIEnemyFamilyTextureDepCacheEntry
+{
+    std::vector<nri_scene::MaterialRef> source;
+    std::vector<std::pair<uint64_t, uint32_t>> uploadKeys;
 };
 
 struct NRIEnemyRepresentationChoice

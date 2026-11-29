@@ -9,53 +9,197 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <cstring>
 #include <vector>
 
 EXTERN_CVAR(Bool, nri_ptactorspritefallback)
 CVAR(Bool, nri_ptactororderedtextures, true, 0)
 
+namespace
+{
+void ClearSceneViewRetainingCapacity(nri_scene::SceneView& view)
+{
+    view.drawInfo = nullptr;
+    view.opaqueWalls.clear();
+    view.opaqueFlats.clear();
+    view.opaqueSprites.clear();
+    view.primitiveFlags = nri_scene::PrimitiveFlag_None;
+    view.stats = {};
+    view.sky = {};
+    view.skyColor[0] = 0.38f;
+    view.skyColor[1] = 0.48f;
+    view.skyColor[2] = 0.65f;
+    view.groundColor[0] = 0.08f;
+    view.groundColor[1] = 0.08f;
+    view.groundColor[2] = 0.08f;
+}
+}
+
 void NRIActorRepresentations::PrepareTextures(uint32_t frameIndex, NRIPersistentVoxelResidency& voxels,
     NRIRenderDevice& device, NRISceneTextureResidency& textures, void* user,
-    void (*buildMaterials)(void*, nri_scene::SceneView&, nri_scene::MaterialBridgeData&))
+    void (*buildMaterials)(void*, nri_scene::SceneView&, nri_scene::MaterialBridgeData&),
+    uint64_t policyRevision)
 {
     voxels.spriteFallbackReadyActors.clear();
     voxels.spriteFallbackReadyFrame = frameIndex;
     if (!(bool)nri_ptactorspritefallback || !buildMaterials) return;
     const bool trace = PerfAuditActive();
     const auto begin = trace ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
-    mScene = {};
-    std::vector<uint64_t> identities;
+    const auto& candidates = nri_scene::GetActorSpriteFallbackCandidates();
+    const uint32_t textureCacheCount = textures.CacheCount();
+    uint64_t worldEpoch = 0;
+    for (const auto& candidate : candidates)
+    {
+        if (candidate.ownerWorldEpoch != 0) { worldEpoch = candidate.ownerWorldEpoch; break; }
+    }
+    if (textureCacheCount < mSpriteTextureCacheLastCount ||
+        (worldEpoch != 0 && worldEpoch != mSpriteTextureCacheWorldEpoch) ||
+        policyRevision != mSpriteTextureCachePolicyRevision ||
+        mSpriteTextureDepCache.size() > 8192u)
+    {
+        mSpriteTextureDepCache.clear();
+    }
+    mSpriteTextureCacheLastCount = textureCacheCount;
+    if (worldEpoch != 0) mSpriteTextureCacheWorldEpoch = worldEpoch;
+    mSpriteTextureCachePolicyRevision = policyRevision;
+
+    ClearSceneViewRetainingCapacity(mScene);
+    mPreflightMissIdentities.clear();
+    mPreflightMissRowForIdentity.clear();
+    mPreflightMissKeys.clear();
+    mPreflightMissDedup.clear();
+    uint32_t eligibleDescriptors = 0;
     uint32_t materialCount = 0;
     const auto report = [&]()
     {
         if (!trace) return;
         char fields[256];
         std::snprintf(fields, sizeof(fields), "\"renderer_frame\":%u,\"descriptors\":%u,\"materials\":%u,\"ready_owners\":%u,\"cpu_ms\":%.6f",
-            frameIndex, uint32_t(identities.size()), materialCount, uint32_t(voxels.spriteFallbackReadyActors.size()),
+            frameIndex, eligibleDescriptors, materialCount, uint32_t(voxels.spriteFallbackReadyActors.size()),
             std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin).count());
         PerfAuditWriteEvent("actor_representation_preflight", PerfAuditCurrentToken(), fields);
     };
-    for (const auto& candidate : nri_scene::GetActorSpriteFallbackCandidates())
+
+    for (const auto& candidate : candidates)
     {
         if (!candidate.descriptorCurrent || candidate.presentationHidden || !candidate.ownerWorldEpoch ||
             candidate.surface.vertices.size() < 3 || candidate.transientGeometryCaptured) continue;
-        mScene.opaqueSprites.push_back(candidate.surface);
-        identities.push_back(candidate.identityKey);
+        ++eligibleDescriptors;
+        const auto& mat = candidate.surface.material;
+        uint32_t alphaBits = 0;
+        std::memcpy(&alphaBits, &mat.alpha, sizeof(alphaBits));
+        SpriteTextureDepKey depKey = {};
+        depKey.texture = mat.texture;
+        depKey.emissiveSourceTexture = mat.emissiveSourceTexture;
+        depKey.authoredTextureId = mat.authoredTextureId;
+        depKey.palette = mat.palette;
+        depKey.shade = mat.shade;
+        depKey.alphaBits = alphaBits;
+        depKey.flags = mat.flags;
+        depKey.voxelPalettePolicy = mat.voxelPalettePolicy.get();
+        depKey.voxelPalettePolicyContentKey = mat.voxelPalettePolicyContentKey;
+
+        const auto cachedIt = mSpriteTextureDepCache.find(depKey);
+        if (cachedIt != mSpriteTextureDepCache.end() && cachedIt->second.keyCount > 0)
+        {
+            const auto& entry = cachedIt->second;
+            bool allReady = true;
+            for (uint8_t k = 0; k < entry.keyCount; ++k)
+            {
+                if (!textures.IsPriorityTextureKeyReady(device, entry.keys[k], entry.mipCounts[k], entry.sourceTextures[k]))
+                {
+                    allReady = false;
+                    break;
+                }
+            }
+            if (allReady)
+            {
+                voxels.spriteFallbackReadyActors.insert(candidate.identityKey);
+                continue;
+            }
+        }
+
+        const auto dedupIt = mPreflightMissDedup.find(depKey);
+        uint32_t uniqueRow = 0;
+        if (dedupIt != mPreflightMissDedup.end())
+        {
+            uniqueRow = dedupIt->second;
+        }
+        else
+        {
+            uniqueRow = uint32_t(mPreflightMissKeys.size());
+            mPreflightMissDedup.emplace(depKey, uniqueRow);
+            mPreflightMissKeys.push_back(depKey);
+            mScene.opaqueSprites.push_back(candidate.surface);
+        }
+        mPreflightMissIdentities.push_back(candidate.identityKey);
+        mPreflightMissRowForIdentity.push_back(uniqueRow);
     }
-    if (identities.empty()) { report(); return; }
+    if (mPreflightMissKeys.empty()) { report(); return; }
     buildMaterials(user, mScene, mMaterials);
     materialCount = uint32_t(mMaterials.materials.size());
     // A sprite-only scene has one material row per surface, in source order.
     // Fail closed if that bridge contract changes.
-    if (mMaterials.materials.size() != identities.size()) { report(); return; }
-    std::vector<uint32_t> rows(identities.size());
-    for (uint32_t i = 0; i < rows.size(); ++i) rows[i] = i;
+    if (mMaterials.materials.size() != mPreflightMissKeys.size()) { report(); return; }
+    mPreflightMissRows.resize(mPreflightMissKeys.size());
+    for (uint32_t i = 0; i < mPreflightMissRows.size(); ++i) mPreflightMissRows[i] = i;
     NRIActorRepresentationTextureResult result;
-    textures.EnsurePriorityMaterialTextures(device, mMaterials, rows, result);
-    for (uint32_t i = 0; i < identities.size(); ++i)
-        if (std::find(result.unavailableMaterials.begin(), result.unavailableMaterials.end(), i) == result.unavailableMaterials.end())
-            voxels.spriteFallbackReadyActors.insert(identities[i]);
+    textures.EnsurePriorityMaterialTextures(device, mMaterials, mPreflightMissRows, result);
+
+    std::vector<uint8_t> rowReady(mPreflightMissKeys.size(), 1u);
+    for (uint32_t unavailableRow : result.unavailableMaterials)
+    {
+        if (unavailableRow < rowReady.size()) rowReady[unavailableRow] = 0u;
+    }
+    for (uint32_t row = 0; row < mPreflightMissKeys.size(); ++row)
+    {
+        if (!rowReady[row]) continue;
+        SpriteTextureDepEntry depEntry = {};
+        const auto& material = mMaterials.materials[row];
+        bool cacheable = true;
+        const auto recordTex = [&](uint32_t texIdx, bool required)
+        {
+            if (texIdx == UINT32_MAX && !required) return;
+            if (texIdx >= mMaterials.textures.size()) { cacheable = false; return; }
+            const auto& upload = mMaterials.textures[texIdx];
+            if (upload.width == 0 || upload.height == 0 || depEntry.keyCount >= depEntry.keys.size())
+            {
+                cacheable = false;
+                return;
+            }
+            for (uint8_t k = 0; k < depEntry.keyCount; ++k)
+                if (depEntry.keys[k] == upload.key) return;
+            const uint8_t slot = depEntry.keyCount++;
+            depEntry.keys[slot] = upload.key;
+            depEntry.mipCounts[slot] = (std::max)(1u, upload.mipCount);
+            depEntry.sourceTextures[slot] = upload.sourceTexture;
+        };
+        recordTex(material.textureIndex, true);
+        recordTex(material.normalTextureIndex, false);
+        recordTex(material.metallicTextureIndex, false);
+        recordTex(material.roughnessTextureIndex, false);
+        recordTex(material.emissiveTextureIndex, false);
+        if (row < mMaterials.lightMetadata.size())
+            recordTex(mMaterials.lightMetadata[row].glowmapTextureIndex, false);
+        if (cacheable && depEntry.keyCount > 0)
+            mSpriteTextureDepCache[mPreflightMissKeys[row]] = depEntry;
+    }
+    for (size_t i = 0; i < mPreflightMissIdentities.size(); ++i)
+    {
+        if (rowReady[mPreflightMissRowForIdentity[i]])
+            voxels.spriteFallbackReadyActors.insert(mPreflightMissIdentities[i]);
+    }
     report();
+}
+
+bool NRISceneTextureResidency::IsPriorityTextureKeyReady(const NRIRenderDevice& device, uint64_t key,
+    uint32_t expectedMipCount, const FTexture* sourceTexture) const
+{
+    if (device.mActiveCanvasSourceTexture != nullptr && sourceTexture == device.mActiveCanvasSourceTexture)
+        return false;
+    const uint32_t cacheIdx = FindReadyCacheIndex(key);
+    return cacheIdx != UINT32_MAX && cacheIdx < mTextureCache.size() &&
+        mTextureCache[cacheIdx].resource.mipCount == expectedMipCount;
 }
 
 bool NRISceneTextureResidency::EnsurePriorityMaterialTextures(NRIRenderDevice& device,

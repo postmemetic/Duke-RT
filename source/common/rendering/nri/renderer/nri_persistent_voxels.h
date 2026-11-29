@@ -1136,6 +1136,8 @@ public:
     std::unordered_set<uint64_t> enemyMaterialTexturesReadyActors;
     std::unordered_map<uint64_t, const char*> enemyMaterialTextureReasons;
     std::unordered_map<uint64_t, uint64_t> enemyUnavailableTextureKeys;
+    std::unordered_map<uint64_t, NRIEnemyFamilyTextureDepCacheEntry> enemyFamilyTextureDepCache;
+    uint32_t enemyFamilyTextureDepCacheTextureCount = 0;
     void RefreshActorDemand(uint32_t frameIndex, const NRIPersistentVoxelSettings& settings,
         const NRIPersistentVoxelResetServices& services);
     void NotifyActorRepresentation(uint64_t identity, uint64_t world, uint64_t lifetime,

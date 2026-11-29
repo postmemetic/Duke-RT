@@ -10262,6 +10262,8 @@ void NRIPersistentVoxelResidency::Reset(
 	enemyMaterialTexturesReadyActors.clear();
 	enemyMaterialTextureReasons.clear();
 	enemyMaterialTexturesReadyFrame = UINT32_MAX;
+	enemyFamilyTextureDepCache.clear();
+	enemyFamilyTextureDepCacheTextureCount = 0;
 	admissionReclaim.Reset();
 	optionalGrowth = {};
 	reclaimGeometryRevision = 0;

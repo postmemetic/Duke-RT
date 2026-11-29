@@ -45,12 +45,13 @@ void NRIPersistentVoxelResidency::RefreshEnemyRepresentations(uint32_t frame,
     }
     ReleaseEnemyMaterialCommits(enemyPolicy.TakeReleasedMaterialKeys(), services);
     ReconcileEnemyFamilyStaging();
-    // Staging observes the resources at the start of this pump. A later mesh
-    // publish, replacement, or eviction invalidates this observation before
-    // first-visible selection and texture preparation can consume it.
-    enemyFamilyResidency.clear(); enemyFamilyFrame = frame;
+    // Retain enemyFamilyResidency across frames; mesh publishes, replacements,
+    // and evictions invalidate it via InvalidateEnemyFamilyGeometry(), while
+    // InspectEnemyFamily checks arena views, policy flags, and pending ready frames.
+    enemyFamilyFrame = frame;
     if ((bool)nri_ptenemyrepresentationtrace && snapshot.complete)
     {
+        enemyFamilyResidency.clear();
         const auto settings = BuildNRIPersistentVoxelSettingsFromCVars();
         for (const auto& actor : snapshot.actors)
             if (actor.spriteAnimation.enemy) InspectEnemyFamily(actor, frame, settings);
@@ -78,6 +79,8 @@ void NRIPersistentVoxelResidency::ResetEnemyRepresentationsForLevelTransition()
     enemyMaterialTexturesReadyActors.clear();
     enemyMaterialTextureReasons.clear();
     enemyMaterialTexturesReadyFrame = UINT32_MAX;
+    enemyFamilyTextureDepCache.clear();
+    enemyFamilyTextureDepCacheTextureCount = 0;
 }
 
 bool NRIPersistentVoxelResidency::IsEnemySpriteCommitted(uint64_t world, uint64_t lifetime) const
@@ -123,18 +126,37 @@ bool NRIPersistentVoxelResidency::IsEnemyFamilyMeshReady(const PersistentVoxelMe
 const NRIEnemyFamilyResidency& NRIPersistentVoxelResidency::InspectEnemyFamily(
     const ActorPresentationState& authority, uint32_t frame, const NRIPersistentVoxelSettings& settings)
 {
-    if (enemyFamilyFrame != frame) { enemyFamilyResidency.clear(); enemyFamilyFrame = frame; }
     const auto& family = authority.spriteAnimation.enemyVoxelFamily;
     const uint64_t signature = family ? family->signature : 0;
     const uint64_t cacheKey = signature ? signature : ~uint64_t(family ? family->id : 0);
+    const bool recoveryEnabled = (bool)nri_ptvoxellatefamilyrecovery && IsEnemyFamilyRecoveryEnabled();
+    const bool trace = (bool)nri_ptenemyrepresentationtrace;
     const auto prior = enemyFamilyResidency.find(cacheKey);
-    if (prior != enemyFamilyResidency.end()) return prior->second;
+    if (prior != enemyFamilyResidency.end() &&
+        (!trace || enemyFamilyFrame == frame) &&
+        prior->second.cachedTransformKeyed == settings.transformKeyed &&
+        prior->second.cachedRecoveryEnabled == recoveryEnabled &&
+        prior->second.nextReadyCheckFrame > frame &&
+        prior->second.cachedArenaViews[0] == vertexBuffer.shaderView &&
+        prior->second.cachedArenaViews[1] == indexBuffer.shaderView &&
+        prior->second.cachedArenaViews[2] == primitiveBuffer.shaderView &&
+        (prior->second.complete || prior->second.recoveryPricesKnown || !recoveryEnabled))
+    {
+        return prior->second;
+    }
+    enemyFamilyFrame = frame;
     auto& result = enemyFamilyResidency[cacheKey];
+    result = {};
+    result.cachedTransformKeyed = settings.transformKeyed;
+    result.cachedRecoveryEnabled = recoveryEnabled;
+    result.cachedArenaViews[0] = vertexBuffer.shaderView;
+    result.cachedArenaViews[1] = indexBuffer.shaderView;
+    result.cachedArenaViews[2] = primitiveBuffer.shaderView;
     if (family) { result.family = family->id; result.poses = uint32_t(family->textureIds.size()); result.signature = signature; result.reason = family->reason; }
     nri_scene::EnemyVoxelPoseFailure failure;
     const auto finish = [&]() -> const NRIEnemyFamilyResidency&
     {
-        if ((bool)nri_ptenemyrepresentationtrace)
+        if (trace)
         {
             char fields[512];
             std::snprintf(fields, sizeof(fields), "\"renderer_frame\":%u,\"family\":%u,\"name\":\"%s\",\"poses\":%u,\"ready\":%u,\"logical_geometry_bytes\":%llu,\"physical_bytes\":%llu,\"material_reservation_rows_per_owner\":%u,\"reason\":\"%s\",\"failed_tile\":%d,\"failed_texture\":%d,\"failed_voxel_index\":%d,\"pose_source\":\"%s\"",
@@ -154,9 +176,11 @@ const NRIEnemyFamilyResidency& NRIPersistentVoxelResidency::InspectEnemyFamily(
         result.firstUnavailableTile = failure.buildTile;
         result.firstUnavailableAction = failure.source;
         result.reason = failure.reason;
+        // Re-check on next frame if pose view context was transiently unavailable.
+        result.nextReadyCheckFrame = frame + 1u;
         return finish();
     }
-    result.recoveryPricesKnown = (bool)nri_ptvoxellatefamilyrecovery && IsEnemyFamilyRecoveryEnabled() && !views.empty();
+    result.recoveryPricesKnown = recoveryEnabled && !views.empty();
     std::unordered_set<uint64_t> unique;
     for (size_t pose = 0; pose < views.size(); ++pose)
     {
@@ -178,7 +202,13 @@ const NRIEnemyFamilyResidency& NRIPersistentVoxelResidency::InspectEnemyFamily(
         };
         if (found == meshVariantResources.end()) { rememberUnavailable(); continue; }
         const auto& mesh = found->second;
-        if (IsEnemyFamilyMeshReady(mesh, frame)) ++result.ready; else rememberUnavailable();
+        if (IsEnemyFamilyMeshReady(mesh, frame)) ++result.ready;
+        else
+        {
+            rememberUnavailable();
+            if (!mesh.tlasPublished && mesh.tlasReadyFrame > frame && mesh.tlasReadyFrame < result.nextReadyCheckFrame)
+                result.nextReadyCheckFrame = mesh.tlasReadyFrame;
+        }
         if (!unique.insert(key).second) continue;
         result.meshes.push_back(key);
         result.logicalGeometryBytes += uint64_t(mesh.vertexCapacity) * sizeof(nri_scene::SceneVertex) +

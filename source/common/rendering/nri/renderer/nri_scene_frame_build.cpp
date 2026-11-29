@@ -1047,7 +1047,7 @@ bool NRIRenderer::BuildRenderSceneFrame(HWDrawInfo& di, const RenderSceneFrameBu
 				this, [](void* user, nri_scene::SceneView& scene, nri_scene::MaterialBridgeData& materials)
 				{
 					static_cast<NRIRenderer*>(user)->BuildMaterialsWithActorOverrides(scene, materials, "actor_fallback_preflight");
-				});
+				}, GetResolvedLightOverlaySet().resolvedGeneration);
 			const bool ready = EnsurePersistentVoxelBatch();
 			// The current actor batch can publish the family's final missing mesh.
 			// Check its texture closure against that same geometry snapshot.
@@ -1182,9 +1182,12 @@ bool NRIRenderer::BuildRenderSceneFrame(HWDrawInfo& di, const RenderSceneFrameBu
 			RebuildSceneViewStats(mActorRepresentations.Scene());
 			BuildMaterialsWithActorOverrides(mActorRepresentations.Scene(), mActorRepresentations.Materials(), "actor_fallback");
 			mActorRepresentations.FinishGeometry();
-			NRIActorRepresentationTextureResult fallbackTextures = {};
-			mSceneTextures.EnsurePriorityMaterialTextures(*mFrameBuffer, mActorRepresentations.Materials(),
-				mActorRepresentations.PriorityMaterials(), fallbackTextures);
+			if (!mActorRepresentations.PriorityMaterials().empty())
+			{
+				NRIActorRepresentationTextureResult fallbackTextures = {};
+				mSceneTextures.EnsurePriorityMaterialTextures(*mFrameBuffer, mActorRepresentations.Materials(),
+					mActorRepresentations.PriorityMaterials(), fallbackTextures);
+			}
 			activeDynamicSceneView = &mActorRepresentations.Scene();
 			activeDynamicGeometry = &mActorRepresentations.Geometry();
 			activeDynamicMaterials = &mActorRepresentations.Materials();

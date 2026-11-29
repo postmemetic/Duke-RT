@@ -8,6 +8,7 @@
 #include <unordered_map>
 #include <vector>
 
+class FTexture;
 class NRIRenderDevice;
 
 namespace nri_scene
@@ -217,6 +218,8 @@ public:
     // owns slot assignment, descriptor publication and material upload.
     bool EnsurePriorityMaterialTextures(NRIRenderDevice& device, const nri_scene::MaterialBridgeData& materials,
         const std::vector<uint32_t>& selectedMaterialIndices, NRIActorRepresentationTextureResult& result);
+    bool IsPriorityTextureKeyReady(const NRIRenderDevice& device, uint64_t key, uint32_t expectedMipCount,
+        const FTexture* sourceTexture) const;
 	nri::Descriptor* FindStableSlotDescriptor(uint64_t key, NRISceneTextureSlotHandle handle) const;
 	void StoreStableSlotDescriptor(uint64_t key, NRISceneTextureSlotHandle handle, nri::Descriptor* descriptor);
 	void PopulateStableSlotDescriptors(std::vector<nri::Descriptor*>& descriptors, uint32_t descriptorOffset) const;

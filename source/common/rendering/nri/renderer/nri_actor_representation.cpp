@@ -84,35 +84,35 @@ bool NRIActorRepresentations::Build(uint32_t frameIndex, NRIPersistentVoxelResid
 	if (!(bool)nri_ptactorspritefallback) return false;
 
 	const auto& candidates = nri_scene::GetActorSpriteFallbackCandidates();
-	NRIVoxelFrameKeyCounts activeOwners;
-	activeOwners.Begin((uint32_t)voxels.batch.actors.size());
+	mActiveOwners.Begin((uint32_t)voxels.batch.actors.size());
 	for (const auto& actor : voxels.batch.actors)
 	{
 		if (actor.active && actor.ownerWorldEpoch != 0 && actor.placementGeneration != 0 && actor.placementStateHash != 0 &&
 			actor.physicalSectorIndex >= 0 && actor.authorityCurrent && actor.publicationEligible && !actor.pendingRemoval)
-			activeOwners.Add(actor.ownerWorldEpoch, actor.ownerLifetimeGeneration);
+			mActiveOwners.Add(actor.ownerWorldEpoch, actor.ownerLifetimeGeneration);
 	}
-	bool sceneEdited = false;
-	const auto editScene = [&]()
+	mDynamicSpriteActors.clear();
+	if (dynamicScene != nullptr && !dynamicScene->opaqueSprites.empty())
 	{
-		if (sceneEdited) return;
-		if (dynamicScene != nullptr) mScene = *dynamicScene;
-		else mScene = {};
-		sceneEdited = true;
-	};
-	NRIVoxelFrameKeyCounts owners;
-	owners.Begin((uint32_t)candidates.size());
-	std::unordered_set<int32_t> actorIndices;
+		mDynamicSpriteActors.reserve(dynamicScene->opaqueSprites.size());
+		for (const auto& surface : dynamicScene->opaqueSprites)
+			mDynamicSpriteActors.insert(surface.provenance.actorIndex);
+	}
+	mRemovedDynamicSpriteActors.clear();
+	mSelectedCandidateIndices.clear();
+	mOwners.Begin((uint32_t)candidates.size());
+	mActorIndices.clear();
 	int traced = 0;
-	for (const auto& candidate : candidates)
+	for (size_t candidateIndex = 0; candidateIndex < candidates.size(); ++candidateIndex)
 	{
+		const auto& candidate = candidates[candidateIndex];
 		++mStats.candidates;
 		const char* selection = "unavailable";
 		const uint32_t slot = voxels.batch.actorIndex.Find(candidate.identityKey);
 		const PersistentVoxelBatch::ActorEntry* actor = slot < voxels.batch.actors.size() ? &voxels.batch.actors[slot] : nullptr;
 		const bool sameOwner = actor != nullptr && actor->ownerWorldEpoch == candidate.ownerWorldEpoch &&
 			actor->ownerLifetimeGeneration == candidate.ownerLifetimeGeneration;
-		const bool ready = sameOwner && actor->active && activeOwners.Count(candidate.ownerWorldEpoch, candidate.ownerLifetimeGeneration) == 1u &&
+		const bool ready = sameOwner && actor->active && mActiveOwners.Count(candidate.ownerWorldEpoch, candidate.ownerLifetimeGeneration) == 1u &&
 			voxels.IsActorTlasAppendEligible(*actor, frameIndex, settings, services);
 		const auto* suppressed = voxels.GetSuppressedActorIndices(frameIndex);
 		const bool intentionalAbsence = candidate.presentationHidden || settings.omitTlasOccurrences ||
@@ -122,8 +122,8 @@ bool NRIActorRepresentations::Build(uint32_t frameIndex, NRIPersistentVoxelResid
 				(settings.excludeMinPrimitives > 0 && actor->primitiveCount >= settings.excludeMinPrimitives))) ||
 			(suppressed != nullptr && suppressed->count(candidate.actorIndex) != 0) ||
 			EvaluateNRIActorOccurrencePolicy(occurrenceContext, MakeOccurrenceCandidate(candidate)).suppress;
-		if (owners.Add(candidate.ownerWorldEpoch, candidate.ownerLifetimeGeneration) != 1u ||
-			!actorIndices.insert(candidate.actorIndex).second)
+		if (mOwners.Add(candidate.ownerWorldEpoch, candidate.ownerLifetimeGeneration) != 1u ||
+			!mActorIndices.insert(candidate.actorIndex).second)
 		{
 			++mStats.duplicates;
 			continue;
@@ -155,13 +155,12 @@ bool NRIActorRepresentations::Build(uint32_t frameIndex, NRIPersistentVoxelResid
 			}
 		}
 		const bool exactReady = IsNRIActorBindingExact(exact);
+		const bool hasDynamicSpriteAlias = mDynamicSpriteActors.count(candidate.actorIndex) != 0;
 		// The focused first-person reflection is captured before the admission
 		// pump. Its only occurrence can transfer to a now-exact fenced voxel.
 		// An independently captured occurrence still owns its dynamic geometry.
 		const bool replaceExactReflection = replacedReflection && candidate.actorIndex == separateReflectionActor &&
-			exactReady && actor->indirectOnly && candidate.capturedThisFrame &&
-			(!dynamicScene || std::none_of(dynamicScene->opaqueSprites.begin(), dynamicScene->opaqueSprites.end(),
-				[&](const nri_scene::SurfaceRef& s) { return s.provenance.actorIndex == candidate.actorIndex; }));
+			exactReady && actor->indirectOnly && candidate.capturedThisFrame && !hasDynamicSpriteAlias;
 		const auto enemy = !intentionalAbsence && !candidate.transientGeometryCaptured && candidate.actorIndex != separateReflectionActor ?
 			voxels.SelectEnemyRepresentation(candidate, frameIndex, settings, ready, exactReady, spriteReady) : NRIEnemyRepresentationChoice{};
 		const auto selected = SelectNRIActorRepresentation({intentionalAbsence,
@@ -172,14 +171,9 @@ bool NRIActorRepresentations::Build(uint32_t frameIndex, NRIPersistentVoxelResid
 		// Retained emissive surfaces are not a lifetime-qualified actor body.
 		// A current voxel candidate owns this actor's body; replace any old
 		// cached sprite aliases even when the chosen voxel is already ready.
-		if (selected != NRIActorSelection::ExistingDynamic && dynamicScene != nullptr &&
-			std::any_of(dynamicScene->opaqueSprites.begin(), dynamicScene->opaqueSprites.end(),
-				[&](const nri_scene::SurfaceRef& surface) { return surface.provenance.actorIndex == candidate.actorIndex; }))
+		if (selected != NRIActorSelection::ExistingDynamic && hasDynamicSpriteAlias)
 		{
-			editScene();
-			mScene.opaqueSprites.erase(std::remove_if(mScene.opaqueSprites.begin(), mScene.opaqueSprites.end(),
-				[&](const nri_scene::SurfaceRef& surface) { return surface.provenance.actorIndex == candidate.actorIndex; }),
-				mScene.opaqueSprites.end());
+			mRemovedDynamicSpriteActors.insert(candidate.actorIndex);
 		}
 		if (selected == NRIActorSelection::Suppressed)
 		{
@@ -204,8 +198,7 @@ bool NRIActorRepresentations::Build(uint32_t frameIndex, NRIPersistentVoxelResid
 		}
 		else if (selected == NRIActorSelection::Sprite)
 		{
-			editScene();
-			mScene.opaqueSprites.push_back(candidate.surface);
+			mSelectedCandidateIndices.push_back(candidateIndex);
 			const auto visibility = ResolveNRIPersistentVoxelInstanceVisibility(candidate.indirectOnly, candidate.actorIndex, visibilityContext);
 			mSelected.emplace(candidate.actorIndex, SelectedSprite{
 				ResolveNRIPersistentVoxelOwnerChunk(candidate.physicalSectorIndex, visibilityContext),
@@ -250,6 +243,53 @@ bool NRIActorRepresentations::Build(uint32_t frameIndex, NRIPersistentVoxelResid
 			PerfAuditWriteEvent("actor_representation", PerfAuditCurrentToken(), fields);
 			++traced;
 		}
+	}
+	const bool sceneEdited = !mRemovedDynamicSpriteActors.empty() || !mSelectedCandidateIndices.empty();
+	if (sceneEdited)
+	{
+		if (dynamicScene != nullptr)
+		{
+			mScene.drawInfo = dynamicScene->drawInfo;
+			mScene.opaqueWalls.assign(dynamicScene->opaqueWalls.begin(), dynamicScene->opaqueWalls.end());
+			mScene.opaqueFlats.assign(dynamicScene->opaqueFlats.begin(), dynamicScene->opaqueFlats.end());
+			mScene.opaqueSprites.clear();
+			mScene.opaqueSprites.reserve(dynamicScene->opaqueSprites.size() + mSelectedCandidateIndices.size());
+			if (mRemovedDynamicSpriteActors.empty())
+			{
+				mScene.opaqueSprites.assign(dynamicScene->opaqueSprites.begin(), dynamicScene->opaqueSprites.end());
+			}
+			else
+			{
+				for (const auto& surface : dynamicScene->opaqueSprites)
+				{
+					if (mRemovedDynamicSpriteActors.count(surface.provenance.actorIndex) == 0)
+						mScene.opaqueSprites.push_back(surface);
+				}
+			}
+			mScene.primitiveFlags = dynamicScene->primitiveFlags;
+			mScene.stats = dynamicScene->stats;
+			mScene.sky = dynamicScene->sky;
+			std::memcpy(mScene.skyColor, dynamicScene->skyColor, sizeof(mScene.skyColor));
+			std::memcpy(mScene.groundColor, dynamicScene->groundColor, sizeof(mScene.groundColor));
+		}
+		else
+		{
+			mScene.drawInfo = nullptr;
+			mScene.opaqueWalls.clear();
+			mScene.opaqueFlats.clear();
+			mScene.opaqueSprites.clear();
+			mScene.primitiveFlags = nri_scene::PrimitiveFlag_None;
+			mScene.stats = {};
+			mScene.sky = {};
+			mScene.skyColor[0] = 0.38f;
+			mScene.skyColor[1] = 0.48f;
+			mScene.skyColor[2] = 0.65f;
+			mScene.groundColor[0] = 0.08f;
+			mScene.groundColor[1] = 0.08f;
+			mScene.groundColor[2] = 0.08f;
+		}
+		for (size_t idx : mSelectedCandidateIndices)
+			mScene.opaqueSprites.push_back(candidates[idx].surface);
 	}
 	if ((bool)nri_ptactorrepresentationtrace || frameIndex % 120u == 0u)
 	{
@@ -389,7 +429,8 @@ bool NRIActorRepresentations::HasIndirectSprites(uint32_t frameIndex) const
 void NRIActorRepresentations::FinishGeometry()
 {
 	nri_scene::BuildGeometry(mScene, mGeometry, nullptr, true);
-	std::unordered_set<uint32_t> materialIndices;
+	if (mSelected.empty()) return;
+	mFinishGeometryMaterials.clear();
 	for (size_t index = 0; index < mGeometry.primitives.size(); ++index)
 	{
 		const auto found = mSelected.find(mGeometry.primitiveProvenance[index].actorIndex);
@@ -399,7 +440,7 @@ void NRIActorRepresentations::FinishGeometry()
 		if (found->second.indirectOnly) primitive.flags |= nri_scene::PrimitiveFlag_ReflectionOnly;
 		if (found->second.primaryHidden) primitive.flags |= nri_scene::PrimitiveFlag_ActorSpritePrimaryHidden;
 		primitive.reserved0 = found->second.ownerChunk;
-		if (materialIndices.insert(primitive.materialIndex).second) mPriorityMaterials.push_back(primitive.materialIndex);
+		if (mFinishGeometryMaterials.insert(primitive.materialIndex).second) mPriorityMaterials.push_back(primitive.materialIndex);
 		mStats.primitiveBytes += sizeof(nri_scene::PrimitiveData);
 		mStats.indexBytes += 3 * sizeof(uint32_t);
 	}

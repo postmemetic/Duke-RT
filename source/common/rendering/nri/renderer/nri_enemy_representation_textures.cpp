@@ -65,8 +65,14 @@ void NRIPrepareEnemyFamilyTextures(uint32_t frameIndex, NRIPersistentVoxelReside
     voxels.enemyMaterialTexturesReadyFrame = frameIndex;
     if (!(bool)nri_ptactorspritefallback || !(bool)nri_ptenemystablerepresentation) return;
     const auto begin = std::chrono::steady_clock::now();
+    const uint32_t textureCacheCount = textures.CacheCount();
+    if (textureCacheCount < voxels.enemyFamilyTextureDepCacheTextureCount)
+        voxels.enemyFamilyTextureDepCache.clear();
+    voxels.enemyFamilyTextureDepCacheTextureCount = textureCacheCount;
+    const auto& cachedTextures = textures.CachedTextures();
     std::vector<DependencySet> sets;
     std::unordered_set<uint64_t> owners;
+    std::vector<nri_scene::PrecachedVoxelRawManifestView> views;
     uint32_t eligible = 0, reused = 0, capRefusals = 0, geometryPending = 0;
     uint32_t poses = 0, completeHits = 0, pendingSets = 0, failedSets = 0;
     double materialBuildMs = 0;
@@ -88,7 +94,7 @@ void NRIPrepareEnemyFamilyTextures(uint32_t frameIndex, NRIPersistentVoxelReside
             voxels.enemyMaterialTextureReasons[identity] = "geometry-not-ready";
             return;
         }
-        std::vector<nri_scene::PrecachedVoxelRawManifestView> views;
+        views.clear();
         if (!nri_scene::BuildEnemyVoxelFamilyViews(*authority, views) || views.empty())
         {
             voxels.enemyMaterialTextureReasons[identity] = "family-context-unavailable";
@@ -104,6 +110,48 @@ void NRIPrepareEnemyFamilyTextures(uint32_t frameIndex, NRIPersistentVoxelReside
                 voxels.enemyMaterialTextureReasons[identity] = "family-texture-work-cap";
                 return;
             }
+            const auto cachedDepIt = voxels.enemyFamilyTextureDepCache.find(family->signature);
+            if (cachedDepIt != voxels.enemyFamilyTextureDepCache.end() &&
+                cachedDepIt->second.source.size() == views.size())
+            {
+                bool sameSource = true;
+                for (size_t i = 0; i < views.size(); ++i)
+                {
+                    if (!SameDependencyMaterial(cachedDepIt->second.source[i], views[i].material))
+                    {
+                        sameSource = false;
+                        break;
+                    }
+                }
+                if (sameSource)
+                {
+                    bool allReady = !cachedDepIt->second.uploadKeys.empty();
+                    for (const auto& entry : cachedDepIt->second.uploadKeys)
+                    {
+                        const uint32_t cacheIdx = textures.FindReadyCacheIndex(entry.first);
+                        if (cacheIdx == UINT32_MAX || cacheIdx >= cachedTextures.size() ||
+                            cachedTextures[cacheIdx].resource.mipCount != entry.second)
+                        {
+                            allReady = false;
+                            break;
+                        }
+                    }
+                    if (allReady)
+                    {
+                        DependencySet set;
+                        set.signature = family->signature;
+                        set.source = cachedDepIt->second.source;
+                        set.ready = true;
+                        set.reason = "ready";
+                        poses += uint32_t(views.size());
+                        ++completeHits;
+                        sets.push_back(std::move(set));
+                        found = sets.end() - 1;
+                    }
+                }
+            }
+            if (found == sets.end())
+            {
             DependencySet set;
             set.signature = family->signature;
             nri_scene::SceneView scene;
@@ -164,6 +212,15 @@ void NRIPrepareEnemyFamilyTextures(uint32_t frameIndex, NRIPersistentVoxelReside
             set.ready = !failed && !pending;
             set.reason = failed ? "failed-texture-closure" : (pending ? "pending-texture-upload" : "ready");
             if (set.ready && result.inserted == 0) ++completeHits;
+            if (set.ready && !materials.textures.empty())
+            {
+                NRIEnemyFamilyTextureDepCacheEntry cacheEntry;
+                cacheEntry.source = set.source;
+                cacheEntry.uploadKeys.reserve(materials.textures.size());
+                for (const auto& upload : materials.textures)
+                    cacheEntry.uploadKeys.emplace_back(upload.key, (std::max)(1u, upload.mipCount));
+                voxels.enemyFamilyTextureDepCache[family->signature] = std::move(cacheEntry);
+            }
             if (!set.ready)
             {
                 if (!failed && pending) ++pendingSets;
@@ -172,6 +229,7 @@ void NRIPrepareEnemyFamilyTextures(uint32_t frameIndex, NRIPersistentVoxelReside
             }
             sets.push_back(std::move(set));
             found = sets.end() - 1;
+            }
         }
         else ++reused;
         voxels.enemyMaterialTextureReasons[identity] = found->reason;

@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <utility>
+#include <unordered_map>
 #include <unordered_set>
 #include <cstdio>
 
@@ -36,10 +37,21 @@ namespace
 		bool validatedVoxelTemplate = false;
 	};
 	std::vector<RetainedSprite> gSprites;
+	std::unordered_map<uint64_t, size_t> gSpriteIndexByIdentity;
 	std::unordered_set<uint64_t> gPublishedVoxels, gPreviousPublishedVoxels;
 	std::vector<ActorSpriteFallbackCandidate> gCandidates;
+	bool gCandidatesDirty = true;
 	uint64_t gFrame = 0;
 	uint32_t gDescriptorTraceCount = 0, gGenericVoxelTraceCount = 0;
+
+	void RebuildSpriteIndex()
+	{
+		gSpriteIndexByIdentity.clear();
+		gSpriteIndexByIdentity.reserve(gSprites.size());
+		for (size_t i = 0; i < gSprites.size(); ++i)
+			gSpriteIndexByIdentity[gSprites[i].candidate.identityKey] = i;
+		gCandidatesDirty = true;
+	}
 
 	void TraceDescriptorRejection(ActorSpriteFallbackCandidate& candidate, const ActorPresentationState& actor,
 		const tspritetype& sprite, const HWDrawInfo& view, const char* reason)
@@ -197,6 +209,7 @@ void BeginActorSpriteFallbackFrame(uint64_t frame)
 		retained.candidate.transientGeometryCaptured = false;
 		retained.candidate.descriptorReason = "not-refreshed";
 	}
+	RebuildSpriteIndex();
 }
 
 bool CaptureActorSpriteFallbackCandidate(HWDrawInfo& di, const HWSprite& source,
@@ -240,21 +253,34 @@ bool CaptureActorSpriteFallbackCandidate(HWDrawInfo& di, const HWSprite& source,
 		return false;
 	}
 	if (next.candidate.primaryHidden) TraceDescriptorRejection(next.candidate, *actor, next.sprite, di, "primary-view-overlap-retained");
-	auto found = std::find_if(gSprites.begin(), gSprites.end(), [identityKey](const RetainedSprite& item)
-		{ return item.candidate.identityKey == identityKey; });
-	if (found == gSprites.end()) gSprites.push_back(std::move(next));
-	else if (!found->candidate.capturedThisFrame || next.rootCapture || !found->rootCapture)
+	const auto found = gSpriteIndexByIdentity.find(identityKey);
+	if (found == gSpriteIndexByIdentity.end())
 	{
-		next.candidate.transientGeometryCaptured = found->candidate.transientGeometryCaptured;
-		*found = std::move(next);
+		gSpriteIndexByIdentity.emplace(identityKey, gSprites.size());
+		gSprites.push_back(std::move(next));
+		gCandidatesDirty = true;
+	}
+	else
+	{
+		auto& existing = gSprites[found->second];
+		if (!existing.candidate.capturedThisFrame || next.rootCapture || !existing.rootCapture)
+		{
+			next.candidate.transientGeometryCaptured = existing.candidate.transientGeometryCaptured;
+			existing = std::move(next);
+			gCandidatesDirty = true;
+		}
 	}
 	return true;
 }
 
 void MarkActorSpriteFallbackTransientGeometry(uint64_t identityKey)
 {
-	for (auto& item : gSprites)
-		if (item.candidate.identityKey == identityKey) item.candidate.transientGeometryCaptured = true;
+	const auto found = gSpriteIndexByIdentity.find(identityKey);
+	if (found != gSpriteIndexByIdentity.end())
+	{
+		auto& flag = gSprites[found->second].candidate.transientGeometryCaptured;
+		if (!flag) { flag = true; gCandidatesDirty = true; }
+	}
 }
 
 const ActorPresentationState* LookupActorSpriteFallbackAuthority(uint64_t world, uint64_t lifetime)
@@ -275,10 +301,12 @@ const ActorPresentationState* LookupActorSpriteFallbackAuthority(uint64_t world,
 void DiscardRetainedActorSpriteFallbackCandidate(int32_t actorIndex)
 {
 	if (actorIndex < 0) return;
+	const size_t before = gSprites.size();
 	gSprites.erase(std::remove_if(gSprites.begin(), gSprites.end(), [actorIndex](const RetainedSprite& item)
 	{
 		return item.candidate.actorIndex == actorIndex && !item.candidate.capturedThisFrame;
 	}), gSprites.end());
+	if (gSprites.size() != before) RebuildSpriteIndex();
 }
 
 void NotePublishedVoxelWithHeadroom(uint64_t identity)
@@ -392,35 +420,40 @@ void RefreshRetainedActorSpriteFallbackCandidates(HWDrawInfo& view,
 			}
 		}
 	}
+	if (!gSprites.empty()) gCandidatesDirty = true;
 }
 
 const std::vector<ActorSpriteFallbackCandidate>& GetActorSpriteFallbackCandidates()
 {
-	gCandidates.clear();
-	gCandidates.reserve(gSprites.size());
-	for (const auto& retained : gSprites) gCandidates.push_back(retained.candidate);
+	if (gCandidatesDirty)
+	{
+		gCandidates.clear();
+		gCandidates.reserve(gSprites.size());
+		for (const auto& retained : gSprites) gCandidates.push_back(retained.candidate);
+		gCandidatesDirty = false;
+	}
 	return gCandidates;
 }
 
 bool HasCurrentActorSpriteFallbackCandidate(uint64_t identityKey, uint64_t worldEpoch, uint64_t lifetimeGeneration)
 {
 	if (!(bool)nri_ptactorspritefallback) return false;
-	for (const auto& item : gSprites)
-	{
-		const auto& candidate = item.candidate;
-		if (candidate.identityKey == identityKey && candidate.ownerWorldEpoch == worldEpoch &&
-			candidate.ownerLifetimeGeneration == lifetimeGeneration && candidate.descriptorCurrent &&
-			candidate.surface.vertices.size() >= 3) return true;
-	}
-	return false;
+	const auto found = gSpriteIndexByIdentity.find(identityKey);
+	if (found == gSpriteIndexByIdentity.end()) return false;
+	const auto& candidate = gSprites[found->second].candidate;
+	return candidate.ownerWorldEpoch == worldEpoch &&
+		candidate.ownerLifetimeGeneration == lifetimeGeneration && candidate.descriptorCurrent &&
+		candidate.surface.vertices.size() >= 3;
 }
 
 void ResetActorSpriteFallbackCandidates()
 {
 	SetActorSpriteFallbackRecipesRequested(false);
 	gSprites.clear();
+	gSpriteIndexByIdentity.clear();
 	gPublishedVoxels.clear(); gPreviousPublishedVoxels.clear();
 	gCandidates.clear();
+	gCandidatesDirty = true;
 	gFrame = 0;
 }
 
