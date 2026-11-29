@@ -65,6 +65,18 @@ struct NRIVoxelComputeJob
 
 struct NRIVoxelComputeSlabRecord
 {
+	uint PackedXY;
+	uint PackedZCullRun;
+	uint ColorRunOffset;
+};
+
+struct NRIVoxelComputeColorRunRecord
+{
+	uint Packed;
+};
+
+struct NRIVoxelComputeSlab
+{
 	uint X;
 	uint Y;
 	uint ZTop;
@@ -72,16 +84,36 @@ struct NRIVoxelComputeSlabRecord
 	uint ZLength;
 	uint ColorRunCount;
 	uint ColorRunOffset;
-	uint Reserved0;
 };
 
-struct NRIVoxelComputeColorRunRecord
+struct NRIVoxelComputeColorRun
 {
 	uint ZOffset;
 	uint ZLength;
 	uint Color;
-	uint Reserved0;
 };
+
+NRIVoxelComputeSlab UnpackVoxelComputeSlab(NRIVoxelComputeSlabRecord record)
+{
+	NRIVoxelComputeSlab slab;
+	slab.X = record.PackedXY & 0xffffu;
+	slab.Y = record.PackedXY >> 16u;
+	slab.ZTop = record.PackedZCullRun & 0xffu;
+	slab.ZLength = (record.PackedZCullRun >> 8u) & 0xffu;
+	slab.CullMask = (record.PackedZCullRun >> 16u) & 0xffu;
+	slab.ColorRunCount = record.PackedZCullRun >> 24u;
+	slab.ColorRunOffset = record.ColorRunOffset;
+	return slab;
+}
+
+NRIVoxelComputeColorRun UnpackVoxelComputeColorRun(NRIVoxelComputeColorRunRecord record)
+{
+	NRIVoxelComputeColorRun run;
+	run.ZOffset = record.Packed & 0xffu;
+	run.ZLength = (record.Packed >> 8u) & 0xffu;
+	run.Color = (record.Packed >> 16u) & 0xffu;
+	return run;
+}
 
 struct NRIVoxelComputeResult
 {

@@ -58,7 +58,7 @@ bool EmitFace(
 	int4 z,
 	uint color,
 	uint materialIndex,
-	NRIVoxelComputeSlabRecord slab,
+	NRIVoxelComputeSlab slab,
 	int voxelZ,
 	uint faceCullBit,
 	inout uint emittedFaces)
@@ -130,7 +130,7 @@ bool EmitVoxelSideSpan(
 	int z1,
 	uint color,
 	uint faceCullBit,
-	NRIVoxelComputeSlabRecord slab,
+	NRIVoxelComputeSlab slab,
 	inout uint emittedFaces)
 {
 	if (faceCullBit == 1u)
@@ -152,8 +152,8 @@ bool EmitVoxelSideSpansForRun(
 	NRIVoxelComputeJob job,
 	int x,
 	int y,
-	NRIVoxelComputeSlabRecord slab,
-	NRIVoxelComputeColorRunRecord run,
+	NRIVoxelComputeSlab slab,
+	NRIVoxelComputeColorRun run,
 	uint faceCullBit,
 	inout uint emittedFaces)
 {
@@ -207,7 +207,7 @@ void main(uint3 dispatchThreadId : SV_DispatchThreadID)
 	}
 
 	const NRIVoxelComputeSlabScratch scratch = VoxelComputeScratch[job.ScratchOffset + localSlab];
-	const NRIVoxelComputeSlabRecord slab = VoxelComputeSlabs[job.SlabOffset + localSlab];
+	const NRIVoxelComputeSlab slab = UnpackVoxelComputeSlab(VoxelComputeSlabs[job.SlabOffset + localSlab]);
 	const int x = int(slab.X);
 	const int y = int(slab.Y);
 	const int zTop = int(slab.ZTop);
@@ -217,12 +217,12 @@ void main(uint3 dispatchThreadId : SV_DispatchThreadID)
 
 	if ((slab.CullMask & 16u) != 0u && slab.ColorRunCount != 0u)
 	{
-		const uint color = VoxelComputeColorRuns[slab.ColorRunOffset].Color;
+		const uint color = UnpackVoxelComputeColorRun(VoxelComputeColorRuns[slab.ColorRunOffset]).Color;
 		overflow = !EmitFace(job, int4(x, x + 1, x, x + 1), int4(y, y, y + 1, y + 1), int4(zTop, zTop, zTop, zTop), color, color, slab, zTop, 16u, emittedFaces);
 	}
 	for (uint localRun = 0u; localRun < slab.ColorRunCount && !overflow; ++localRun)
 	{
-		const NRIVoxelComputeColorRunRecord run = VoxelComputeColorRuns[slab.ColorRunOffset + localRun];
+		const NRIVoxelComputeColorRun run = UnpackVoxelComputeColorRun(VoxelComputeColorRuns[slab.ColorRunOffset + localRun]);
 		[unroll]
 		for (uint faceCullBit = 1u; faceCullBit <= 8u && !overflow; faceCullBit <<= 1u)
 		{
@@ -234,7 +234,7 @@ void main(uint3 dispatchThreadId : SV_DispatchThreadID)
 	}
 	if (!overflow && (slab.CullMask & 32u) != 0u && slab.ColorRunCount != 0u)
 	{
-		const uint color = VoxelComputeColorRuns[slab.ColorRunOffset + slab.ColorRunCount - 1u].Color;
+		const uint color = UnpackVoxelComputeColorRun(VoxelComputeColorRuns[slab.ColorRunOffset + slab.ColorRunCount - 1u]).Color;
 		const int z = zTop + int(slab.ZLength);
 		overflow = !EmitFace(job, int4(x + 1, x, x + 1, x), int4(y, y, y + 1, y + 1), int4(z, z, z, z), color, color, slab, z - 1, 32u, emittedFaces);
 	}

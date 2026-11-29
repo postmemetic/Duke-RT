@@ -24,7 +24,7 @@ void main(uint3 dispatchThreadId : SV_DispatchThreadID)
 			break;
 		}
 
-		const NRIVoxelComputeSlabRecord slab = VoxelComputeSlabs[slabIndex];
+		const NRIVoxelComputeSlab slab = UnpackVoxelComputeSlab(VoxelComputeSlabs[slabIndex]);
 		const uint cull = slab.CullMask;
 		const uint topFaces = (cull & 16u) != 0u ? 1u : 0u;
 		const uint bottomFaces = (cull & 32u) != 0u ? 1u : 0u;

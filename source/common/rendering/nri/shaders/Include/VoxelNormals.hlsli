@@ -35,7 +35,7 @@ int3 VoxelFaceAxis(uint faceCullBit)
 	return int3(0, -1, 0);
 }
 
-int3 ResolveVoxelSurfaceNormalVector(int voxelZ, uint faceCullBit, NRIVoxelComputeSlabRecord slab)
+int3 ResolveVoxelSurfaceNormalVector(int voxelZ, uint faceCullBit, NRIVoxelComputeSlab slab)
 {
 	int3 occupancyNormal = int3(0, 0, 0);
 	if ((slab.CullMask & 1u) != 0u) occupancyNormal.x -= 1;
@@ -58,18 +58,18 @@ uint EncodeVoxelSurfaceNormalKey(int3 normal)
 	return uint(normal.x + 1) | (uint(normal.y + 1) << 2u) | (uint(normal.z + 1) << 4u);
 }
 
-uint BuildVoxelSurfaceNormalKey(int voxelZ, uint faceCullBit, NRIVoxelComputeSlabRecord slab)
+uint BuildVoxelSurfaceNormalKey(int voxelZ, uint faceCullBit, NRIVoxelComputeSlab slab)
 {
 	return EncodeVoxelSurfaceNormalKey(ResolveVoxelSurfaceNormalVector(voxelZ, faceCullBit, slab));
 }
 
-uint BuildVoxelSurfaceNormal(int voxelZ, uint faceCullBit, NRIVoxelComputeSlabRecord slab)
+uint BuildVoxelSurfaceNormal(int voxelZ, uint faceCullBit, NRIVoxelComputeSlab slab)
 {
 	return PackVoxelNormal((float3)ResolveVoxelSurfaceNormalVector(voxelZ, faceCullBit, slab));
 }
 
 void AppendVoxelAdjacencySpan(
-	NRIVoxelComputeSlabRecord slab,
+	NRIVoxelComputeSlab slab,
 	uint faceCullBit,
 	uint zOffset,
 	uint zLength,
@@ -89,8 +89,8 @@ void AppendVoxelAdjacencySpan(
 }
 
 uint BuildVoxelAdjacencyNormalSpans(
-	NRIVoxelComputeSlabRecord slab,
-	NRIVoxelComputeColorRunRecord run,
+	NRIVoxelComputeSlab slab,
+	NRIVoxelComputeColorRun run,
 	uint faceCullBit,
 	out NRIVoxelAdjacencySpan spans[3])
 {
@@ -129,8 +129,8 @@ uint BuildVoxelAdjacencyNormalSpans(
 }
 
 uint CountVoxelAdjacencyNormalSpans(
-	NRIVoxelComputeSlabRecord slab,
-	NRIVoxelComputeColorRunRecord run,
+	NRIVoxelComputeSlab slab,
+	NRIVoxelComputeColorRun run,
 	uint faceCullBit)
 {
 	NRIVoxelAdjacencySpan spans[3];

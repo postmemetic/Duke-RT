@@ -43,7 +43,7 @@ void main(uint3 dispatchThreadId : SV_DispatchThreadID)
 		return;
 	}
 
-	const NRIVoxelComputeSlabRecord slab = VoxelComputeSlabs[job.SlabOffset + localSlab];
+	const NRIVoxelComputeSlab slab = UnpackVoxelComputeSlab(VoxelComputeSlabs[job.SlabOffset + localSlab]);
 	scratch.VoxelCount = slab.ZLength;
 	uint faceCount = 0u;
 	if (slab.ColorRunCount != 0u)
@@ -60,7 +60,7 @@ void main(uint3 dispatchThreadId : SV_DispatchThreadID)
 				((slab.CullMask & 32u) != 0u ? 1u : 0u);
 			for (uint localRun = 0u; localRun < slab.ColorRunCount; ++localRun)
 			{
-				const NRIVoxelComputeColorRunRecord run = VoxelComputeColorRuns[slab.ColorRunOffset + localRun];
+				const NRIVoxelComputeColorRun run = UnpackVoxelComputeColorRun(VoxelComputeColorRuns[slab.ColorRunOffset + localRun]);
 				if (run.ZLength == 0u || run.ZOffset > slab.ZLength || run.ZLength > slab.ZLength - run.ZOffset)
 				{
 					scratch.StatusMask |= NRI_VOXEL_COMPUTE_MISMATCH_SOURCE_RANGE;

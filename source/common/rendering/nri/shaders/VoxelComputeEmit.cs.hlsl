@@ -65,7 +65,7 @@ bool EmitFace(
 	int4 z,
 	uint color,
 	uint materialIndex,
-	NRIVoxelComputeSlabRecord slab,
+	NRIVoxelComputeSlab slab,
 	bool hasSlab,
 	int voxelZ,
 	uint faceCullBit,
@@ -161,7 +161,7 @@ bool EmitVoxelSideSpan(
 	int z1,
 	uint color,
 	uint faceCullBit,
-	NRIVoxelComputeSlabRecord slab,
+	NRIVoxelComputeSlab slab,
 	inout uint emittedFaces,
 	inout uint vertexHash,
 	inout uint indexHash,
@@ -186,8 +186,8 @@ bool EmitVoxelSideSpansForRun(
 	NRIVoxelComputeJob job,
 	int x,
 	int y,
-	NRIVoxelComputeSlabRecord slab,
-	NRIVoxelComputeColorRunRecord run,
+	NRIVoxelComputeSlab slab,
+	NRIVoxelComputeColorRun run,
 	uint faceCullBit,
 	inout uint emittedFaces,
 	inout uint vertexHash,
@@ -233,7 +233,7 @@ void main(uint3 dispatchThreadId : SV_DispatchThreadID)
 			{
 				break;
 			}
-			const NRIVoxelComputeSlabRecord slab = VoxelComputeSlabs[slabIndex];
+			const NRIVoxelComputeSlab slab = UnpackVoxelComputeSlab(VoxelComputeSlabs[slabIndex]);
 			const int x = int(slab.X);
 			const int y = int(slab.Y);
 			const int zTop = int(slab.ZTop);
@@ -242,7 +242,7 @@ void main(uint3 dispatchThreadId : SV_DispatchThreadID)
 				const uint runIndex = slab.ColorRunOffset;
 				if (runIndex < gVoxelComputeConstants.ColorRunRecordCount)
 				{
-					const uint color = VoxelComputeColorRuns[runIndex].Color;
+					const uint color = UnpackVoxelComputeColorRun(VoxelComputeColorRuns[runIndex]).Color;
 					outputOverflow = !EmitFace(job, int4(x, x + 1, x, x + 1), int4(y, y, y + 1, y + 1), int4(zTop, zTop, zTop, zTop), color, color, slab, true, zTop, 16u, emittedFaces, vertexHash, indexHash, primitiveHash);
 				}
 			}
@@ -253,7 +253,7 @@ void main(uint3 dispatchThreadId : SV_DispatchThreadID)
 				{
 					break;
 				}
-				const NRIVoxelComputeColorRunRecord run = VoxelComputeColorRuns[runIndex];
+				const NRIVoxelComputeColorRun run = UnpackVoxelComputeColorRun(VoxelComputeColorRuns[runIndex]);
 				[unroll]
 				for (uint faceCullBit = 1u; faceCullBit <= 8u && !outputOverflow; faceCullBit <<= 1u)
 				{
@@ -268,7 +268,7 @@ void main(uint3 dispatchThreadId : SV_DispatchThreadID)
 				const uint runIndex = slab.ColorRunOffset + slab.ColorRunCount - 1u;
 				if (runIndex < gVoxelComputeConstants.ColorRunRecordCount)
 				{
-					const uint color = VoxelComputeColorRuns[runIndex].Color;
+					const uint color = UnpackVoxelComputeColorRun(VoxelComputeColorRuns[runIndex]).Color;
 					const int z = zTop + int(slab.ZLength);
 					outputOverflow = !EmitFace(job, int4(x + 1, x, x + 1, x), int4(y, y, y + 1, y + 1), int4(z, z, z, z), color, color, slab, true, z - 1, 32u, emittedFaces, vertexHash, indexHash, primitiveHash);
 				}
@@ -289,7 +289,7 @@ void main(uint3 dispatchThreadId : SV_DispatchThreadID)
 				break;
 			}
 			const NRIVoxelComputeFaceRecord face = VoxelComputeFaces[faceIndex];
-			outputOverflow = !EmitFace(job, int4(face.X[0], face.X[1], face.X[2], face.X[3]), int4(face.Y[0], face.Y[1], face.Y[2], face.Y[3]), int4(face.Z[0], face.Z[1], face.Z[2], face.Z[3]), face.Color, face.MaterialIndex, (NRIVoxelComputeSlabRecord)0, false, face.Z[0], 0u, emittedFaces, vertexHash, indexHash, primitiveHash);
+			outputOverflow = !EmitFace(job, int4(face.X[0], face.X[1], face.X[2], face.X[3]), int4(face.Y[0], face.Y[1], face.Y[2], face.Y[3]), int4(face.Z[0], face.Z[1], face.Z[2], face.Z[3]), face.Color, face.MaterialIndex, (NRIVoxelComputeSlab)0, false, face.Z[0], 0u, emittedFaces, vertexHash, indexHash, primitiveHash);
 		}
 	}
 

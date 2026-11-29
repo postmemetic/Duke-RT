@@ -65,19 +65,24 @@ namespace
 		// tight local bound and exact exposed unit-face area without geometry readback.
 		for (const NRIVoxelComputeSlabRecord& slab : slabs)
 		{
-			if (slab.ZLength == 0u)
+			const uint32_t zLength = slab.ZLength();
+			if (zLength == 0u)
 			{
 				continue;
 			}
+			const uint32_t x = slab.X();
+			const uint32_t y = slab.Y();
+			const uint32_t zTop = slab.ZTop();
+			const uint32_t cullMask = slab.CullMask();
 			const float slabMin[3] = {
-				(float)slab.X - stats.pivotX,
-				stats.pivotZ - (float)(slab.ZTop + slab.ZLength),
-				stats.pivotY - (float)(slab.Y + 1)
+				(float)x - stats.pivotX,
+				stats.pivotZ - (float)(zTop + zLength),
+				stats.pivotY - (float)(y + 1)
 			};
 			const float slabMax[3] = {
-				(float)(slab.X + 1) - stats.pivotX,
-				stats.pivotZ - (float)slab.ZTop,
-				stats.pivotY - (float)slab.Y
+				(float)(x + 1) - stats.pivotX,
+				stats.pivotZ - (float)zTop,
+				stats.pivotY - (float)y
 			};
 			if (!summary.bounds.valid)
 			{
@@ -97,11 +102,11 @@ namespace
 				}
 			}
 
-			const uint32_t topBottomFaceCount = ((slab.CullMask >> 4u) & 1u) + ((slab.CullMask >> 5u) & 1u);
+			const uint32_t topBottomFaceCount = ((cullMask >> 4u) & 1u) + ((cullMask >> 5u) & 1u);
 			const uint32_t sideFaceCount =
-				(slab.CullMask & 1u) + ((slab.CullMask >> 1u) & 1u) +
-				((slab.CullMask >> 2u) & 1u) + ((slab.CullMask >> 3u) & 1u);
-			summary.surfaceArea += (float)topBottomFaceCount + (float)(sideFaceCount * slab.ZLength);
+				(cullMask & 1u) + ((cullMask >> 1u) & 1u) +
+				((cullMask >> 2u) & 1u) + ((cullMask >> 3u) & 1u);
+			summary.surfaceArea += (float)topBottomFaceCount + (float)(sideFaceCount * zLength);
 		}
 		if (!(summary.surfaceArea > 0.0f) || !std::isfinite(summary.surfaceArea))
 		{
@@ -137,19 +142,19 @@ namespace
 		}
 		for (const NRIVoxelComputeSlabRecord& slab : slabs)
 		{
-			hash = HashRawArchiveValue(hash, (uint32_t)slab.X);
-			hash = HashRawArchiveValue(hash, (uint32_t)slab.Y);
-			hash = HashRawArchiveValue(hash, slab.ZTop);
-			hash = HashRawArchiveValue(hash, slab.ZLength);
-			hash = HashRawArchiveValue(hash, slab.CullMask);
+			hash = HashRawArchiveValue(hash, slab.X());
+			hash = HashRawArchiveValue(hash, slab.Y());
+			hash = HashRawArchiveValue(hash, slab.ZTop());
+			hash = HashRawArchiveValue(hash, slab.ZLength());
+			hash = HashRawArchiveValue(hash, slab.CullMask());
 			hash = HashRawArchiveValue(hash, slab.ColorRunOffset);
-			hash = HashRawArchiveValue(hash, slab.ColorRunCount);
+			hash = HashRawArchiveValue(hash, slab.ColorRunCount());
 		}
 		for (const NRIVoxelComputeColorRunRecord& run : colorRuns)
 		{
-			hash = HashRawArchiveValue(hash, run.ZOffset);
-			hash = HashRawArchiveValue(hash, run.ZLength);
-			hash = HashRawArchiveValue(hash, run.Color);
+			hash = HashRawArchiveValue(hash, run.ZOffset());
+			hash = HashRawArchiveValue(hash, run.ZLength());
+			hash = HashRawArchiveValue(hash, run.Color());
 		}
 		return hash;
 	}
@@ -517,15 +522,8 @@ namespace
 		for (unsigned int i = 0; i < source.Size(); ++i)
 		{
 			const FVoxelRawSlabRecord& slab = source[i];
-			NRIVoxelComputeSlabRecord record = {};
-			record.X = slab.x;
-			record.Y = slab.y;
-			record.ZTop = slab.zTop;
-			record.CullMask = slab.cullMask;
-			record.ZLength = slab.zLength;
-			record.ColorRunCount = slab.colorRunCount;
-			record.ColorRunOffset = slab.colorRunOffset;
-			target.push_back(record);
+			target.push_back(NRIVoxelComputeSlabRecord::Pack(
+				slab.x, slab.y, slab.zTop, slab.zLength, slab.cullMask, slab.colorRunCount, slab.colorRunOffset));
 		}
 	}
 
@@ -536,11 +534,7 @@ namespace
 		for (unsigned int i = 0; i < source.Size(); ++i)
 		{
 			const FVoxelRawColorRunRecord& run = source[i];
-			NRIVoxelComputeColorRunRecord record = {};
-			record.ZOffset = run.zOffset;
-			record.ZLength = run.zLength;
-			record.Color = run.color;
-			target.push_back(record);
+			target.push_back(NRIVoxelComputeColorRunRecord::Pack(run.zOffset, run.zLength, run.color));
 		}
 	}
 
@@ -2127,7 +2121,7 @@ bool CopyNRIVoxelComputeRawSourceArchiveSnapshot(
 	for (uint32_t slabIndex = 0; slabIndex < entry.slabCount; ++slabIndex)
 	{
 		const NRIVoxelComputeSlabRecord& source = page.slabs[entry.slabOffset + slabIndex];
-		outSnapshot.slabs.push_back({ source.X, source.Y, source.ZTop, source.CullMask, source.ZLength });
+		outSnapshot.slabs.push_back({ source.X(), source.Y(), source.ZTop(), source.CullMask(), source.ZLength() });
 	}
 	return outSnapshot.slabs.size() == entry.slabCount;
 }

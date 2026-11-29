@@ -396,22 +396,41 @@ struct NRIVoxelComputeJob
 
 struct NRIVoxelComputeSlabRecord
 {
-	uint32_t X = 0;
-	uint32_t Y = 0;
-	uint32_t ZTop = 0;
-	uint32_t CullMask = 0;
-	uint32_t ZLength = 0;
-	uint32_t ColorRunCount = 0;
+	uint32_t PackedXY = 0;
+	uint32_t PackedZCullRun = 0;
 	uint32_t ColorRunOffset = 0;
-	uint32_t Reserved0 = 0;
+
+	uint32_t X() const { return PackedXY & 0xffffu; }
+	uint32_t Y() const { return PackedXY >> 16u; }
+	uint32_t ZTop() const { return PackedZCullRun & 0xffu; }
+	uint32_t ZLength() const { return (PackedZCullRun >> 8u) & 0xffu; }
+	uint32_t CullMask() const { return (PackedZCullRun >> 16u) & 0xffu; }
+	uint32_t ColorRunCount() const { return PackedZCullRun >> 24u; }
+
+	static NRIVoxelComputeSlabRecord Pack(uint32_t x, uint32_t y, uint32_t zTop, uint32_t zLength, uint32_t cullMask, uint32_t colorRunCount, uint32_t colorRunOffset)
+	{
+		NRIVoxelComputeSlabRecord record = {};
+		record.PackedXY = (x & 0xffffu) | ((y & 0xffffu) << 16u);
+		record.PackedZCullRun = (zTop & 0xffu) | ((zLength & 0xffu) << 8u) | ((cullMask & 0xffu) << 16u) | ((colorRunCount & 0xffu) << 24u);
+		record.ColorRunOffset = colorRunOffset;
+		return record;
+	}
 };
 
 struct NRIVoxelComputeColorRunRecord
 {
-	uint32_t ZOffset = 0;
-	uint32_t ZLength = 0;
-	uint32_t Color = 0;
-	uint32_t Reserved0 = 0;
+	uint32_t Packed = 0;
+
+	uint32_t ZOffset() const { return Packed & 0xffu; }
+	uint32_t ZLength() const { return (Packed >> 8u) & 0xffu; }
+	uint32_t Color() const { return (Packed >> 16u) & 0xffu; }
+
+	static NRIVoxelComputeColorRunRecord Pack(uint32_t zOffset, uint32_t zLength, uint32_t color)
+	{
+		NRIVoxelComputeColorRunRecord record = {};
+		record.Packed = (zOffset & 0xffu) | ((zLength & 0xffu) << 8u) | ((color & 0xffu) << 16u);
+		return record;
+	}
 };
 
 struct NRIVoxelComputeResult
@@ -473,8 +492,8 @@ struct NRIVoxelComputePrimitiveData
 
 static_assert(sizeof(NRIVoxelComputeConstants) == 48, "NRIVoxelComputeConstants must match VoxelComputeConstants.hlsli.");
 static_assert(sizeof(NRIVoxelComputeJob) == 80, "NRIVoxelComputeJob must match VoxelComputeConstants.hlsli.");
-static_assert(sizeof(NRIVoxelComputeSlabRecord) == 32, "NRIVoxelComputeSlabRecord must match VoxelComputeConstants.hlsli.");
-static_assert(sizeof(NRIVoxelComputeColorRunRecord) == 16, "NRIVoxelComputeColorRunRecord must match VoxelComputeConstants.hlsli.");
+static_assert(sizeof(NRIVoxelComputeSlabRecord) == 12, "NRIVoxelComputeSlabRecord must match VoxelComputeConstants.hlsli.");
+static_assert(sizeof(NRIVoxelComputeColorRunRecord) == 4, "NRIVoxelComputeColorRunRecord must match VoxelComputeConstants.hlsli.");
 static_assert(sizeof(NRIVoxelComputeResult) == 48, "NRIVoxelComputeResult must match VoxelComputeConstants.hlsli.");
 static_assert(sizeof(NRIVoxelComputeSlabScratch) == 16, "NRIVoxelComputeSlabScratch must match VoxelComputeConstants.hlsli.");
 static_assert(sizeof(NRIVoxelComputeFaceRecord) == 56, "NRIVoxelComputeFaceRecord must match VoxelComputeConstants.hlsli.");
