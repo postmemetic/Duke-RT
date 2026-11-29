@@ -133,6 +133,30 @@ namespace
 		return true;
 	}
 
+	static bool RangeHasTranslucentEffectMaterial(
+		const nri_scene::GeometryData& geometry,
+		const std::vector<nri_scene::MaterialData>& materials,
+		uint32_t primitiveOffset,
+		uint32_t primitiveCount)
+	{
+		if (primitiveCount == 0u ||
+			primitiveOffset > geometry.primitives.size() ||
+			(uint64_t)primitiveOffset + primitiveCount > geometry.primitives.size())
+		{
+			return false;
+		}
+		for (uint32_t i = 0u; i < primitiveCount; ++i)
+		{
+			const uint32_t materialIndex = geometry.primitives[primitiveOffset + i].materialIndex;
+			if (materialIndex < materials.size() &&
+				(materials[materialIndex].flags & nri_scene::MaterialFlag_TranslucentEffect) != 0u)
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
 	static uint32_t GetBootstrapMode()
 	{
 		return (uint32_t)std::max(0, std::min((int)nri_ptbootstrapmode, 13));
@@ -1734,6 +1758,11 @@ bool NRIRenderer::BuildRenderSceneFrame(HWDrawInfo& di, const RenderSceneFrameBu
 								overlayGeometry, dynamicGpuMaterials, occurrence.span,
 								NRIOccurrenceWorkloadMaskScope::UploadSpan, dynamicInstance.mask,
 								workloadMaskFacts, mLastPerfShellTraceStats.occurrenceWorkloadMasks);
+							if ((dynamicInstance.mask & NRI_TLAS_MASK_MAIN) != 0u &&
+								RangeHasTranslucentEffectMaterial(overlayGeometry, dynamicGpuMaterials, occurrence.span.primitiveOffset, occurrence.span.primitiveCount))
+							{
+								dynamicInstance.mask = (uint8_t)(dynamicInstance.mask | NRI_TLAS_MASK_TRANSLUCENT_EFFECT);
+							}
 							dynamicInstance.accelerationStructureHandle =
 								mFrameBuffer->mRayTracing.GetAccelerationStructureHandle(*occurrence.accelerationStructure->accelerationStructure);
 							SceneInstanceData sceneRecord = {};
@@ -1785,6 +1814,11 @@ bool NRIRenderer::BuildRenderSceneFrame(HWDrawInfo& di, const RenderSceneFrameBu
 							overlayGeometry, dynamicGpuMaterials, coveringMaskSpan != nullptr ? *coveringMaskSpan : aggregateMaskSpan,
 							coveringMaskSpan != nullptr ? NRIOccurrenceWorkloadMaskScope::UploadSpan : NRIOccurrenceWorkloadMaskScope::AmbiguousAggregate,
 							dynamicInstance.mask, workloadMaskFacts, mLastPerfShellTraceStats.occurrenceWorkloadMasks);
+						if ((dynamicInstance.mask & NRI_TLAS_MASK_MAIN) != 0u &&
+							RangeHasTranslucentEffectMaterial(overlayGeometry, dynamicGpuMaterials, 0u, liveOverlayPrimitiveCount))
+						{
+							dynamicInstance.mask = (uint8_t)(dynamicInstance.mask | NRI_TLAS_MASK_TRANSLUCENT_EFFECT);
+						}
 						dynamicInstance.accelerationStructureHandle = mFrameBuffer->mRayTracing.GetAccelerationStructureHandle(*dynamicBottomLevelAS.accelerationStructure);
 						NRIRaySceneBuilder builder(instances, sceneInstances);
 						SceneInstanceData sceneRecord = {};
@@ -2208,6 +2242,11 @@ bool NRIRenderer::BuildRenderSceneFrame(HWDrawInfo& di, const RenderSceneFrameBu
 				instance.mask = ApplyNRIOccurrenceWorkloadMaskPolicy(
 					capturedGeometry, capturedGpuMaterials, capturedMaskSpan, NRIOccurrenceWorkloadMaskScope::CapturedGeometry,
 					instance.mask, workloadMaskFacts, mLastPerfShellTraceStats.occurrenceWorkloadMasks);
+				if ((instance.mask & NRI_TLAS_MASK_MAIN) != 0u &&
+					RangeHasTranslucentEffectMaterial(capturedGeometry, capturedGpuMaterials, 0u, (uint32_t)capturedGeometry.primitives.size()))
+				{
+					instance.mask = (uint8_t)(instance.mask | NRI_TLAS_MASK_TRANSLUCENT_EFFECT);
+				}
 				instance.accelerationStructureHandle = mFrameBuffer->mRayTracing.GetAccelerationStructureHandle(*dynamicBottomLevelAS.accelerationStructure);
 
 				auto& instances = mSelectCapturedTopLevelInstanceScratch;

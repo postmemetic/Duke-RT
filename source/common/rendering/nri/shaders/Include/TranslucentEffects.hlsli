@@ -57,7 +57,7 @@ float4 ResolveTranslucentEffects(uint2 pixelPos)
 	{
 		RayDesc ray = { gTraceConstants.CameraPos, 1e-4, direction, maxDistance };
 		RayQuery<RAY_FLAG_FORCE_NON_OPAQUE | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> query;
-		query.TraceRayInline(gWorldTlas, RAY_FLAG_NONE, NRI_TLAS_MASK_MAIN, ray);
+		query.TraceRayInline(gWorldTlas, RAY_FLAG_NONE, NRI_TLAS_MASK_TRANSLUCENT_EFFECT, ray);
 		float4 nearestColor = 0.0;
 		uint2 nearestSurface = 0u;
 		float nearestDistance = maxDistance;
