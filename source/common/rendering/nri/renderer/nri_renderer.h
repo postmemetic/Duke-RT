@@ -2210,7 +2210,7 @@ private:
 	friend NRIRuntimeMutationResidentApplyServices BuildNRIRuntimeMutationResidentApplyServices(NRIRenderer& renderer);
 	friend NRIRuntimeMutationResidentSceneRefreshServices BuildNRIRuntimeMutationResidentSceneRefreshServices(NRIRenderer& renderer);
 	friend bool EnsureNRIRendererAutoExposureResources(NRIRenderer& renderer, const NRIAutoExposureSettings& settings);
-	bool PumpPersistentVoxelBlasCompaction(uint64_t buildSerial);
+	bool PumpPersistentVoxelBlasCompaction(uint64_t buildSerial, bool runtimePass = false);
 	void ResetPersistentVoxelBlasCompaction();
 	struct PersistentVoxelBlasCompactionState
 	{
@@ -2228,9 +2228,11 @@ private:
 		uint64_t copyFence = 0;
 		uint64_t originalBytes = 0;
 		uint64_t compactedBytes = 0;
+		uint64_t lastScannedGeneration = UINT64_MAX;
 		nri::QueryPool* queryPool = nullptr;
 		NRIBufferResource readbackBuffer;
-		std::vector<NRIAccelerationStructureResource*> sources;
+		std::vector<uint64_t> sourceMeshKeys;
+		std::vector<const nri::AccelerationStructure*> sourceHandles;
 		std::vector<NRIAccelerationStructureResource> destinations;
 	};
 	PersistentVoxelBlasCompactionState mPersistentVoxelBlasCompaction;

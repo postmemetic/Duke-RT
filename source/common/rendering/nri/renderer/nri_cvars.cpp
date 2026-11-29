@@ -462,7 +462,7 @@ CVAR(Int, nri_ptvoxelcacheintervalframes, 120, 0)
 // Session-only correctness experiment: lower effective budget, never live usage.
 CVAR(Int, nri_ptvoxelbudgettestbytes, 0, 0)
 
-CVAR(Bool, nri_ptvoxelblascompact, false, 0)
+CVAR(Bool, nri_ptvoxelblascompact, true, 0)
 
 CVAR(Int, nri_ptloadingtrace, 0, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
 

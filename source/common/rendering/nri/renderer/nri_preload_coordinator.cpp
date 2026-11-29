@@ -692,9 +692,8 @@ bool NRIPreloadCoordinator::Finish(NRIRenderer& renderer, const Context& context
 	const NRIVoxelComputePreloadClosureStats preliminaryClosure = BuildNRIVoxelComputePreloadClosure(
 		renderer.mPersistentVoxels,
 		renderer.mMapWorld.buildSerial);
-	if (preliminaryClosure.valid && preliminaryClosure.strictRequested &&
-		std::strcmp(preliminaryClosure.outcome, "complete") == 0 &&
-		!renderer.PumpPersistentVoxelBlasCompaction(renderer.mMapWorld.buildSerial))
+	if (preliminaryClosure.valid && (bool)nri_ptvoxelblascompact &&
+		!renderer.PumpPersistentVoxelBlasCompaction(renderer.mMapWorld.buildSerial, false))
 	{
 		LevelLoadingProgress::SetStage(LevelLoadingProgress::Stage::Actors);
 		if ((int)nri_ptloadingtrace >= 1)

@@ -1332,6 +1332,8 @@ public:
 	NRIPersistentVoxelLightAppendStats AppendSceneLights(SceneLightSystem& sceneLights, uint32_t frameIndex, bool voxelStatsEnabled) const;
 	NRIPersistentVoxelMemoryUsage GetMemoryUsage() const;
 	void CollectResidentAccelerationStructures(std::vector<NRIAccelerationStructureResource*>& outResources);
+	void CollectCompactableMeshKeys(std::vector<uint64_t>& outKeys, uint32_t maxCount, uint64_t maxOriginalBytes) const;
+	NRIAccelerationStructureResource* FindResidentAccelerationStructure(uint64_t meshKey);
 	const NRIPersistentVoxelSharedBlasFrameStats& GetSharedBlasFrameStats() const;
 	NRIPersistentVoxelStatusSnapshot BuildStatusSnapshot() const;
 	void FillResourceStatusSnapshot(NRIPersistentVoxelStatusSnapshot& snapshot) const;

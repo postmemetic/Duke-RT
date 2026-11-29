@@ -4220,6 +4220,64 @@ void NRIPersistentVoxelResidency::CollectResidentAccelerationStructures(
 	}
 }
 
+void NRIPersistentVoxelResidency::CollectCompactableMeshKeys(
+	std::vector<uint64_t>& outKeys,
+	uint32_t maxCount,
+	uint64_t maxOriginalBytes) const
+{
+	outKeys.clear();
+	struct Candidate
+	{
+		uint64_t key = 0;
+		uint64_t bytes = 0;
+	};
+	std::vector<Candidate> candidates;
+	candidates.reserve(meshVariantResources.size());
+	for (const auto& pair : meshVariantResources)
+	{
+		const NRIAccelerationStructureResource& resource = pair.second.accelerationStructure;
+		if (resource.accelerationStructure != nullptr &&
+			resource.buildVertexBuffer != nullptr &&
+			!resource.compacted &&
+			(((uint32_t)resource.buildFlags & (uint32_t)nri::AccelerationStructureBits::ALLOW_COMPACTION) != 0u))
+		{
+			candidates.push_back({ pair.first, resource.memorySize });
+		}
+	}
+	if (candidates.empty())
+	{
+		return;
+	}
+	std::sort(candidates.begin(), candidates.end(), [](const Candidate& a, const Candidate& b)
+	{
+		return a.bytes != b.bytes ? a.bytes > b.bytes : a.key < b.key;
+	});
+	uint64_t accumBytes = 0;
+	for (const Candidate& c : candidates)
+	{
+		if (maxCount != 0 && outKeys.size() >= maxCount)
+		{
+			break;
+		}
+		if (maxOriginalBytes != 0 && !outKeys.empty() && accumBytes + c.bytes > maxOriginalBytes)
+		{
+			continue;
+		}
+		outKeys.push_back(c.key);
+		accumBytes += c.bytes;
+	}
+}
+
+NRIAccelerationStructureResource* NRIPersistentVoxelResidency::FindResidentAccelerationStructure(uint64_t meshKey)
+{
+	auto found = meshVariantResources.find(meshKey);
+	if (found == meshVariantResources.end())
+	{
+		return nullptr;
+	}
+	return &found->second.accelerationStructure;
+}
+
 const NRIPersistentVoxelSharedBlasFrameStats& NRIPersistentVoxelResidency::GetSharedBlasFrameStats() const
 {
 	return sharedBlasCache.LastFrameStats();
@@ -5517,7 +5575,8 @@ bool NRIPersistentVoxelResidency::PumpAdmissionQueue(
 				reusedMaterial ? 1u : 0u);
 		}
 		if (blasBuiltThisEntry != 0 &&
-			(loadingPhase || (isolateBlasBuild && entry->state != PersistentVoxelAdmissionState::DirectBlasPending)))
+			((loadingPhase && (isolateBlasBuild || blasBudgetRemaining == 0)) ||
+			 (!loadingPhase && isolateBlasBuild && entry->state != PersistentVoxelAdmissionState::DirectBlasPending)))
 		{
 			const char* submitReason = loadingPhase ? "voxel-loading-blas" : "voxel-runtime-large-blas";
 			if (traceLevel1 && !loadingPhase)
@@ -5546,6 +5605,21 @@ bool NRIPersistentVoxelResidency::PumpAdmissionQueue(
 			}
 			stopReason = loadingPhase ? "blas-submit-wait" : "runtime-blas-submit-wait";
 			break;
+		}
+	}
+	if (loadingPhase && blasUsed != 0 &&
+		(stopReason == nullptr ||
+			(std::strcmp(stopReason, "blas-submit-wait") != 0 &&
+			 std::strcmp(stopReason, "preload-submit-budget") != 0 &&
+			 std::strcmp(stopReason, "blas-submit-wait-failed") != 0)))
+	{
+		if (admissionServices.SubmitWaitAndRestart("voxel-loading-blas"))
+		{
+			stopReason = "blas-submit-wait";
+		}
+		else if (admissionServices.IsSubmitBudgetHit())
+		{
+			stopReason = "preload-submit-budget";
 		}
 	}
 	for (PersistentVoxelAdmissionEntry* entry : candidates)

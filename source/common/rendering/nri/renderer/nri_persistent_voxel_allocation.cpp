@@ -199,7 +199,7 @@ nri::AccelerationStructureBits GetNRIPersistentVoxelAllocationBlasFlags()
     case 3: flags = NRIResourceFlags(nri::AccelerationStructureBits::PREFER_FAST_TRACE,
         nri::AccelerationStructureBits::MINIMIZE_MEMORY); break;
     }
-    return (bool)nri_ptvoxelblascompact && (bool)nri_ptvoxelcomputepreloadstrict ?
+    return (bool)nri_ptvoxelblascompact ?
         NRIResourceFlags(flags, nri::AccelerationStructureBits::ALLOW_COMPACTION) : flags;
 }
 

@@ -1263,6 +1263,10 @@ bool NRIRenderer::RenderScene(HWDrawInfo& di, int drawmode, bool portal)
 		return false;
 	}
 	DispatchNRIVoxelComputeMeshingDiagnostics(*this, traceFrameIndex);
+	if ((bool)nri_ptvoxelblascompact && mMapWorld.valid && mMapWorld.buildSerial != 0)
+	{
+		PumpPersistentVoxelBlasCompaction(mMapWorld.buildSerial, true);
+	}
 	RenderSceneDispatchInputs dispatchInputs = {};
 	dispatchInputs.bootstrapCapturedView = bootstrapCapturedView;
 	dispatchInputs.buffersReady = sceneFrame.buffersReady;
