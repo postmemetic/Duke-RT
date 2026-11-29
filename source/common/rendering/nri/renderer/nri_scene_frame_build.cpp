@@ -597,16 +597,18 @@ bool NRIRenderer::BuildRenderSceneFrame(HWDrawInfo& di, const RenderSceneFrameBu
 	const nri_scene::MaterialBridgeData& combinedMaterialBridge = mSceneMaterialFrameCache.Materials();
 	auto& capturedGpuMaterials = mSelectCapturedGpuMaterialScratch;
 	auto& dynamicGpuMaterials = mSelectDynamicGpuMaterialScratch;
-	auto& persistentVoxelGpuMaterials = mSelectPersistentVoxelGpuMaterialScratch;
 	auto& combinedGpuMaterials = mSelectCombinedGpuMaterialScratch;
 	auto& deferredTextureMaterialIndices = mSelectDeferredTextureMaterialIndexScratch;
 	capturedGpuMaterials.clear();
 	dynamicGpuMaterials.clear();
-	persistentVoxelGpuMaterials.clear();
 	// Retain the last output only as a comparison target. The material product
 	// recomputes current policy from clean input before any successful selection.
 	// Failed/alternate views never make these rows authoritative for the next call.
-	if (!(bool)nri_ptmaterialpolicycache) combinedGpuMaterials.clear();
+	if (!(bool)nri_ptmaterialpolicycache)
+	{
+		combinedGpuMaterials.clear();
+		mCombinedMaterialProduct.InvalidateTrackedOutput();
+	}
 	deferredTextureMaterialIndices.clear();
 	nri_scene::ClearGeometryRetainingCapacity(mSelectLocalPlayerReflectionGeometryScratch);
 	nri_scene::ClearGeometryRetainingCapacity(actorFilteredDynamicGeometry);
@@ -1506,6 +1508,7 @@ bool NRIRenderer::BuildRenderSceneFrame(HWDrawInfo& di, const RenderSceneFrameBu
 				{
 					gRendererSkyPerfTraceStats.combinedOverlayTextureBuilds++;
 				}
+				bool prelightPersistentMaterialsChanged = true;
 				texturesReady = paletteReady && [&]()
 				{
 					ScopedPtPerfTimer perfTimer(mLastPerfShellTraceStats.sceneSelectTexturesMs);
@@ -1523,30 +1526,34 @@ bool NRIRenderer::BuildRenderSceneFrame(HWDrawInfo& di, const RenderSceneFrameBu
 						"static_map_overlay_combined",
 						&textureReuseInputs,
 						NRISceneTextureMissPolicy::RuntimeAsyncDeferOverlay,
-						&deferredTextureMaterialIndices);
+						&deferredTextureMaterialIndices,
+						false,
+						&prelightPersistentMaterialsChanged);
 				}();
 				dynamicGpuMaterials.clear();
-				persistentVoxelGpuMaterials.clear();
+				const nri_scene::MaterialData* persistentVoxelMaterialsPtr = nullptr;
+				size_t persistentVoxelMaterialCount = 0;
 				if (texturesReady)
 				{
 					{
 						ScopedPtPerfTimer perfTimer(mLastPerfShellTraceStats.sceneSelectMaterialSplitMs);
 						NRICpuDetailAuditScope splitScope(PerfAuditMetric::MaterialPolicySplitNs);
 						const size_t staticMaterialCount = mStaticMapScene.gpuMaterials.size();
-						const size_t persistentVoxelMaterialCount = mSceneMaterialFrameCache.PersistentMaterialCount();
+						persistentVoxelMaterialCount = mSceneMaterialFrameCache.PersistentMaterialCount();
 						if (combinedGpuMaterials.size() < staticMaterialCount + persistentVoxelMaterialCount)
 						{
 							texturesReady = false;
 						}
 						else
 						{
-							persistentVoxelGpuMaterials.assign(
-								combinedGpuMaterials.begin() + staticMaterialCount,
-								combinedGpuMaterials.begin() + staticMaterialCount + persistentVoxelMaterialCount);
+							if (persistentVoxelMaterialCount != 0)
+							{
+								persistentVoxelMaterialsPtr = combinedGpuMaterials.data() + staticMaterialCount;
+							}
 							dynamicGpuMaterials.assign(combinedGpuMaterials.begin() + staticMaterialCount + persistentVoxelMaterialCount, combinedGpuMaterials.end());
 							if (PerfAuditCpuDetailActive())
 								PerfAuditAdd(PerfAuditMetric::MaterialPolicySplitBytes,
-									(persistentVoxelGpuMaterials.size() + dynamicGpuMaterials.size()) * sizeof(nri_scene::MaterialData));
+									dynamicGpuMaterials.size() * sizeof(nri_scene::MaterialData));
 						}
 					}
 				}
@@ -1554,7 +1561,8 @@ bool NRIRenderer::BuildRenderSceneFrame(HWDrawInfo& di, const RenderSceneFrameBu
 				{
 					ScopedPtPerfTimer perfTimer(mLastPerfShellTraceStats.sceneSelectBufferUploadMs);
 					return UploadSceneBuffers(overlayGeometry, dynamicGpuMaterials, &sceneUploadDomainSpans) &&
-						(!hasPersistentVoxelOverlay || UploadPersistentVoxelArenaMaterialBuffers(persistentVoxelGpuMaterials, true));
+						(!hasPersistentVoxelOverlay || UploadPersistentVoxelArenaMaterialBuffers(
+							persistentVoxelMaterialsPtr, persistentVoxelMaterialCount, prelightPersistentMaterialsChanged));
 				}();
 				accelerationReady = false;
 				const uint32_t liveOverlayPrimitiveCount = (uint32_t)overlayGeometry.primitives.size();
@@ -1664,7 +1672,8 @@ bool NRIRenderer::BuildRenderSceneFrame(HWDrawInfo& di, const RenderSceneFrameBu
 						persistentVoxelTlasServices.occurrenceTrace.spatialSnapshot =
 							&mSpatialAbsenceGate.GetSnapshot();
 						persistentVoxelTlasServices.occurrencePolicy = actorOccurrencePolicyContext;
-						persistentVoxelTlasServices.gpuMaterials = &persistentVoxelGpuMaterials;
+						persistentVoxelTlasServices.gpuMaterials = persistentVoxelMaterialsPtr;
+						persistentVoxelTlasServices.gpuMaterialCount = persistentVoxelMaterialCount;
 						persistentVoxelTlasServices.hasFinalActorNoShadowCastIntent = [](void* user, int32_t actorIndex) -> bool
 						{
 							NRIRenderer* renderer = static_cast<NRIRenderer*>(user);
@@ -2277,7 +2286,7 @@ bool NRIRenderer::BuildRenderSceneFrame(HWDrawInfo& di, const RenderSceneFrameBu
 				mStaticMapScene.gpuMaterials.size(),
 				mSceneMaterialFrameCache.PersistentMaterialCount(),
 				deferredTextureMaterialIndices,
-				combinedGpuMaterials, persistentVoxelGpuMaterials, dynamicGpuMaterials,
+				combinedGpuMaterials, nullptr, dynamicGpuMaterials,
 				&mSceneMaterialFrameCache.UniformDefaultRanges());
 		}();
 		if (!materialPatch.valid)
@@ -2296,8 +2305,14 @@ bool NRIRenderer::BuildRenderSceneFrame(HWDrawInfo& di, const RenderSceneFrameBu
 		}
 		if (materialPatch.changed)
 		{
+			const size_t postLightStaticCount = mStaticMapScene.gpuMaterials.size();
+			const size_t postLightPersistentCount = mSceneMaterialFrameCache.PersistentMaterialCount();
+			const nri_scene::MaterialData* postLightPersistentPtr =
+				postLightPersistentCount != 0 && postLightStaticCount + postLightPersistentCount <= combinedGpuMaterials.size()
+					? combinedGpuMaterials.data() + postLightStaticCount
+					: nullptr;
 			if ((materialPatch.dynamicChanged && !UploadSceneBuffers(overlayGeometry, dynamicGpuMaterials)) ||
-				(materialPatch.persistentChanged && !UploadPersistentVoxelArenaMaterialBuffers(persistentVoxelGpuMaterials, true)) ||
+				(materialPatch.persistentChanged && !UploadPersistentVoxelArenaMaterialBuffers(postLightPersistentPtr, postLightPersistentCount, true)) ||
 				!NRISceneUploadManager::UpdateSceneDataSet(*this,
 					mStaticVertexBuffer,
 					mStaticIndexBuffer,

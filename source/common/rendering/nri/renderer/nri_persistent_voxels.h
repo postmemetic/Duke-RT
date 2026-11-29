@@ -1026,7 +1026,8 @@ struct NRIPersistentVoxelTlasServices
 	HasFinalActorNoShadowCastIntentFn hasFinalActorNoShadowCastIntent = nullptr;
 	NRIActorOccurrenceTraceConfig occurrenceTrace;
 	NRIActorOccurrencePolicyContext occurrencePolicy;
-	const std::vector<nri_scene::MaterialData>* gpuMaterials = nullptr;
+	const nri_scene::MaterialData* gpuMaterials = nullptr;
+	size_t gpuMaterialCount = 0;
 	bool actorWorkloadMaskDiagnosticsEnabled = false;
 	uint32_t actorWorkloadMaskDiagnosticLimit = 0;
 
@@ -1382,7 +1383,8 @@ public:
 		const NRIPersistentVoxelMaterialWarmupServices& services,
 		NRIPersistentVoxelMaterialWarmupResult& outResult) const;
 	bool UploadArenaMaterialBuffers(
-		const std::vector<nri_scene::MaterialData>& materials,
+		const nri_scene::MaterialData* materials,
+		size_t materialCount,
 		const NRIPersistentVoxelMaterialUploadServices& services,
 		uint32_t frameIndex,
 		bool validateActiveMaterialPayloads,

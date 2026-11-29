@@ -33,17 +33,18 @@ namespace
 	bool PersistentVoxelRangeNeedsFilterCandidateTraversal(
 		uint32_t materialOffset,
 		uint32_t materialCount,
-		const std::vector<nri_scene::MaterialData>* materials)
+		const nri_scene::MaterialData* materials,
+		size_t totalMaterialCount)
 	{
 		if (materials == nullptr || materialCount == 0u ||
-			(uint64_t)materialOffset + materialCount > materials->size())
+			(uint64_t)materialOffset + materialCount > totalMaterialCount)
 		{
 			return false;
 		}
+		const uint32_t enabledMask = (uint32_t)std::max(0, (int)nri_ptfilterpolicymask);
 		for (uint32_t i = 0u; i < materialCount; ++i)
 		{
-			const nri_scene::MaterialData& material = (*materials)[materialOffset + i];
-			const uint32_t enabledMask = (uint32_t)std::max(0, (int)nri_ptfilterpolicymask);
+			const nri_scene::MaterialData& material = materials[materialOffset + i];
 			if (((enabledMask & NRIFilterCandidatePolicy_OneWay) != 0u &&
 					(material.flags & nri_scene::MaterialFlag_OneWay) != 0u) ||
 				((enabledMask & NRIFilterCandidatePolicy_NoShadow) != 0u &&
@@ -1899,7 +1900,8 @@ bool NRIPersistentVoxelResidency::WarmMaterialResources(
 }
 
 bool NRIPersistentVoxelResidency::UploadArenaMaterialBuffers(
-	const std::vector<nri_scene::MaterialData>& materials,
+	const nri_scene::MaterialData* materials,
+	size_t materialCount,
 	const NRIPersistentVoxelMaterialUploadServices& services,
 	uint32_t frameIndex,
 	bool validateActiveMaterialPayloads,
@@ -1986,12 +1988,12 @@ bool NRIPersistentVoxelResidency::UploadArenaMaterialBuffers(
 		{
 			continue;
 		}
-		if ((uint64_t)resource.materialOffset + resource.materialCount > materials.size())
+		if (materials == nullptr || (uint64_t)resource.materialOffset + resource.materialCount > materialCount)
 		{
 			continue;
 		}
 
-		const nri_scene::MaterialData* actorMaterials = materials.data() + resource.materialOffset;
+		const nri_scene::MaterialData* actorMaterials = materials + resource.materialOffset;
 		const uint64_t materialSize = (uint64_t)resource.materialCount * sizeof(nri_scene::MaterialData);
 		auto physical = physicalHashes.find(resource.materialSlotGeneration);
 		if (physical == physicalHashes.end())
@@ -2051,13 +2053,13 @@ bool NRIPersistentVoxelResidency::UploadArenaMaterialBuffers(
 		return true;
 	}
 
-	const uint64_t materialArenaSize = materials.size() * sizeof(nri_scene::MaterialData);
+	const uint64_t materialArenaSize = materialCount * sizeof(nri_scene::MaterialData);
 	const uint64_t materialMirrorSize =
 		materialRangeAllocator.Stats().cursorRows * sizeof(nri_scene::MaterialData);
 	NRIPersistentVoxelMaterialUploadPlan uploadPlan;
-	if (!materialUploadMirror.Prepare(
+	if (materials == nullptr || !materialUploadMirror.Prepare(
 		materialMirrorSize,
-		reinterpret_cast<const uint8_t*>(materials.data()),
+		reinterpret_cast<const uint8_t*>(materials),
 		materialArenaSize,
 		dirtyMaterialRanges,
 		uploadPlan))
@@ -3251,7 +3253,8 @@ bool NRIPersistentVoxelResidency::AppendTlasInstances(
 		if ((bool)nri_ptfilterquery && PersistentVoxelRangeNeedsFilterCandidateTraversal(
 			actor.materialOffset,
 			actor.materialCount,
-			services.gpuMaterials))
+			services.gpuMaterials,
+			services.gpuMaterialCount))
 		{
 			persistentVoxelInstance.flags = (nri::TopLevelInstanceBits)(
 				(uint32_t)persistentVoxelInstance.flags |

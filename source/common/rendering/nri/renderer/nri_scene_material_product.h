@@ -45,7 +45,8 @@ public:
 		const std::vector<nri_scene::MaterialRowRange>& uniformRanges,
 		std::vector<nri_scene::MaterialData>& output,
 		void* context, TransformRow transformRow, TransformReference transformReference,
-		bool validate, bool retainOutput = false);
+		bool validate, bool retainOutput = false,
+		size_t staticCount = 0, size_t persistentCount = 0);
 
 	NRIMaterialProductPatchResult Refresh(
 		const std::vector<nri_scene::MaterialData>& base,
@@ -53,7 +54,7 @@ public:
 		size_t persistentCount,
 		const std::vector<uint32_t>& deferredIndices,
 		std::vector<nri_scene::MaterialData>& combined,
-		std::vector<nri_scene::MaterialData>& persistent,
+		std::vector<nri_scene::MaterialData>* persistent,
 		std::vector<nri_scene::MaterialData>& dynamic,
 		void* context,
 		TransformRow transformRow,
@@ -63,12 +64,29 @@ public:
 		const std::vector<nri_scene::MaterialRowRange>* uniformRanges = nullptr,
 		bool validateEveryUpdate = false);
 
+	void InvalidateTrackedOutput()
+	{
+		mTrackedOutputOwner = nullptr;
+		mTrackedOutputSize = 0;
+		mTrackedUniformRanges.clear();
+	}
 	bool Quarantined() const { return mQuarantined; }
 	static bool EqualRows(const nri_scene::MaterialData* a, const nri_scene::MaterialData* b, size_t count);
 
 private:
+	struct TrackedUniformRange
+	{
+		uint32_t first = 0;
+		uint32_t count = 0;
+		nri_scene::MaterialData value = {};
+	};
+
 	std::vector<uint32_t> mDeferredMarks;
 	std::vector<nri_scene::MaterialData> mReference;
+	const std::vector<nri_scene::MaterialData>* mTrackedOutputOwner = nullptr;
+	size_t mTrackedOutputSize = 0;
+	std::vector<TrackedUniformRange> mTrackedUniformRanges;
+	std::vector<TrackedUniformRange> mNextTrackedUniformRanges;
 	uint32_t mMarkGeneration = 0;
 	uint32_t mValidationCount = 0;
 	bool mValidationWasEnabled = false;

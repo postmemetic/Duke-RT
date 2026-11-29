@@ -116,7 +116,10 @@ namespace
 void NRIRenderer::BuildSceneMaterialPolicyProduct(
 	const nri_scene::MaterialBridgeData& source,
 	const std::vector<nri_scene::MaterialRowRange>& uniformRanges,
-	std::vector<nri_scene::MaterialData>& output)
+	std::vector<nri_scene::MaterialData>& output,
+	size_t staticCount,
+	size_t persistentCount,
+	bool* outPersistentChanged)
 {
 	PerfAuditScope policyAudit(PerfAuditMetric::MaterialPolicyPrelightNs);
 	NRIMaterialPolicyAuditScope policyCounters;
@@ -137,8 +140,10 @@ void NRIRenderer::BuildSceneMaterialPolicyProduct(
 		NRICpuDetailAuditScope productScope(PerfAuditMetric::MaterialPolicyPrelightProductNs);
 		return mCombinedMaterialProduct.BuildTransformed(source.materials,
 		uniformRanges, output, &context, TransformRow, TransformReference,
-		(bool)nri_ptmaterialrangesvalidate || (bool)nri_ptmaterialpolicyvalidate, context.snapshot != nullptr);
+		(bool)nri_ptmaterialrangesvalidate || (bool)nri_ptmaterialpolicyvalidate, context.snapshot != nullptr,
+		staticCount, persistentCount);
 	}();
+	if (outPersistentChanged != nullptr) *outPersistentChanged = result.persistentChanged;
 	if (context.snapshot != nullptr && !result.fullRebuild && result.copiedRows < source.materials.size())
 	{
 		PerfAuditAdd(PerfAuditMetric::MaterialPolicyOutputRowsReused, source.materials.size() - result.copiedRows);
@@ -159,7 +164,7 @@ NRIMaterialProductPatchResult NRIRenderer::RefreshCombinedMaterialProduct(
 	size_t persistentCount,
 	const std::vector<uint32_t>& deferredIndices,
 	std::vector<nri_scene::MaterialData>& combined,
-	std::vector<nri_scene::MaterialData>& persistent,
+	std::vector<nri_scene::MaterialData>* persistent,
 	std::vector<nri_scene::MaterialData>& dynamic,
 	const std::vector<nri_scene::MaterialRowRange>* uniformRanges)
 {

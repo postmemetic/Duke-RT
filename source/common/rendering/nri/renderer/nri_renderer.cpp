@@ -3230,7 +3230,8 @@ void NRIRenderer::PrintResidentMapChunkRegistryStatus() const
 }
 
 bool NRIRenderer::UploadPersistentVoxelArenaMaterialBuffers(
-	const std::vector<nri_scene::MaterialData>& materials,
+	const nri_scene::MaterialData* materials,
+	size_t materialCount,
 	bool validateActiveMaterialPayloads)
 {
 	if (!mPersistentVoxels.HasValidBatch())
@@ -3282,6 +3283,7 @@ bool NRIRenderer::UploadPersistentVoxelArenaMaterialBuffers(
 	NRIPersistentVoxelMaterialUploadStats uploadStats = {};
 	const bool uploaded = mPersistentVoxels.UploadArenaMaterialBuffers(
 		materials,
+		materialCount,
 		services,
 		mFrameIndex,
 		validateActiveMaterialPayloads,

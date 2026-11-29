@@ -1283,8 +1283,10 @@ bool NRIRenderer::EnsureSceneTextures(
 	const NRISceneTextureFrameReuseInputs* reuseInputs,
 	NRISceneTextureMissPolicy missPolicy,
 	std::vector<uint32_t>* outDeferredMaterialIndices,
-	bool preserveMaterialTextureNamespace)
+	bool preserveMaterialTextureNamespace,
+	bool* outPersistentMaterialsChanged)
 {
+	if (outPersistentMaterialsChanged != nullptr) *outPersistentMaterialsChanged = true;
 	PerfAuditScope auditTextures(PerfAuditMetric::SceneTexturesNs);
 	PerfAuditAdd(PerfAuditMetric::SceneTexturesCalls);
 	Clocker clock(NriPTSceneTextures);
@@ -1548,15 +1550,21 @@ bool NRIRenderer::EnsureSceneTextures(
 	// later pending-texture transparency and every subsequent failure return.
 	NRIStaticFilterMaterialPublication filterPublication(mStaticMapScene.filterCandidateCache,
 		&outGpuMaterials == &mStaticMapScene.gpuMaterials ? &outGpuMaterials : nullptr);
+	const bool isCombinedMaterialCache = &materials == &mSceneMaterialFrameCache.Materials();
+	const size_t trackedStaticCount = isCombinedMaterialCache ? mSceneMaterialFrameCache.StaticMaterialCount() : 0;
+	const size_t trackedPersistentCount = isCombinedMaterialCache ? mSceneMaterialFrameCache.PersistentMaterialCount() : 0;
 	if (useUniformPolicyRanges || (bool)nri_ptmaterialpolicycache)
 	{
 		PerfAuditScope auditProduct(PerfAuditMetric::SceneTexturesMaterialProductNs);
 		static const std::vector<nri_scene::MaterialRowRange> noUniformRanges;
 		BuildSceneMaterialPolicyProduct(*gpuMaterialSource, useUniformPolicyRanges ?
-			mSceneMaterialFrameCache.UniformDefaultRanges() : noUniformRanges, outGpuMaterials);
+			mSceneMaterialFrameCache.UniformDefaultRanges() : noUniformRanges, outGpuMaterials,
+			trackedStaticCount, trackedPersistentCount, outPersistentMaterialsChanged);
 	}
 	else
 	{
+		if (&outGpuMaterials == &mSelectCombinedGpuMaterialScratch)
+			mCombinedMaterialProduct.InvalidateTrackedOutput();
 		{
 			PerfAuditScope auditCopy(PerfAuditMetric::SceneTexturesGpuMaterialCopyNs);
 			outGpuMaterials = gpuMaterialSource->materials;
@@ -1586,6 +1594,9 @@ bool NRIRenderer::EnsureSceneTextures(
 		{
 			PerfAuditScope auditResolve(PerfAuditMetric::SceneTexturesFallbackResolveNs);
 			ResolveSceneMaterialTextureSlots(materials, outGpuMaterials);
+			if (&outGpuMaterials == &mSelectCombinedGpuMaterialScratch)
+				mCombinedMaterialProduct.InvalidateTrackedOutput();
+			if (outPersistentMaterialsChanged != nullptr) *outPersistentMaterialsChanged = true;
 		}
 	}
 	// Includes sky/descriptor residency and pending/overflow material fixups;
@@ -1800,6 +1811,12 @@ bool NRIRenderer::EnsureSceneTextures(
 			}
 			deferredMaterialCount++;
 		}
+		if (deferredMaterialCount > 0)
+		{
+			if (&outGpuMaterials == &mSelectCombinedGpuMaterialScratch)
+				mCombinedMaterialProduct.InvalidateTrackedOutput();
+			if (outPersistentMaterialsChanged != nullptr) *outPersistentMaterialsChanged = true;
+		}
 		if (nri_ptscenestats || ShouldTraceSceneTexturePerf())
 		{
 			Printf(
@@ -1813,6 +1830,9 @@ bool NRIRenderer::EnsureSceneTextures(
 	uint32_t actorOverflowTraceLines = 0;
 	if (!mSceneTextureStableSlotsActive)
 	{
+		if (&outGpuMaterials == &mSelectCombinedGpuMaterialScratch)
+			mCombinedMaterialProduct.InvalidateTrackedOutput();
+		if (outPersistentMaterialsChanged != nullptr) *outPersistentMaterialsChanged = true;
 		for (uint32_t materialIndex = 0; materialIndex < (uint32_t)outGpuMaterials.size(); ++materialIndex)
 		{
 		auto& material = outGpuMaterials[materialIndex];

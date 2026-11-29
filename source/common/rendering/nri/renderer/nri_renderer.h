@@ -2462,7 +2462,7 @@ private:
 	bool EnsurePaletteTexture(const nri_scene::MaterialBridgeData& materials);
 	uint32_t FindSceneTextureCacheIndex(uint64_t key) const;
 	bool EnsureSceneTextureCacheEntry(const nri_scene::TextureUpload& upload, double* outRealizeMs = nullptr);
-	bool EnsureSceneTextures(const nri_scene::SceneView& sceneView, const nri_scene::MaterialBridgeData& materials, std::vector<nri_scene::MaterialData>& outGpuMaterials, bool preserveExistingSky, const char* reason = nullptr, const NRISceneTextureFrameReuseInputs* reuseInputs = nullptr, NRISceneTextureMissPolicy missPolicy = NRISceneTextureMissPolicy::Synchronous, std::vector<uint32_t>* outDeferredMaterialIndices = nullptr, bool preserveMaterialTextureNamespace = false);
+	bool EnsureSceneTextures(const nri_scene::SceneView& sceneView, const nri_scene::MaterialBridgeData& materials, std::vector<nri_scene::MaterialData>& outGpuMaterials, bool preserveExistingSky, const char* reason = nullptr, const NRISceneTextureFrameReuseInputs* reuseInputs = nullptr, NRISceneTextureMissPolicy missPolicy = NRISceneTextureMissPolicy::Synchronous, std::vector<uint32_t>* outDeferredMaterialIndices = nullptr, bool preserveMaterialTextureNamespace = false, bool* outPersistentMaterialsChanged = nullptr);
 	void ResolveSceneMaterialTextureSlots(const nri_scene::MaterialBridgeData& materials, std::vector<nri_scene::MaterialData>& gpuMaterials) const;
 	bool EnsureSkyTexture(const nri_scene::SceneView& sceneView, bool preserveExistingSky);
 	bool EnsureStaticMapScene();
@@ -2546,7 +2546,8 @@ private:
 	bool EnsurePersistentVoxelBatch();
 	void PrepareEnemyMaterialBacking(const NRIPersistentVoxelSettings& settings);
 	bool UploadPersistentVoxelArenaMaterialBuffers(
-		const std::vector<nri_scene::MaterialData>& materials,
+		const nri_scene::MaterialData* materials,
+		size_t materialCount,
 		bool validateActiveMaterialPayloads = false);
 	void InvalidateRuntimeLightSceneData();
 	bool RefreshResidentStaticSceneDataSet();
@@ -2674,14 +2675,17 @@ private:
 		const std::vector<uint32_t>* deferredIndices = nullptr);
 	void BuildSceneMaterialPolicyProduct(const nri_scene::MaterialBridgeData& source,
 		const std::vector<nri_scene::MaterialRowRange>& uniformRanges,
-		std::vector<nri_scene::MaterialData>& output);
+		std::vector<nri_scene::MaterialData>& output,
+		size_t staticCount = 0,
+		size_t persistentCount = 0,
+		bool* outPersistentChanged = nullptr);
 	NRIMaterialProductPatchResult RefreshCombinedMaterialProduct(
 		const nri_scene::MaterialBridgeData& source,
 		size_t staticCount,
 		size_t persistentCount,
 		const std::vector<uint32_t>& deferredIndices,
 		std::vector<nri_scene::MaterialData>& combined,
-		std::vector<nri_scene::MaterialData>& persistent,
+		std::vector<nri_scene::MaterialData>* persistent,
 		std::vector<nri_scene::MaterialData>& dynamic,
 		const std::vector<nri_scene::MaterialRowRange>* uniformRanges = nullptr);
 	uint64_t ComputeChunkActorOverrideHash(const nri_scene::MaterialBridgeData& materials);

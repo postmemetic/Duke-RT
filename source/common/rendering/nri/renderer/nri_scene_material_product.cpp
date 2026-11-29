@@ -23,7 +23,7 @@ NRIMaterialProductPatchResult NRISceneMaterialProduct::Refresh(
 	size_t persistentCount,
 	const std::vector<uint32_t>& deferredIndices,
 	std::vector<nri_scene::MaterialData>& combined,
-	std::vector<nri_scene::MaterialData>& persistent,
+	std::vector<nri_scene::MaterialData>* persistent,
 	std::vector<nri_scene::MaterialData>& dynamic,
 	void* context,
 	TransformRow transformRow,
@@ -41,7 +41,7 @@ NRIMaterialProductPatchResult NRISceneMaterialProduct::Refresh(
 	const size_t dynamicOffset = staticCount + persistentCount;
 	const size_t dynamicCount = base.size() - dynamicOffset;
 	const bool stableLayout = combined.size() == base.size() &&
-		persistent.size() == persistentCount && dynamic.size() == dynamicCount;
+		(persistent == nullptr || persistent->size() == persistentCount) && dynamic.size() == dynamicCount;
 	const bool patch = enabled && !mQuarantined && stableLayout;
 	if (!validate) mValidationCount = 0;
 	if (validate && !mValidationWasEnabled) mValidationCount = 0;
@@ -64,7 +64,14 @@ NRIMaterialProductPatchResult NRISceneMaterialProduct::Refresh(
 	if (patch)
 	{
 		const bool useUniformRanges = uniformRanges != nullptr && NRIValidMaterialUniformRanges(*uniformRanges, base.size());
+		const bool trackedValid = useUniformRanges && deferredIndices.empty() &&
+			mTrackedOutputOwner == &combined && mTrackedOutputSize == base.size();
+		if (!deferredIndices.empty() && &combined == mTrackedOutputOwner)
+		{
+			InvalidateTrackedOutput();
+		}
 		size_t uniformIndex = 0;
+		size_t trackedIndex = 0;
 		bool uniformEvaluated = false;
 		nri_scene::MaterialData uniformCandidate;
 		mDeferredMarks.resize(base.size(), 0);
@@ -83,6 +90,7 @@ NRIMaterialProductPatchResult NRISceneMaterialProduct::Refresh(
 		}
 
 		bool precedingChanged = false;
+		bool untrackedUniformWrite = false;
 		for (size_t index = 0; index < base.size(); ++index)
 		{
 			if (useUniformRanges)
@@ -114,6 +122,52 @@ NRIMaterialProductPatchResult NRISceneMaterialProduct::Refresh(
 				candidate = uniformCandidate;
 				++result.uniformRows;
 				const auto range = (*uniformRanges)[uniformIndex];
+				if (trackedValid && index == range.first && range.count >= 2)
+				{
+					while (trackedIndex < mTrackedUniformRanges.size() && mTrackedUniformRanges[trackedIndex].first < index)
+						++trackedIndex;
+					if (trackedIndex < mTrackedUniformRanges.size() &&
+						mTrackedUniformRanges[trackedIndex].first == index &&
+						mTrackedUniformRanges[trackedIndex].count == range.count)
+					{
+						if (EqualRows(&candidate, &mTrackedUniformRanges[trackedIndex].value, 1))
+						{
+							result.uniformRows += range.count - 1;
+							precedingChanged = false;
+							index += range.count - 1;
+							continue;
+						}
+						std::fill_n(combined.begin() + index, range.count, candidate);
+						mTrackedUniformRanges[trackedIndex].value = candidate;
+						result.changedRows += range.count;
+						result.copiedRows += range.count;
+						if (!precedingChanged) ++result.dirtyRanges;
+						precedingChanged = true;
+						const size_t rangeEnd = index + range.count;
+						if (rangeEnd > dynamicOffset)
+						{
+							const size_t dynStart = std::max(index, dynamicOffset);
+							const size_t dynLen = rangeEnd - dynStart;
+							std::fill_n(dynamic.begin() + (dynStart - dynamicOffset), dynLen, candidate);
+							result.dynamicChanged = true;
+							result.copiedRows += dynLen;
+						}
+						if (persistentCount != 0 && index < dynamicOffset && rangeEnd > staticCount)
+						{
+							const size_t persStart = std::max(index, staticCount);
+							const size_t persLen = std::min(rangeEnd, dynamicOffset) - persStart;
+							if (persistent != nullptr)
+							{
+								std::fill_n(persistent->begin() + (persStart - staticCount), persLen, candidate);
+								result.copiedRows += persLen;
+							}
+							result.persistentChanged = true;
+						}
+						result.uniformRows += range.count - 1;
+						index += range.count - 1;
+						continue;
+					}
+				}
 				if (segmentReuse && index == range.first && range.count >= NRIMaterialSegmentMinimumRows)
 				{
 					const bool observeSegments = detail || result.validationChecked;
@@ -143,6 +197,8 @@ NRIMaterialProductPatchResult NRISceneMaterialProduct::Refresh(
 				continue;
 			}
 			combined[index] = candidate;
+			if (useUniformRanges && uniformIndex < uniformRanges->size() && index >= (*uniformRanges)[uniformIndex].first)
+				untrackedUniformWrite = true;
 			++result.changedRows;
 			++result.copiedRows;
 			if (!precedingChanged) ++result.dirtyRanges;
@@ -155,11 +211,16 @@ NRIMaterialProductPatchResult NRISceneMaterialProduct::Refresh(
 			}
 			else if (index >= staticCount)
 			{
-				persistent[index - staticCount] = candidate;
+				if (persistent != nullptr)
+				{
+					(*persistent)[index - staticCount] = candidate;
+					++result.copiedRows;
+				}
 				result.persistentChanged = true;
-				++result.copiedRows;
 			}
 		}
+		if (untrackedUniformWrite && &combined == mTrackedOutputOwner)
+			InvalidateTrackedOutput();
 		result.changed = result.changedRows != 0;
 		if (result.validationChecked)
 		{
@@ -167,7 +228,7 @@ NRIMaterialProductPatchResult NRISceneMaterialProduct::Refresh(
 			// IEEE float bits. Legacy float equality does not distinguish +/-0.
 			result.validationMismatch =
 				!EqualRows(combined.data(), mReference.data(), base.size()) ||
-				(persistentCount != 0 && !EqualRows(persistent.data(), mReference.data() + staticCount, persistentCount)) ||
+				(persistent != nullptr && persistentCount != 0 && !EqualRows(persistent->data(), mReference.data() + staticCount, persistentCount)) ||
 				(dynamicCount != 0 && !EqualRows(dynamic.data(), mReference.data() + dynamicOffset, dynamicCount));
 			if (result.validationMismatch)
 			{
@@ -179,6 +240,7 @@ NRIMaterialProductPatchResult NRISceneMaterialProduct::Refresh(
 
 	if (result.fullRebuild)
 	{
+		if (&combined == mTrackedOutputOwner) InvalidateTrackedOutput();
 		result.changed = !stableLayout || result.validationMismatch ||
 			!EqualRows(combined.data(), mReference.data(), base.size());
 		if (!patch)
@@ -190,10 +252,14 @@ NRIMaterialProductPatchResult NRISceneMaterialProduct::Refresh(
 		if (result.changed)
 		{
 			combined = mReference;
-			persistent.assign(combined.begin() + staticCount, combined.begin() + dynamicOffset);
+			if (persistent != nullptr)
+			{
+				persistent->assign(combined.begin() + staticCount, combined.begin() + dynamicOffset);
+				result.copiedRows += persistentCount;
+			}
 			dynamic.assign(combined.begin() + dynamicOffset, combined.end());
 			result.changedRows = base.size();
-			result.copiedRows += base.size() + persistentCount + dynamicCount;
+			result.copiedRows += base.size() + dynamicCount;
 			result.persistentChanged = persistentCount != 0;
 			result.dynamicChanged = true;
 			result.dirtyRanges = base.empty() ? 0 : 1;
