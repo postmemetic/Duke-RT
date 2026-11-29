@@ -25,7 +25,8 @@ bool RejectActorSpriteWorkload(uint primitiveFlags, uint traceMask)
 		NRI_TLAS_MASK_EMISSIVE | NRI_TLAS_MASK_DEBUG;
 	// A workload union is admitted if any of its non-primary rays can see the
 	// body. This flag never removes shadow, reflection, GI or debug visibility.
-	return (primitiveFlags & required) == required && (traceMask & NRI_TLAS_MASK_MAIN) != 0u &&
+	return (primitiveFlags & required) == required &&
+		(traceMask & (NRI_TLAS_MASK_MAIN | NRI_TLAS_MASK_UNGATED_MAIN)) != 0u &&
 		(traceMask & secondaryWorkloads) == 0u;
 }
 

@@ -146,46 +146,32 @@ void main(uint3 dispatchThreadId : SV_DispatchThreadID)
 	}
 
 	const uint2 pixelPos = dispatchThreadId.xy;
-	const float3 rawDiffuseSignal = SanitizeColor(UnpackDenoisedRadiance(gComposedInput.Load(int3(pixelPos, 0))));
-	const float3 rawSpecular = SanitizeColor(UnpackDenoisedRadiance(gUpscaledInput.Load(int3(pixelPos, 0))));
-	const float3 filteredDiffuseSignal = SanitizeColor(UnpackDenoisedRadiance(gGuideDiffuseInput.Load(int3(pixelPos, 0))));
-	const float3 filteredSpecular = SanitizeColor(UnpackDenoisedRadiance(gGuideSpecularInput.Load(int3(pixelPos, 0))));
-	const float3 composedDirectLighting = SanitizeColor(gDirectLightingInput.Load(int3(pixelPos, 0)).rgb);
-	const float3 surfaceDirectEmission = SanitizeColor(gDirectEmissionInput.Load(int3(pixelPos, 0)).rgb);
-	const float4 baseColorMetalness = gBaseColorInput.Load(int3(pixelPos, 0));
 	float materialID = 0.0;
 	const float4 unpackedNormalRoughness = NRD_FrontEnd_UnpackNormalAndRoughness(gNormalRoughnessInput[pixelPos], materialID);
-	const float3 normal = unpackedNormalRoughness.xyz;
-	const float roughness = saturate(unpackedNormalRoughness.w);
-	const float metalness = saturate(baseColorMetalness.a);
-	const float3 albedo = SanitizeColor(baseColorMetalness.rgb);
-	const float3 viewDir = normalize(-GeneratePrimaryRay(pixelPos));
-
-	float3 adjustedRawDirectLighting = composedDirectLighting;
-	float3 adjustedFilteredDirectLighting = composedDirectLighting;
-	ApplyShadowAwareDirectLightingCorrection(pixelPos, materialID, false, adjustedRawDirectLighting);
-	ApplyShadowAwareDirectLightingCorrection(pixelPos, materialID, true, adjustedFilteredDirectLighting);
-
-	const float3 filteredComposed = ComposeLighting(pixelPos, filteredDiffuseSignal, filteredSpecular, adjustedFilteredDirectLighting, surfaceDirectEmission, normal, albedo, metalness, roughness, viewDir);
-	const float3 rawComposed = ComposeLighting(pixelPos, rawDiffuseSignal, rawSpecular, adjustedRawDirectLighting, surfaceDirectEmission, normal, albedo, metalness, roughness, viewDir);
 	const bool specialMaterialRawFallback = UseSplitShadowDenoiser() && IsSpecularSpecialMaterial(materialID);
-	float3 composed = specialMaterialRawFallback ? rawComposed : filteredComposed;
 	const uint splitMode = gTraceConstants.ReservedTrace0;
-	if (splitMode != 0u)
-	{
-		const bool leftSide = pixelPos.x * 2u < gTraceConstants.RenderWidth;
-		const bool rawOnLeft = splitMode == 1u;
-		composed = (leftSide == rawOnLeft) ? rawComposed : filteredComposed;
-		if (specialMaterialRawFallback)
-		{
-			composed = rawComposed;
-		}
+	const bool splitDivider = splitMode != 0u && abs((int)pixelPos.x - int(gTraceConstants.RenderWidth / 2u)) <= 1;
+	const bool useRawInputs = specialMaterialRawFallback ||
+		(splitMode != 0u && ((pixelPos.x * 2u < gTraceConstants.RenderWidth) == (splitMode == 1u)));
 
-		const int dividerX = int(gTraceConstants.RenderWidth / 2u);
-		if (abs((int)pixelPos.x - dividerX) <= 1)
-		{
-			composed = 1.0;
-		}
+	float3 composed = 1.0;
+	if (!splitDivider)
+	{
+		const float3 diffuseSignal = SanitizeColor(UnpackDenoisedRadiance(
+			useRawInputs ? gComposedInput.Load(int3(pixelPos, 0)) : gGuideDiffuseInput.Load(int3(pixelPos, 0))));
+		const float3 specularSignal = SanitizeColor(UnpackDenoisedRadiance(
+			useRawInputs ? gUpscaledInput.Load(int3(pixelPos, 0)) : gGuideSpecularInput.Load(int3(pixelPos, 0))));
+		float3 adjustedDirectLighting = SanitizeColor(gDirectLightingInput.Load(int3(pixelPos, 0)).rgb);
+		const float3 surfaceDirectEmission = SanitizeColor(gDirectEmissionInput.Load(int3(pixelPos, 0)).rgb);
+		const float4 baseColorMetalness = gBaseColorInput.Load(int3(pixelPos, 0));
+		const float3 normal = unpackedNormalRoughness.xyz;
+		const float roughness = saturate(unpackedNormalRoughness.w);
+		const float metalness = saturate(baseColorMetalness.a);
+		const float3 albedo = SanitizeColor(baseColorMetalness.rgb);
+		const float3 viewDir = normalize(-GeneratePrimaryRay(pixelPos));
+
+		ApplyShadowAwareDirectLightingCorrection(pixelPos, materialID, !useRawInputs, adjustedDirectLighting);
+		composed = ComposeLighting(pixelPos, diffuseSignal, specularSignal, adjustedDirectLighting, surfaceDirectEmission, normal, albedo, metalness, roughness, viewDir);
 	}
 	// Composition binds the effect layer to the otherwise unused u0 output.
 	// Write transparent black on empty frames so expired sprites cannot persist.

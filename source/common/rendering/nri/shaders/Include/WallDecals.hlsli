@@ -38,13 +38,12 @@ float4 SampleWallDecalColor(WallDecalData decal, float2 uv)
 	return float4(color.rgb * decal.lightLevel, coverage * saturate(decal.alpha));
 }
 
-float4 ApplyWallDecals(HitData hit, float4 receiverColor)
+float4 ApplyWallDecalsWithMaterial(HitData hit, MaterialData receiver, float4 receiverColor)
 {
 	if (!hit.hit || hit.dataSource == SCENE_DATA_SOURCE_PERSISTENT_VOXEL)
 	{
 		return receiverColor;
 	}
-	const MaterialData receiver = GetMaterialData(hit.materialIndex, hit.dataSource);
 	const uint excludedFlags = MATERIAL_FLAG_SPRITE | MATERIAL_FLAG_FLAT |
 		MATERIAL_FLAG_SKY | MATERIAL_FLAG_PORTAL | MATERIAL_FLAG_MIRROR;
 	if (receiver.wallIndex == 0xffffffffu || (receiver.flags & excludedFlags) != 0u)
@@ -99,9 +98,23 @@ float4 ApplyWallDecals(HitData hit, float4 receiverColor)
 	return receiverColor;
 }
 
+float4 ApplyWallDecals(HitData hit, float4 receiverColor)
+{
+	if (!hit.hit || hit.dataSource == SCENE_DATA_SOURCE_PERSISTENT_VOXEL)
+	{
+		return receiverColor;
+	}
+	return ApplyWallDecalsWithMaterial(hit, GetMaterialData(hit.materialIndex, hit.dataSource), receiverColor);
+}
+
 float4 SampleHitBaseColor(HitData hit)
 {
 	return ApplyWallDecals(hit, SampleMaterialBaseColor(hit.materialIndex, hit.dataSource, hit.uv));
+}
+
+float4 SampleHitBaseColorLevelWithMaterial(HitData hit, MaterialData material, float lod)
+{
+	return ApplyWallDecalsWithMaterial(hit, material, SampleMaterialBaseColorLevelWithMaterial(material, hit.uv, lod));
 }
 
 float4 SampleHitBaseColorLevel(HitData hit, float lod)

@@ -740,7 +740,8 @@ bool NRIRenderer::RebuildResidentStaticMapChunkBlases(const std::vector<uint32_t
 				chunk.residentBlasIndexBuffer == mStaticIndexBuffer.buffer &&
 				chunk.residentBlasVertexNum == mStaticMapChunkAtlas.vertexCount &&
 				chunk.residentBlasIndexOffset == expectedIndexOffset &&
-				chunk.residentBlasIndexNum == atlasChunk.indexCount;
+				chunk.residentBlasIndexNum == atlasChunk.indexCount &&
+				chunk.blasSplitOpaquePrimitiveCount == 0u;
 
 			const bool canUpdateResidentBlas =
 				chunk.blasUpdateEligible &&
@@ -833,6 +834,7 @@ bool NRIRenderer::RebuildResidentStaticMapChunkBlases(const std::vector<uint32_t
 				{
 					ScopedPtPerfTimer createPerfTimer(mLastPerfShellTraceStats.runtimeMutationResidentApplyDownstreamBlasCreateMs);
 					RetireResidentAccelerationStructure(chunk.accelerationStructure);
+					RetireResidentAccelerationStructure(chunk.alphaAccelerationStructure);
 					chunk.residentBlasScratchSizeCacheKey = nullptr;
 					chunk.residentBlasBuildScratchSize = 0;
 					chunk.residentBlasUpdateScratchSize = 0;
@@ -841,6 +843,7 @@ bool NRIRenderer::RebuildResidentStaticMapChunkBlases(const std::vector<uint32_t
 					chunk.residentBlasVertexNum = 0;
 					chunk.residentBlasIndexOffset = 0;
 					chunk.residentBlasIndexNum = 0;
+					chunk.blasSplitOpaquePrimitiveCount = 0;
 
 					nri::BottomLevelGeometryDesc geometryDesc = {};
 					geometryDesc.flags = nri::BottomLevelGeometryBits::OPAQUE_GEOMETRY;
