@@ -40,6 +40,7 @@ CVAR(Int, perf_route_smokeframes, 0, 0)
 CVAR(Bool, perf_route_smokemotion, false, 0)
 CVAR(Bool, perf_route_actorcountchange, false, 0)
 CVAR(Bool, perf_route_freshscriptrng, false, 0)
+CVAR(Int, perf_route_screenshot_interval_ticks, 0, 0)
 CUSTOM_CVAR(String, perf_route_next, "", 0)
 {
     const char* name = self;
@@ -104,7 +105,7 @@ Header header{};
 Frame frame{};
 std::array<Command, MaxTicks> commands{};
 uint32_t commandIndex = 0;
-uint64_t frames = 0, ticks = 0, streamHash = HashBasis;
+uint64_t frames = 0, ticks = 0, nextScreenshotTick = 0, streamHash = HashBasis;
 bool loaded = false, ready = false, frameOpen = false, stopRequested = false;
 bool savedSync = false, savedLate = false, frameTimeSet = false;
 std::string routePath, pendingMarker, pendingNextAlias;
@@ -313,7 +314,7 @@ void Start(const char* path, const char* save, bool playback)
         Printf("PERF route: status=invalid reason=open-failed-or-existing-recording path=\"%s\" (recording requires a new file)\n", path);
         return;
     }
-    frames = ticks = 0; streamHash = HashBasis;
+    frames = ticks = nextScreenshotTick = 0; streamHash = HashBasis;
     actorCountException = playback && perf_route_actorcountchange;
     frameOpen = ready = loaded = stopRequested = false;
     pendingMarker.clear();
@@ -608,6 +609,12 @@ void PerfRouteEndPresentation()
         PerfAuditWriteEvent("route_frame", PerfAuditCurrentToken(), audit);
     }
     ticks += frame.ticks; ++frames; frameOpen = false;
+    const int shotInterval = (int)perf_route_screenshot_interval_ticks;
+    if (mode == Mode::Play && shotInterval > 0 && ticks >= nextScreenshotTick)
+    {
+        C_DoCommand("screenshot");
+        nextScreenshotTick = ticks + uint64_t(shotInterval);
+    }
     if (mode == Mode::Record && (stopRequested || ((int)perf_route_smokeframes > 0 && frames >= uint64_t((int)perf_route_smokeframes)))) CompleteRecording();
 }
 bool PerfRouteFilterEvent(event_t* event)
