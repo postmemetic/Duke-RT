@@ -312,7 +312,14 @@ bool ExecuteNRIFrameGraph(
 	const bool useSplitShadowDebugProbe = rawTraceDirectPresent && ptDebugMode >= 21 && ptDebugMode <= 22;
 	const NRIMainUpscalerKind resolvedMainKind = context.mUpscalerService.ResolveMainUpscalerKind(false);
 	const bool compositionConsumesNrd = useCompositionPath && denoise && !NRIIsRayReconstructionMain(resolvedMainKind);
-	const bool hasTranslucentEffects = std::any_of(materials.begin(), materials.end(),
+	// TranslucentEffect is only authored on dynamic overlay surfaces (dataSource == 1).
+	// On resident static/voxel scenes, those materials occupy the final dynamicMaterialCount
+	// rows; scanning only that tail avoids walking hundreds of thousands of voxel rows.
+	const size_t translucentScanBegin =
+		context.mSceneStats.dynamicMaterialCount <= materials.size()
+			? materials.size() - (size_t)context.mSceneStats.dynamicMaterialCount
+			: 0u;
+	const bool hasTranslucentEffects = std::any_of(materials.begin() + translucentScanBegin, materials.end(),
 		[](const nri_scene::MaterialData& material)
 		{
 			return (material.flags & nri_scene::MaterialFlag_TranslucentEffect) != 0u;
