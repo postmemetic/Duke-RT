@@ -69,7 +69,7 @@ float4 ResolveTranslucentEffects(uint2 pixelPos)
 			const SceneInstanceData instance = gSceneInstances[instanceId];
 			// Captured effects are dynamic geometry; persistent voxels and static
 			// map surfaces remain entirely owned by the opaque trace.
-			if (instance.dataSource != 1u) continue;
+			if (GetSceneInstanceDataSource(instance) != 1u) continue;
 			const uint primitiveIndex = instance.primitiveBase + query.CandidatePrimitiveIndex();
 			if (primitiveIndex >= gTraceConstants.DynamicPrimitiveCount) continue;
 			const PrimitiveData primitive = gDynamicPrimitives[primitiveIndex];

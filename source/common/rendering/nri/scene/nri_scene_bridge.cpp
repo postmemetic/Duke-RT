@@ -5659,8 +5659,6 @@ namespace
 			vertex.prevPosition[0] = source.prevPosition[0];
 			vertex.prevPosition[1] = source.prevPosition[1];
 			vertex.prevPosition[2] = source.prevPosition[2];
-			vertex.uv[0] = source.uv[0];
-			vertex.uv[1] = source.uv[1];
 			outSurface.vertices.push_back(vertex);
 		}
 
@@ -5682,17 +5680,26 @@ namespace
 
 			const size_t primitiveIndex = i / 3u;
 			uint8_t localMaterialSlot = 0u;
-			if (primitiveIndex < geometry.primitives.size() &&
-				geometry.primitives[primitiveIndex].materialIndex < VoxelPaletteMaterialSlotCount)
+			if (primitiveIndex < geometry.primitives.size())
 			{
-				localMaterialSlot = (uint8_t)geometry.primitives[primitiveIndex].materialIndex;
-			}
-			else
-			{
-				DecodeVoxelPaletteMaterialSlot(
-					outSurface.vertices[i0].uv[0],
-					outSurface.vertices[i0].uv[1],
-					localMaterialSlot);
+				const PrimitiveData& primitive = geometry.primitives[primitiveIndex];
+				outSurface.vertices[i0].uv[0] = primitive.uv0[0];
+				outSurface.vertices[i0].uv[1] = primitive.uv0[1];
+				outSurface.vertices[i1].uv[0] = primitive.uv1[0];
+				outSurface.vertices[i1].uv[1] = primitive.uv1[1];
+				outSurface.vertices[i2].uv[0] = primitive.uv2[0];
+				outSurface.vertices[i2].uv[1] = primitive.uv2[1];
+				if (primitive.materialIndex < VoxelPaletteMaterialSlotCount)
+				{
+					localMaterialSlot = (uint8_t)primitive.materialIndex;
+				}
+				else
+				{
+					DecodeVoxelPaletteMaterialSlot(
+						primitive.uv0[0],
+						primitive.uv0[1],
+						localMaterialSlot);
+				}
 			}
 			outSurface.primitiveLocalMaterialSlots.push_back(localMaterialSlot);
 		}

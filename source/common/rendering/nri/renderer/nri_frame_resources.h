@@ -66,6 +66,17 @@ struct SceneInstanceData
 	};
 };
 
+static constexpr uint32_t NRI_SCENE_INSTANCE_DATA_SOURCE_MASK = 0x0fffffffu;
+static constexpr uint32_t NRI_SCENE_INSTANCE_FLAG_IDENTITY_CURRENT_TRANSFORM = 0x80000000u;
+static constexpr uint32_t NRI_SCENE_INSTANCE_FLAG_IDENTITY_PREVIOUS_TRANSFORM = 0x40000000u;
+
+inline bool IsIdentitySceneInstanceTransform3x4(const float transform[12])
+{
+	return transform[0] == 1.0f && transform[1] == 0.0f && transform[2] == 0.0f && transform[3] == 0.0f &&
+		transform[4] == 0.0f && transform[5] == 1.0f && transform[6] == 0.0f && transform[7] == 0.0f &&
+		transform[8] == 0.0f && transform[9] == 0.0f && transform[10] == 1.0f && transform[11] == 0.0f;
+}
+
 // Shadow-proxy records deliberately reuse their certified exact primitive and
 // material range. Shadow rays do not gate visibility chunks, leaving this bit
 // available for CPU/readback attribution without changing the shader ABI.

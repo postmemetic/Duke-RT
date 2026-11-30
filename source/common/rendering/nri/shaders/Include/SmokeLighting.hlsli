@@ -36,14 +36,8 @@ struct SmokeSectorLightData
 {
 	float3 ambientColor;
 	float ambientIntensity;
-	float3 hemisphereColor;
 	float hemisphereAmount;
 	float fogAmount;
-	float pulseScale;
-	uint sourceFlags;
-	int paletteIndex;
-	int lotag;
-	int hitag;
 };
 bool SmokeShadowTracingReady()
 {
@@ -132,10 +126,11 @@ bool SmokeAcceptOpaqueCandidate(uint instanceId, uint primitiveIndex, uint trace
 	gSmokeSceneInstances.GetDimensions(count, stride);
 	if (instanceId >= count) return true;
 	const SceneInstanceData instance = gSmokeSceneInstances[instanceId];
-	if (instance.dataSource != NRI_SMOKE_SCENE_DATA_SOURCE_DYNAMIC) return true;
-	const PrimitiveData primitive = SmokeGetPrimitive(instance.dataSource, instance.primitiveBase + primitiveIndex);
+	const uint dataSource = GetSceneInstanceDataSource(instance);
+	if (dataSource != NRI_SMOKE_SCENE_DATA_SOURCE_DYNAMIC) return true;
+	const PrimitiveData primitive = SmokeGetPrimitive(dataSource, instance.primitiveBase + primitiveIndex);
 	if (RejectActorSpriteWorkload(primitive.flags, traceMask)) return false;
-	const MaterialData material = SmokeGetMaterial(instance.dataSource, SmokeResolveMaterialIndex(instance, primitive));
+	const MaterialData material = SmokeGetMaterial(dataSource, SmokeResolveMaterialIndex(instance, primitive));
 	return (material.flags & MATERIAL_FLAG_TRANSLUCENT_EFFECT) == 0u;
 }
 
@@ -163,14 +158,15 @@ SmokeIndirectHit SmokeTraceIndirectClosest(float3 origin, float3 direction, floa
 	if (instanceIndex >= instanceCount)
 		return result;
 	const SceneInstanceData instanceData = gSmokeSceneInstances[instanceIndex];
+	const uint instanceDataSource = GetSceneInstanceDataSource(instanceData);
 	const uint primitiveIndex = instanceData.primitiveBase + query.CommittedPrimitiveIndex();
-	const PrimitiveData primitive = SmokeGetPrimitive(instanceData.dataSource, primitiveIndex);
+	const PrimitiveData primitive = SmokeGetPrimitive(instanceDataSource, primitiveIndex);
 	const uint materialIndex = SmokeResolveMaterialIndex(instanceData, primitive);
-	const MaterialData material = SmokeGetMaterial(instanceData.dataSource, materialIndex);
+	const MaterialData material = SmokeGetMaterial(instanceDataSource, materialIndex);
 	const float2 bary = query.CommittedTriangleBarycentrics();
 	const float3 weights = float3(1.0 - bary.x - bary.y, bary.x, bary.y);
 	result.instanceValid = 1u;
-	result.dataSource = instanceData.dataSource;
+	result.dataSource = instanceDataSource;
 	result.primitiveIndex = primitiveIndex;
 	result.sectorIndex = material.sectorIndex;
 	result.materialFlags = material.flags;
@@ -283,6 +279,10 @@ uint SmokeResolveMaterialIndex(SceneInstanceData instanceData, PrimitiveData pri
 
 float3 SmokeTransformNormal(SceneInstanceData instanceData, float3 localNormal)
 {
+	if (HasIdentitySceneInstanceTransform(instanceData, false))
+	{
+		return normalize(localNormal);
+	}
 	const float3 transformed = float3(
 		dot(instanceData.currentTransformRow0.xyz, localNormal),
 		dot(instanceData.currentTransformRow1.xyz, localNormal),
@@ -406,10 +406,11 @@ bool SmokePointLightVisibleFilteredBiasedWithBlocker(
 				return false;
 			}
 			const SceneInstanceData instanceData = gSmokeSceneInstances[instanceId];
+			const uint instanceDataSource = GetSceneInstanceDataSource(instanceData);
 			const uint primitiveIndex = instanceData.primitiveBase + query.CommittedPrimitiveIndex();
-			const PrimitiveData primitive = SmokeGetPrimitive(instanceData.dataSource, primitiveIndex);
+			const PrimitiveData primitive = SmokeGetPrimitive(instanceDataSource, primitiveIndex);
 			const uint materialIndex = SmokeResolveMaterialIndex(instanceData, primitive);
-			const MaterialData material = SmokeGetMaterial(instanceData.dataSource, materialIndex);
+			const MaterialData material = SmokeGetMaterial(instanceDataSource, materialIndex);
 			const float hitDistance = query.CommittedRayT();
 			if ((primitive.flags & PRIMITIVE_FLAG_REFLECTION_ONLY) != 0u)
 			{
@@ -455,7 +456,7 @@ bool SmokePointLightVisibleFilteredBiasedWithBlocker(
 			stats.acceptedBlockers++;
 			blocker.Valid = 1u;
 			blocker.InstanceId = instanceId;
-			blocker.DataSource = instanceData.dataSource;
+			blocker.DataSource = instanceDataSource;
 			blocker.PrimitiveIndex = primitiveIndex;
 			blocker.MaterialIndex = materialIndex;
 			blocker.Distance = hitDistance;
@@ -587,9 +588,10 @@ bool SmokePointLightVisibleBiasedWithBlocker(
 			if (blocker.InstanceId < sceneInstanceCount)
 			{
 				const SceneInstanceData instanceData = gSmokeSceneInstances[blocker.InstanceId];
+				const uint instanceDataSource = GetSceneInstanceDataSource(instanceData);
 				const uint primitiveIndex = instanceData.primitiveBase + query.CommittedPrimitiveIndex();
-				const PrimitiveData primitive = SmokeGetPrimitive(instanceData.dataSource, primitiveIndex);
-				blocker.DataSource = instanceData.dataSource;
+				const PrimitiveData primitive = SmokeGetPrimitive(instanceDataSource, primitiveIndex);
+				blocker.DataSource = instanceDataSource;
 				blocker.PrimitiveIndex = primitiveIndex;
 				blocker.MaterialIndex = SmokeResolveMaterialIndex(instanceData, primitive);
 			}
@@ -817,6 +819,10 @@ uint SmokeSampleEmissivePrimitive(inout uint randomState)
 
 float3 SmokeTransformPoint(SceneInstanceData instanceData, float3 localPosition)
 {
+	if (HasIdentitySceneInstanceTransform(instanceData, false))
+	{
+		return localPosition;
+	}
 	const float4 p = float4(localPosition, 1.0);
 	return float3(
 		dot(instanceData.currentTransformRow0, p),
@@ -855,7 +861,7 @@ bool SmokeSamplePointOnEmissive(
 			!VoxelPrimitiveRangeFits(gSmokePersistentPrimitives, gSmokeVoxelPagePrimitives, candidate.primitiveIndex, candidate.primitiveCount))
 			return false;
 		instanceData = gSmokeSceneInstances[candidate.sceneInstanceIndex];
-		if (instanceData.dataSource != NRI_SMOKE_SCENE_DATA_SOURCE_PERSISTENT_VOXEL ||
+		if (GetSceneInstanceDataSource(instanceData) != NRI_SMOKE_SCENE_DATA_SOURCE_PERSISTENT_VOXEL ||
 			instanceData.primitiveBase != candidate.primitiveIndex ||
 			instanceData.metadata0 != candidate.occurrenceKeyLo ||
 			instanceData.metadata1 != candidate.occurrenceKeyHi ||

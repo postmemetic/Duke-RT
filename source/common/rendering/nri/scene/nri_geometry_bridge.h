@@ -16,9 +16,8 @@ struct SceneVertex
 {
 	float position[3] = {};
 	float prevPosition[3] = {};
-	float uv[2] = {};
 };
-static_assert(sizeof(SceneVertex) == 32, "SceneVertex must match Shared.hlsli.");
+static_assert(sizeof(SceneVertex) == 24, "SceneVertex must match EmissiveLightContracts.hlsli.");
 
 struct PrimitiveData
 {

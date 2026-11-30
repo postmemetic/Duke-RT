@@ -4464,15 +4464,9 @@ void SceneLightSystem::BuildSectorLightingUpload(
 		const auto& source = registry.sectors[sectorIndex];
 		auto& target = outSectors[sectorIndex];
 		Copy3f(source.ambientColor, target.ambientColor);
-		Copy3f(source.ambientColor, target.hemisphereColor);
 		target.ambientIntensity = source.ambientIntensity * sectorLightMultiplier;
 		target.hemisphereAmount = source.hemisphereAmount * sectorLightMultiplier;
 		target.fogAmount = source.fogAmount * sectorLightMultiplier;
-		target.pulseScale = source.pulseScale;
-		target.sourceFlags = source.sourceFlags;
-		target.paletteIndex = source.paletteIndex;
-		target.lotag = source.lotag;
-		target.hitag = source.hitag;
 	}
 }
 

@@ -104,15 +104,10 @@ struct NRISectorLightGpuData
 {
 	float ambientColor[3] = {};
 	float ambientIntensity = 0.0f;
-	float hemisphereColor[3] = {};
 	float hemisphereAmount = 0.0f;
 	float fogAmount = 0.0f;
-	float pulseScale = 1.0f;
-	uint32_t sourceFlags = 0;
-	int32_t paletteIndex = -1;
-	int32_t lotag = 0;
-	int32_t hitag = 0;
 };
+static_assert(sizeof(NRISectorLightGpuData) == 24, "Sector light CPU/GPU layout must remain 24 bytes");
 
 struct NRISectorLightingBoundState
 {

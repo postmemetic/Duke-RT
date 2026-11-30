@@ -164,14 +164,15 @@ public:
 					{
 						if (primitive.indices[corner] >= scene.geometry.vertices.size()) { ++invalidGeometry; continue; }
 						const auto& vertex = scene.geometry.vertices[primitive.indices[corner]];
+						const float* cornerUv = corner == 0u ? primitive.uv0 : (corner == 1u ? primitive.uv1 : primitive.uv2);
 						Hash(geometryHash, vertex.position, sizeof(vertex.position));
-						Hash(geometryHash, vertex.uv, sizeof(vertex.uv));
+						Hash(geometryHash, cornerUv, sizeof(primitive.uv0));
 						Hash(row.hash, vertex.position, sizeof(vertex.position));
-						Hash(row.hash, vertex.uv, sizeof(vertex.uv));
+						Hash(row.hash, cornerUv, sizeof(primitive.uv0));
 						for (uint32_t axis = 0; axis < 3; ++axis)
 						{ row.minimum[axis] = std::min(row.minimum[axis], vertex.position[axis]); row.maximum[axis] = std::max(row.maximum[axis], vertex.position[axis]); }
 						for (uint32_t axis = 0; axis < 2; ++axis)
-						{ row.uvMinimum[axis] = std::min(row.uvMinimum[axis], vertex.uv[axis]); row.uvMaximum[axis] = std::max(row.uvMaximum[axis], vertex.uv[axis]); }
+						{ row.uvMinimum[axis] = std::min(row.uvMinimum[axis], cornerUv[axis]); row.uvMaximum[axis] = std::max(row.uvMaximum[axis], cornerUv[axis]); }
 					}
 				}
 			}

@@ -2908,11 +2908,25 @@ bool NRISceneUploadManager::UpdateSceneDataSet(
 		sceneInstanceBuffer.shaderView == nullptr;
 	if (sceneInstanceNeedsUpload)
 	{
+		renderer.mSceneInstanceUploadScratch = sceneInstances;
+		for (SceneInstanceData& instance : renderer.mSceneInstanceUploadScratch)
+		{
+			uint32_t encodedSource = instance.dataSource & NRI_SCENE_INSTANCE_DATA_SOURCE_MASK;
+			if (IsIdentitySceneInstanceTransform3x4(instance.currentTransform))
+			{
+				encodedSource |= NRI_SCENE_INSTANCE_FLAG_IDENTITY_CURRENT_TRANSFORM;
+			}
+			if (IsIdentitySceneInstanceTransform3x4(instance.previousTransform))
+			{
+				encodedSource |= NRI_SCENE_INSTANCE_FLAG_IDENTITY_PREVIOUS_TRANSFORM;
+			}
+			instance.dataSource = encodedSource;
+		}
 		if (!ensureSceneDataBatched(
 			sceneInstanceBuffer,
 			sceneInstanceStats,
 			"scene_instance",
-			sceneInstances.data(),
+			renderer.mSceneInstanceUploadScratch.data(),
 			sceneInstanceSize,
 			sizeof(SceneInstanceData),
 			nri::BufferUsageBits::SHADER_RESOURCE,

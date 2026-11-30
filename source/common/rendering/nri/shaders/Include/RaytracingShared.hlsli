@@ -553,6 +553,10 @@ SceneInstanceData GetSceneInstanceData(uint instanceId)
 
 float3 TransformSceneInstancePoint(SceneInstanceData instanceData, float3 localPosition, bool previous)
 {
+	if (HasIdentitySceneInstanceTransform(instanceData, previous))
+	{
+		return localPosition;
+	}
 	const float4 row0 = previous ? instanceData.previousTransformRow0 : instanceData.currentTransformRow0;
 	const float4 row1 = previous ? instanceData.previousTransformRow1 : instanceData.currentTransformRow1;
 	const float4 row2 = previous ? instanceData.previousTransformRow2 : instanceData.currentTransformRow2;
@@ -562,6 +566,10 @@ float3 TransformSceneInstancePoint(SceneInstanceData instanceData, float3 localP
 
 float3 TransformSceneInstanceVector(SceneInstanceData instanceData, float3 localVector, bool previous)
 {
+	if (HasIdentitySceneInstanceTransform(instanceData, previous))
+	{
+		return localVector;
+	}
 	const float4 row0 = previous ? instanceData.previousTransformRow0 : instanceData.currentTransformRow0;
 	const float4 row1 = previous ? instanceData.previousTransformRow1 : instanceData.currentTransformRow1;
 	const float4 row2 = previous ? instanceData.previousTransformRow2 : instanceData.currentTransformRow2;
@@ -570,6 +578,10 @@ float3 TransformSceneInstanceVector(SceneInstanceData instanceData, float3 local
 
 float3 TransformSceneInstanceNormal(SceneInstanceData instanceData, float3 localNormal, bool previous)
 {
+	if (HasIdentitySceneInstanceTransform(instanceData, previous))
+	{
+		return normalize(localNormal);
+	}
 	const float3 transformed = TransformSceneInstanceVector(instanceData, localNormal, previous);
 	return dot(transformed, transformed) > 1e-8 ? normalize(transformed) : normalize(localNormal);
 }
@@ -2351,7 +2363,7 @@ uint ResolvePrimitiveMaterialIndex(SceneInstanceData instanceData, PrimitiveData
 
 uint ResolveVisibilityChunk(SceneInstanceData instanceData, PrimitiveData primitive)
 {
-	if (instanceData.dataSource == SCENE_DATA_SOURCE_PERSISTENT_VOXEL)
+	if (GetSceneInstanceDataSource(instanceData) == SCENE_DATA_SOURCE_PERSISTENT_VOXEL)
 	{
 		return instanceData.visibilityChunk;
 	}
@@ -2693,27 +2705,28 @@ bool TraceClosestSurfaceRoute(float3 startOrigin, float3 direction, float maxDis
 
 				const uint candidateInstanceId = rayQuery.CandidateInstanceID();
 				const SceneInstanceData candidateInstance = GetSceneInstanceData(candidateInstanceId);
+				const uint candidateDataSource = GetSceneInstanceDataSource(candidateInstance);
 				const uint candidatePrimitiveQueryIndex = rayQuery.CandidatePrimitiveIndex();
 				const uint candidatePrimitiveIndex = ResolvePrimitiveIndex(
 					candidateInstance,
 					candidatePrimitiveQueryIndex);
 				const PrimitiveData candidatePrimitive = GetPrimitiveData(
-					candidateInstance.dataSource,
+					candidateDataSource,
 					candidatePrimitiveIndex);
 				// Retain only these candidate-local scalars for the static gate.
 				// MaterialData stays confined to the existing filtering scope.
 				uint candidateMaterialIndex = 0xffffffffu;
 				uint candidateMaterialFlags = 0u;
-				if (candidateInstance.dataSource == SCENE_DATA_SOURCE_STATIC ||
-					candidateInstance.dataSource == SCENE_DATA_SOURCE_DYNAMIC ||
-					candidateInstance.dataSource == SCENE_DATA_SOURCE_PERSISTENT_VOXEL)
+				if (candidateDataSource == SCENE_DATA_SOURCE_STATIC ||
+					candidateDataSource == SCENE_DATA_SOURCE_DYNAMIC ||
+					candidateDataSource == SCENE_DATA_SOURCE_PERSISTENT_VOXEL)
 				{
 					candidateMaterialIndex = ResolvePrimitiveMaterialIndex(
 						candidateInstance,
 						candidatePrimitive);
 					const MaterialData candidateMaterial = GetMaterialData(
 						candidateMaterialIndex,
-						candidateInstance.dataSource);
+						candidateDataSource);
 					candidateMaterialFlags = candidateMaterial.flags;
 					const bool candidateReflectionOnly = IsReflectionOnlyPrimitive(candidatePrimitive);
 					const bool candidateOneWay = (candidateMaterial.flags & MATERIAL_FLAG_ONE_WAY) != 0u;
@@ -2731,12 +2744,12 @@ bool TraceClosestSurfaceRoute(float3 startOrigin, float3 direction, float maxDis
 							TRACE_STAT_REJECT_STATIC,
 							TRACE_STAT_REJECT_DYNAMIC,
 							TRACE_STAT_REJECT_VOXEL,
-							candidateInstance.dataSource);
+							candidateDataSource);
 						TraceShaderStatAdd(TRACE_STAT_FILTER_REFLECTION_IGNORES, 1u);
 						continue;
 					}
 					if (gateVisibleChunks &&
-						candidateInstance.dataSource != SCENE_DATA_SOURCE_PERSISTENT_VOXEL &&
+						candidateDataSource != SCENE_DATA_SOURCE_PERSISTENT_VOXEL &&
 						(candidatePrimitive.flags & PRIMITIVE_FLAG_ACTOR_SPRITE_FALLBACK) == 0u &&
 						!candidateReflectionOnly &&
 						!IsVisibleChunk(ResolveVisibilityChunk(candidateInstance, candidatePrimitive)))
@@ -2748,7 +2761,7 @@ bool TraceClosestSurfaceRoute(float3 startOrigin, float3 direction, float maxDis
 							TRACE_STAT_REJECT_STATIC,
 							TRACE_STAT_REJECT_DYNAMIC,
 							TRACE_STAT_REJECT_VOXEL,
-							candidateInstance.dataSource);
+							candidateDataSource);
 						continue;
 					}
 
@@ -2767,7 +2780,7 @@ bool TraceClosestSurfaceRoute(float3 startOrigin, float3 direction, float maxDis
 								TRACE_STAT_REJECT_STATIC,
 								TRACE_STAT_REJECT_DYNAMIC,
 								TRACE_STAT_REJECT_VOXEL,
-								candidateInstance.dataSource);
+								candidateDataSource);
 							continue;
 						}
 					}
@@ -2781,7 +2794,7 @@ bool TraceClosestSurfaceRoute(float3 startOrigin, float3 direction, float maxDis
 							TRACE_STAT_REJECT_STATIC,
 							TRACE_STAT_REJECT_DYNAMIC,
 							TRACE_STAT_REJECT_VOXEL,
-							candidateInstance.dataSource);
+							candidateDataSource);
 						continue;
 					}
 
@@ -2807,12 +2820,12 @@ bool TraceClosestSurfaceRoute(float3 startOrigin, float3 direction, float maxDis
 								TRACE_STAT_REJECT_STATIC,
 								TRACE_STAT_REJECT_DYNAMIC,
 								TRACE_STAT_REJECT_VOXEL,
-								candidateInstance.dataSource);
+								candidateDataSource);
 							continue;
 						}
 					}
 
-					if (candidateInstance.dataSource != SCENE_DATA_SOURCE_STATIC)
+					if (candidateDataSource != SCENE_DATA_SOURCE_STATIC)
 					{
 						if (!candidateReflectionOnly && !candidateOneWay && !candidateNoShadow && !candidateAlpha)
 						{
@@ -2823,7 +2836,7 @@ bool TraceClosestSurfaceRoute(float3 startOrigin, float3 direction, float maxDis
 						continue;
 					}
 				}
-				if (candidateInstance.dataSource != SCENE_DATA_SOURCE_STATIC ||
+				if (candidateDataSource != SCENE_DATA_SOURCE_STATIC ||
 					!spatialAbsenceGateActive || !spatialCandidatePayloadValid)
 				{
 					rayQuery.CommitNonOpaqueTriangleHit();
@@ -2914,7 +2927,7 @@ bool TraceClosestSurfaceRoute(float3 startOrigin, float3 direction, float maxDis
 						TRACE_STAT_REJECT_STATIC,
 						TRACE_STAT_REJECT_DYNAMIC,
 						TRACE_STAT_REJECT_VOXEL,
-						candidateInstance.dataSource);
+						candidateDataSource);
 					continue;
 				}
 
@@ -2977,8 +2990,9 @@ bool TraceClosestSurfaceRoute(float3 startOrigin, float3 direction, float maxDis
 		TraceShaderStatInstance(TRACE_STAT_INSTANCE_COMMITTED_BASE, TRACE_STAT_INSTANCE_COMMITTED_OVERFLOW, committedInstanceId);
 		TraceShaderStatInstanceKind(statsKind, committedInstanceId);
 		const SceneInstanceData instanceData = GetSceneInstanceData(committedInstanceId);
+		const uint instanceDataSource = GetSceneInstanceDataSource(instanceData);
 		const uint primitiveIndex = ResolvePrimitiveIndex(instanceData, committedPrimitiveQueryIndex);
-		const PrimitiveData primitive = GetPrimitiveData(instanceData.dataSource, primitiveIndex);
+		const PrimitiveData primitive = GetPrimitiveData(instanceDataSource, primitiveIndex);
 		const uint materialIndex = ResolvePrimitiveMaterialIndex(instanceData, primitive);
 		const bool reflectionOnlyPrimitive = IsReflectionOnlyPrimitive(primitive);
 		if (RejectScenePrimitiveWorkload(primitive.flags, traceMask, allowReflectionOnlySurfaces))
@@ -2987,7 +3001,7 @@ bool TraceClosestSurfaceRoute(float3 startOrigin, float3 direction, float maxDis
 			TraceShaderStatMax(TRACE_STAT_MAX_SKIP, skipCount + 1u);
 			TraceShaderStatAdd(TRACE_STAT_REJECT_REFLECTION, 1u);
 			TracePerfAuditRayAdd(statsKind, 6u);
-			TraceShaderStatSource(TRACE_STAT_REJECT_STATIC, TRACE_STAT_REJECT_DYNAMIC, TRACE_STAT_REJECT_VOXEL, instanceData.dataSource);
+			TraceShaderStatSource(TRACE_STAT_REJECT_STATIC, TRACE_STAT_REJECT_DYNAMIC, TRACE_STAT_REJECT_VOXEL, instanceDataSource);
 			accumulatedDistance = useAcceptFirstHit ? 0.0 : committedDistance;
 			useAcceptFirstHit = false;
 			TraceShaderStatAdd(TRACE_STAT_FILTER_POSTCOMMIT_RESTARTS, 1u);
@@ -2999,7 +3013,7 @@ bool TraceClosestSurfaceRoute(float3 startOrigin, float3 direction, float maxDis
 		// 360 actor-occurrence gate below. They remain fail-open for the ordinary
 		// per-view visible-chunk gate so off-screen/occluded actor residency and
 		// indirect transport retain their original behavior.
-		const bool actorSpatialOwner = instanceData.dataSource == SCENE_DATA_SOURCE_PERSISTENT_VOXEL ||
+		const bool actorSpatialOwner = instanceDataSource == SCENE_DATA_SOURCE_PERSISTENT_VOXEL ||
 			(primitive.flags & PRIMITIVE_FLAG_ACTOR_SPRITE_FALLBACK) != 0u;
 		if (gateVisibleChunks && !actorSpatialOwner &&
 			!reflectionOnlyPrimitive && !IsVisibleChunk(ResolveVisibilityChunk(instanceData, primitive)))
@@ -3008,7 +3022,7 @@ bool TraceClosestSurfaceRoute(float3 startOrigin, float3 direction, float maxDis
 			TraceShaderStatMax(TRACE_STAT_MAX_SKIP, skipCount + 1u);
 			TraceShaderStatAdd(TRACE_STAT_REJECT_VISIBLE, 1u);
 			TracePerfAuditRayAdd(statsKind, 6u);
-			TraceShaderStatSource(TRACE_STAT_REJECT_STATIC, TRACE_STAT_REJECT_DYNAMIC, TRACE_STAT_REJECT_VOXEL, instanceData.dataSource);
+			TraceShaderStatSource(TRACE_STAT_REJECT_STATIC, TRACE_STAT_REJECT_DYNAMIC, TRACE_STAT_REJECT_VOXEL, instanceDataSource);
 			accumulatedDistance = useAcceptFirstHit ? 0.0 : committedDistance;
 			useAcceptFirstHit = false;
 			TraceShaderStatAdd(TRACE_STAT_FILTER_POSTCOMMIT_RESTARTS, 1u);
@@ -3064,7 +3078,7 @@ bool TraceClosestSurfaceRoute(float3 startOrigin, float3 direction, float maxDis
 		uint4 committedTypedChunk = 0u;
 		#endif
 		if (!committedSpatialOutcomeKnown && spatialAbsenceGateActive && !spatialProbeRay &&
-			spatialCandidatePayloadValid && instanceData.dataSource == SCENE_DATA_SOURCE_STATIC)
+			spatialCandidatePayloadValid && instanceDataSource == SCENE_DATA_SOURCE_STATIC)
 		{
 			bool certifiedNegativeChunk = false;
 			if (visibilityChunk < spatialCandidateChunkCount)
@@ -3106,10 +3120,10 @@ bool TraceClosestSurfaceRoute(float3 startOrigin, float3 direction, float maxDis
 		uint matchedPositiveChunk = 0xffffffffu;
 		uint spatialCandidateMaterialFlags = 0xffffffffu;
 		SpatialFootprintProbeDetails footprintProbeDetails = EmptySpatialFootprintProbeDetails();
-		if (!committedSpatialOutcomeKnown && instanceData.dataSource == SCENE_DATA_SOURCE_STATIC &&
+		if (!committedSpatialOutcomeKnown && instanceDataSource == SCENE_DATA_SOURCE_STATIC &&
 			(spatialAbsenceGateActive || probeCandidate))
 		{
-			spatialCandidateMaterialFlags = GetMaterialData(materialIndex, instanceData.dataSource).flags;
+			spatialCandidateMaterialFlags = GetMaterialData(materialIndex, instanceDataSource).flags;
 			const bool exactNegativeSurfaceMembership =
 				(spatialCandidateMaterialFlags & (MATERIAL_FLAG_FLAT | MATERIAL_FLAG_SPRITE)) == 0u;
 #if NRI_SHADER_DIAGNOSTICS
@@ -3157,7 +3171,7 @@ bool TraceClosestSurfaceRoute(float3 startOrigin, float3 direction, float maxDis
 			if (RecordSpatialAbsenceProbeCandidate(
 				statsKind,
 				spatialOutcome,
-				instanceData.dataSource,
+				instanceDataSource,
 				committedInstanceId,
 				primitiveIndex,
 				visibilityChunk,
@@ -3179,7 +3193,7 @@ bool TraceClosestSurfaceRoute(float3 startOrigin, float3 direction, float maxDis
 #endif
 			TraceShaderStatAdd(TRACE_STAT_FILTER_SKIPS, 1u);
 			TraceShaderStatMax(TRACE_STAT_MAX_SKIP, skipCount + 1u);
-			TraceShaderStatSource(TRACE_STAT_REJECT_STATIC, TRACE_STAT_REJECT_DYNAMIC, TRACE_STAT_REJECT_VOXEL, instanceData.dataSource);
+			TraceShaderStatSource(TRACE_STAT_REJECT_STATIC, TRACE_STAT_REJECT_DYNAMIC, TRACE_STAT_REJECT_VOXEL, instanceDataSource);
 			accumulatedDistance = useAcceptFirstHit ? 0.0 : committedDistance;
 			useAcceptFirstHit = false;
 			TraceShaderStatAdd(TRACE_STAT_FILTER_POSTCOMMIT_RESTARTS, 1u);
@@ -3187,13 +3201,13 @@ bool TraceClosestSurfaceRoute(float3 startOrigin, float3 direction, float maxDis
 			continue;
 		}
 
-		if (gateVisibleChunks && ShouldRejectHiddenStaticFlat(materialIndex, instanceData.dataSource, primitive))
+		if (gateVisibleChunks && ShouldRejectHiddenStaticFlat(materialIndex, instanceDataSource, primitive))
 		{
 			TraceShaderStatAdd(TRACE_STAT_FILTER_SKIPS, 1u);
 			TraceShaderStatMax(TRACE_STAT_MAX_SKIP, skipCount + 1u);
 			TraceShaderStatAdd(TRACE_STAT_REJECT_HIDDEN_FLAT, 1u);
 			TracePerfAuditRayAdd(statsKind, 6u);
-			TraceShaderStatSource(TRACE_STAT_REJECT_STATIC, TRACE_STAT_REJECT_DYNAMIC, TRACE_STAT_REJECT_VOXEL, instanceData.dataSource);
+			TraceShaderStatSource(TRACE_STAT_REJECT_STATIC, TRACE_STAT_REJECT_DYNAMIC, TRACE_STAT_REJECT_VOXEL, instanceDataSource);
 			accumulatedDistance = useAcceptFirstHit ? 0.0 : committedDistance;
 			useAcceptFirstHit = false;
 			TraceShaderStatAdd(TRACE_STAT_FILTER_POSTCOMMIT_RESTARTS, 1u);
@@ -3201,7 +3215,7 @@ bool TraceClosestSurfaceRoute(float3 startOrigin, float3 direction, float maxDis
 			continue;
 		}
 
-		const MaterialData committedMaterial = GetMaterialData(materialIndex, instanceData.dataSource);
+		const MaterialData committedMaterial = GetMaterialData(materialIndex, instanceDataSource);
 		if ((committedMaterial.flags & MATERIAL_FLAG_ONE_WAY) != 0)
 		{
 			const float3 geometricNormal = TransformSceneInstanceNormal(instanceData, primitive.normal, false);
@@ -3211,7 +3225,7 @@ bool TraceClosestSurfaceRoute(float3 startOrigin, float3 direction, float maxDis
 				TraceShaderStatMax(TRACE_STAT_MAX_SKIP, skipCount + 1u);
 				TraceShaderStatAdd(TRACE_STAT_REJECT_ONEWAY, 1u);
 				TracePerfAuditRayAdd(statsKind, 6u);
-				TraceShaderStatSource(TRACE_STAT_REJECT_STATIC, TRACE_STAT_REJECT_DYNAMIC, TRACE_STAT_REJECT_VOXEL, instanceData.dataSource);
+				TraceShaderStatSource(TRACE_STAT_REJECT_STATIC, TRACE_STAT_REJECT_DYNAMIC, TRACE_STAT_REJECT_VOXEL, instanceDataSource);
 				accumulatedDistance = useAcceptFirstHit ? 0.0 : committedDistance;
 				useAcceptFirstHit = false;
 				TraceShaderStatAdd(TRACE_STAT_FILTER_POSTCOMMIT_RESTARTS, 1u);
@@ -3228,7 +3242,7 @@ bool TraceClosestSurfaceRoute(float3 startOrigin, float3 direction, float maxDis
 			TraceShaderStatMax(TRACE_STAT_MAX_SKIP, skipCount + 1u);
 			TraceShaderStatAdd(TRACE_STAT_REJECT_NO_SHADOW, 1u);
 			TracePerfAuditRayAdd(statsKind, 4u);
-			TraceShaderStatSource(TRACE_STAT_REJECT_STATIC, TRACE_STAT_REJECT_DYNAMIC, TRACE_STAT_REJECT_VOXEL, instanceData.dataSource);
+			TraceShaderStatSource(TRACE_STAT_REJECT_STATIC, TRACE_STAT_REJECT_DYNAMIC, TRACE_STAT_REJECT_VOXEL, instanceDataSource);
 			accumulatedDistance = useAcceptFirstHit ? 0.0 : committedDistance;
 			useAcceptFirstHit = false;
 			TraceShaderStatAdd(TRACE_STAT_FILTER_POSTCOMMIT_RESTARTS, 1u);
@@ -3245,7 +3259,7 @@ bool TraceClosestSurfaceRoute(float3 startOrigin, float3 direction, float maxDis
 			TraceShaderStatMax(TRACE_STAT_MAX_SKIP, skipCount + 1u);
 			TraceShaderStatAdd(TRACE_STAT_REJECT_TRANSPARENT, 1u);
 			TracePerfAuditRayAdd(statsKind, 5u);
-			TraceShaderStatSource(TRACE_STAT_REJECT_STATIC, TRACE_STAT_REJECT_DYNAMIC, TRACE_STAT_REJECT_VOXEL, instanceData.dataSource);
+			TraceShaderStatSource(TRACE_STAT_REJECT_STATIC, TRACE_STAT_REJECT_DYNAMIC, TRACE_STAT_REJECT_VOXEL, instanceDataSource);
 			accumulatedDistance = useAcceptFirstHit ? 0.0 : committedDistance;
 			useAcceptFirstHit = false;
 			TraceShaderStatAdd(TRACE_STAT_FILTER_POSTCOMMIT_RESTARTS, 1u);
@@ -3256,7 +3270,7 @@ bool TraceClosestSurfaceRoute(float3 startOrigin, float3 direction, float maxDis
 		if (visibilityOnly)
 		{
 			hitData.hit = true;
-			TraceShaderStatSource(TRACE_STAT_ACCEPT_STATIC, TRACE_STAT_ACCEPT_DYNAMIC, TRACE_STAT_ACCEPT_VOXEL, instanceData.dataSource);
+			TraceShaderStatSource(TRACE_STAT_ACCEPT_STATIC, TRACE_STAT_ACCEPT_DYNAMIC, TRACE_STAT_ACCEPT_VOXEL, instanceDataSource);
 			TracePerfAuditRayAdd(statsKind, 2u);
 			TraceShaderStatInstance(TRACE_STAT_INSTANCE_ACCEPTED_BASE, TRACE_STAT_INSTANCE_ACCEPTED_OVERFLOW, committedInstanceId);
 #if NRI_SHADER_DIAGNOSTICS
@@ -3267,7 +3281,7 @@ bool TraceClosestSurfaceRoute(float3 startOrigin, float3 direction, float maxDis
 
 		const float hitDistance = committedDistance;
 		hitData.hit = true;
-		hitData.dataSource = instanceData.dataSource;
+		hitData.dataSource = instanceDataSource;
 		hitData.primitiveIndex = primitiveIndex;
 		hitData.portalIndex = primitive.portalIndex;
 		hitData.instanceId = committedInstanceId;
@@ -3275,21 +3289,21 @@ bool TraceClosestSurfaceRoute(float3 startOrigin, float3 direction, float maxDis
 		hitData.distance = hitDistance;
 		hitData.position = startOrigin + direction * hitDistance;
 		hitData.uv = uv;
-		hitData.normal = TransformSceneInstanceNormal(instanceData, ResolveHitNormal(materialIndex, instanceData.dataSource, primitiveIndex, primitive, uv, weights), false);
+		hitData.normal = TransformSceneInstanceNormal(instanceData, ResolveHitNormal(materialIndex, instanceDataSource, primitiveIndex, primitive, uv, weights), false);
 		hitData.materialIndex = materialIndex;
 #if NRI_SHADER_DIAGNOSTICS
 		if (spatialProbeOwnsRecord)
 		{
 			RecordSpatialAbsenceProbeFinal(
 				spatialProbeRecordBase,
-				instanceData.dataSource,
+				instanceDataSource,
 				committedInstanceId,
 				primitiveIndex,
 				visibilityChunk,
 				committedPosition);
 		}
 #endif
-		TraceShaderStatSource(TRACE_STAT_ACCEPT_STATIC, TRACE_STAT_ACCEPT_DYNAMIC, TRACE_STAT_ACCEPT_VOXEL, instanceData.dataSource);
+		TraceShaderStatSource(TRACE_STAT_ACCEPT_STATIC, TRACE_STAT_ACCEPT_DYNAMIC, TRACE_STAT_ACCEPT_VOXEL, instanceDataSource);
 		TracePerfAuditRayAdd(statsKind, 2u);
 		TraceShaderStatInstance(TRACE_STAT_INSTANCE_ACCEPTED_BASE, TRACE_STAT_INSTANCE_ACCEPTED_OVERFLOW, committedInstanceId);
 #if NRI_SHADER_DIAGNOSTICS

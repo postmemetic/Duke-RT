@@ -238,20 +238,24 @@ enum MaterialEmissiveMode : uint32_t
 
 struct MaterialData
 {
+	// Candidate-filter hot prefix (bytes 0..23): keep alpha/shadow/one-way/sector
+	// filtering inside a single cache line.
+	uint32_t flags = 0;
+	uint32_t lightingFlags = 0;
+	float alpha = 1.0f;
 	uint32_t textureIndex = 0;
 	uint32_t paletteIndex = 0;
-	uint32_t flags = 0;
+	uint32_t sectorIndex = UINT32_MAX;
+
+	// Surface shading and material response fields (bytes 24..91).
 	uint32_t materialClass = 0;
-	uint32_t lightingFlags = 0;
+	float lightLevel = 1.0f;
+	float roughnessHint = 0.45f;
+	float metalnessHint = 0.0f;
 	uint32_t normalTextureIndex = UINT32_MAX;
 	uint32_t metallicTextureIndex = UINT32_MAX;
 	uint32_t roughnessTextureIndex = UINT32_MAX;
-	uint32_t sectorIndex = UINT32_MAX;
 	uint32_t emissiveTextureIndex = UINT32_MAX;
-	float lightLevel = 1.0f;
-	float alpha = 1.0f;
-	float roughnessHint = 0.45f;
-	float metalnessHint = 0.0f;
 	float emissiveColor[3] = {};
 	float emissiveIntensity = 0.0f;
 	float emissiveMaskScale = 0.0f;

@@ -3052,6 +3052,7 @@ private:
 	std::array<nri::Descriptor*, NRI_INPUT_DESCRIPTOR_NUM> mFrameInputDescriptors = {};
 	std::array<nri::Descriptor*, NRI_OUTPUT_DESCRIPTOR_NUM> mOutputDescriptors = {};
 	std::vector<SceneInstanceData> mBoundSceneInstances;
+	std::vector<SceneInstanceData> mSceneInstanceUploadScratch;
 	std::vector<uint32_t> mCurrentVisibleChunkWords;
 	std::vector<uint32_t> mCurrentVisibleFlatPlaneWords;
 	uint32_t mLastResolvedLightOverlayGeneration = 0;

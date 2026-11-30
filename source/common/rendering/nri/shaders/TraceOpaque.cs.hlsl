@@ -432,10 +432,11 @@ bool IsStaticIdentityLodProfileHit(HitData hit)
 		hit.instanceId == 0xffffffffu || hit.instanceId >= gTraceConstants.SceneInstanceCount)
 		return false;
 	const SceneInstanceData instance = GetSceneInstanceData(hit.instanceId);
-	return instance.dataSource == SCENE_DATA_SOURCE_STATIC &&
-		all(asuint(instance.currentTransformRow0) == uint4(0x3f800000u, 0u, 0u, 0u)) &&
-		all(asuint(instance.currentTransformRow1) == uint4(0u, 0x3f800000u, 0u, 0u)) &&
-		all(asuint(instance.currentTransformRow2) == uint4(0u, 0u, 0x3f800000u, 0u));
+	return GetSceneInstanceDataSource(instance) == SCENE_DATA_SOURCE_STATIC &&
+		(HasIdentitySceneInstanceTransform(instance, false) ||
+		 (all(asuint(instance.currentTransformRow0) == uint4(0x3f800000u, 0u, 0u, 0u)) &&
+		  all(asuint(instance.currentTransformRow1) == uint4(0u, 0x3f800000u, 0u, 0u)) &&
+		  all(asuint(instance.currentTransformRow2) == uint4(0u, 0u, 0x3f800000u, 0u))));
 }
 #endif
 float3 ResolvePrimaryFootprintVertexPosition(HitData hit, float3 localPosition)
@@ -975,7 +976,7 @@ bool SamplePointOnEmissiveCandidate(
 		if (candidate.dataSource != SCENE_DATA_SOURCE_PERSISTENT_VOXEL || candidate.primitiveCount == 0u || candidate.sceneInstanceIndex >= gTraceConstants.SceneInstanceCount)
 			return false;
 		instanceData = GetSceneInstanceData(candidate.sceneInstanceIndex);
-		if (instanceData.dataSource != SCENE_DATA_SOURCE_PERSISTENT_VOXEL ||
+		if (GetSceneInstanceDataSource(instanceData) != SCENE_DATA_SOURCE_PERSISTENT_VOXEL ||
 			instanceData.primitiveBase != candidate.primitiveIndex ||
 			instanceData.metadata0 != candidate.occurrenceKeyLo ||
 			instanceData.metadata1 != candidate.occurrenceKeyHi ||

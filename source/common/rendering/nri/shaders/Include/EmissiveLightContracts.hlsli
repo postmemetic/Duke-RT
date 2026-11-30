@@ -5,7 +5,6 @@ struct SceneVertex
 {
 	float3 position;
 	float3 prevPosition;
-	float2 uv;
 };
 
 struct EmissivePrimitiveHeaderData

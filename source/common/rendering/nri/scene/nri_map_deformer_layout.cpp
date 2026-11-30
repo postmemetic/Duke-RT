@@ -143,7 +143,7 @@ namespace
 			if (!std::isfinite(value))
 				return false;
 		}
-		return std::isfinite(vertex.uv[0]) && std::isfinite(vertex.uv[1]);
+		return true;
 	}
 
 	bool IsFinitePrimitivePayload(const PrimitiveData& primitive)

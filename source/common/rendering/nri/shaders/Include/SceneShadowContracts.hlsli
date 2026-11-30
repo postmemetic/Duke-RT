@@ -52,20 +52,23 @@ struct PrimitiveData
 
 struct MaterialData
 {
+	// Candidate-filter hot prefix (bytes 0..23).
+	uint flags;
+	uint lightingFlags;
+	float alpha;
 	uint textureIndex;
 	uint paletteIndex;
-	uint flags;
+	uint sectorIndex;
+
+	// Surface shading and material response fields (bytes 24..91).
 	uint materialClass;
-	uint lightingFlags;
+	float lightLevel;
+	float roughnessHint;
+	float metalnessHint;
 	uint normalTextureIndex;
 	uint metallicTextureIndex;
 	uint roughnessTextureIndex;
-	uint sectorIndex;
 	uint emissiveTextureIndex;
-	float lightLevel;
-	float alpha;
-	float roughnessHint;
-	float metalnessHint;
 	float3 emissiveColor;
 	float emissiveIntensity;
 	float emissiveMaskScale;
@@ -74,6 +77,10 @@ struct MaterialData
 	uint wallIndex;
 	uint fluidBindingIndex;
 };
+
+#define SCENE_INSTANCE_DATA_SOURCE_MASK 0x0fffffffu
+#define SCENE_INSTANCE_FLAG_IDENTITY_CURRENT_TRANSFORM 0x80000000u
+#define SCENE_INSTANCE_FLAG_IDENTITY_PREVIOUS_TRANSFORM 0x40000000u
 
 struct SceneInstanceData
 {
@@ -92,6 +99,18 @@ struct SceneInstanceData
 	float4 previousTransformRow1;
 	float4 previousTransformRow2;
 };
+
+uint GetSceneInstanceDataSource(SceneInstanceData instanceData)
+{
+	return instanceData.dataSource & SCENE_INSTANCE_DATA_SOURCE_MASK;
+}
+
+bool HasIdentitySceneInstanceTransform(SceneInstanceData instanceData, bool previous)
+{
+	return (instanceData.dataSource & (previous
+		? SCENE_INSTANCE_FLAG_IDENTITY_PREVIOUS_TRANSFORM
+		: SCENE_INSTANCE_FLAG_IDENTITY_CURRENT_TRANSFORM)) != 0u;
+}
 
 struct PortalData
 {

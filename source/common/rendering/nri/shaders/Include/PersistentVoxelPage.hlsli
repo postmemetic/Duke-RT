@@ -25,7 +25,6 @@ SceneVertex MakeVoxelSceneVertex(float3 position)
 	SceneVertex vertex;
 	vertex.position = position;
 	vertex.prevPosition = position;
-	vertex.uv = float2(0.0f, 0.0f);
 	return vertex;
 }
 

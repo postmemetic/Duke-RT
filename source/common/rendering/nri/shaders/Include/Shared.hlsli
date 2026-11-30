@@ -46,14 +46,8 @@ struct SectorLightData
 {
 	float3 ambientColor;
 	float ambientIntensity;
-	float3 hemisphereColor;
 	float hemisphereAmount;
 	float fogAmount;
-	float pulseScale;
-	uint sourceFlags;
-	int paletteIndex;
-	int lotag;
-	int hitag;
 };
 
 struct ReprojectionData

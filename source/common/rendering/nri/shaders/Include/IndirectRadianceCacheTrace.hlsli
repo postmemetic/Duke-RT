@@ -23,6 +23,10 @@ uint IndirectRadianceCacheHash(uint value)
 
 bool IsIndirectRadianceCacheIdentityTransform(SceneInstanceData instanceData)
 {
+	if (HasIdentitySceneInstanceTransform(instanceData, false))
+	{
+		return true;
+	}
 	const float epsilon = 1e-6;
 	return
 		all(abs(instanceData.currentTransformRow0 - float4(1.0, 0.0, 0.0, 0.0)) <= epsilon) &&

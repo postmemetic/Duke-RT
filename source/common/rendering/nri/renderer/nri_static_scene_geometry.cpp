@@ -33,10 +33,6 @@ namespace
 		{
 			hash = Combine(hash, (uint64_t)FloatBits(component));
 		}
-		for (float component : vertex.uv)
-		{
-			hash = Combine(hash, (uint64_t)FloatBits(component));
-		}
 		return hash;
 	}
 

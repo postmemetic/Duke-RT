@@ -1128,8 +1128,6 @@ namespace
 			target.prevPosition[0] = source.Position[0];
 			target.prevPosition[1] = source.Position[1];
 			target.prevPosition[2] = source.Position[2];
-			target.uv[0] = 0.0f;
-			target.uv[1] = 0.0f;
 		}
 
 		for (uint32_t i = 0; i < result.IndexCount; ++i)
