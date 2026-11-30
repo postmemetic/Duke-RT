@@ -27,19 +27,20 @@ bool NRISceneMaterialFrameCache::TryPatchPersistentMaterials(
 	if (changes.afterRows > changes.beforeRows &&
 		(changes.rows.empty() || changes.rows.back().first > changes.beforeRows || previousEnd != changes.afterRows))
 		return false;
-	std::unordered_map<uint64_t, uint32_t> textureLookup;
-	for (uint32_t index = 0; index < mResidentTextureCount; ++index)
-		textureLookup.emplace(mCombinedMaterials.textures[index].key, index);
+	// Ensure any previous frame's overlay keys are removed before checking resident membership.
+	TruncateOverlayTextures();
 	for (const auto& texture : source.textures)
-		if (textureLookup.find(texture.key) == textureLookup.end()) return false;
+	{
+		const auto it = mResidentTextureLookup.find(texture.key);
+		if (it == mResidentTextureLookup.end() || it->second >= mResidentTextureCount) return false;
+	}
 
 	const uint32_t rowCount = mStaticMaterialCount + changes.afterRows;
 	mCombinedMaterials.materials.resize(rowCount);
 	mCombinedMaterials.lightMetadata.resize(rowCount);
-	mCombinedMaterials.textures.resize(mResidentTextureCount);
 	for (const auto& texture : source.textures)
 	{
-		const uint32_t index = textureLookup.find(texture.key)->second;
+		const uint32_t index = mResidentTextureLookup.find(texture.key)->second;
 		// AppendMaterialBridge gives the existing static descriptor priority.
 		if (index >= mStaticTextureCount) mCombinedMaterials.textures[index] = texture;
 	}
@@ -47,7 +48,7 @@ bool NRISceneMaterialFrameCache::TryPatchPersistentMaterials(
 	for (const auto range : changes.rows)
 	{
 		nri_scene::CopyMaterialBridgeRowRange(source, range, mCombinedMaterials,
-			mStaticMaterialCount + range.first, textureLookup);
+			mStaticMaterialCount + range.first, mResidentTextureLookup);
 		mResolvedDirtyRows.push_back({mStaticMaterialCount + range.first, range.count});
 		copiedRows += range.count;
 	}

@@ -742,6 +742,7 @@ public:
 		uint64_t materialGeneration = 0;
 		uint64_t generation = 0;
 		uint32_t recordCount = 0;
+		bool hasActorSurfaces = false;
 		bool quarantined = false;
 		std::vector<StaticLightSlice> slices;
 		std::unordered_set<int32_t> suppressedActors;
@@ -927,6 +928,10 @@ public:
 	struct PersistentDynamicEmissiveCache
 	{
 		bool valid = false;
+		bool prunedStateValid = false;
+		int64_t lastPrunedPlayClock = -1;
+		uint64_t lastPrunedWorldEpoch = 0;
+		uint64_t lastPrunedJournalSerial = 0;
 		uint32_t surfaceCount = 0;
 		uint32_t primitiveCount = 0;
 		uint32_t materialCount = 0;

@@ -3,6 +3,19 @@
 
 #include <algorithm>
 
+void NRISceneMaterialFrameCache::TruncateOverlayTextures()
+{
+	for (uint32_t i = mResidentTextureCount; i < mCombinedMaterials.textures.size(); ++i)
+	{
+		const auto it = mResidentTextureLookup.find(mCombinedMaterials.textures[i].key);
+		if (it != mResidentTextureLookup.end() && it->second >= mResidentTextureCount)
+		{
+			mResidentTextureLookup.erase(it);
+		}
+	}
+	mCombinedMaterials.textures.resize(mResidentTextureCount);
+}
+
 const nri_scene::MaterialBridgeData& NRISceneMaterialFrameCache::Build(
 	const nri_scene::MaterialBridgeData& staticMaterials,
 	uint64_t staticMaterialIdentity,
@@ -45,7 +58,7 @@ const nri_scene::MaterialBridgeData& NRISceneMaterialFrameCache::Build(
 		PerfAuditAdd(PerfAuditMetric::MaterialFrameStaticPrefixChanges);
 		mCombinedMaterials.materials.resize(mResidentMaterialCount);
 		mCombinedMaterials.lightMetadata.resize(mResidentLightMetadataCount);
-		mCombinedMaterials.textures.resize(mResidentTextureCount);
+		TruncateOverlayTextures();
 		NRIAuditFrameBridgeCopy(staticMaterials);
 		std::copy(staticMaterials.materials.begin(), staticMaterials.materials.end(), mCombinedMaterials.materials.begin());
 		std::copy(staticMaterials.lightMetadata.begin(), staticMaterials.lightMetadata.end(), mCombinedMaterials.lightMetadata.begin());
@@ -87,11 +100,18 @@ const nri_scene::MaterialBridgeData& NRISceneMaterialFrameCache::Build(
 	{
 		NRIAuditFrameBridgeCopy(staticMaterials);
 		mCombinedMaterials = staticMaterials;
+		mResidentTextureLookup.clear();
+		mResidentTextureLookup.reserve(staticMaterials.textures.size() +
+			(hasPersistentMaterials ? persistentMaterials->textures.size() : 0u) + 32u);
+		for (uint32_t i = 0; i < mCombinedMaterials.textures.size(); ++i)
+		{
+			mResidentTextureLookup.emplace(mCombinedMaterials.textures[i].key, i);
+		}
 		outStats.staticRowsCopied = (uint32_t)staticMaterials.materials.size();
 		if (hasPersistentMaterials)
 		{
 			const uint64_t auditBytesBefore = PerfAuditActive() ? NRIAuditMaterialBridgeBytes(mCombinedMaterials) : 0;
-			nri_scene::AppendMaterialBridge(*persistentMaterials, mCombinedMaterials, mAppendTextureRemapScratch);
+			nri_scene::AppendMaterialBridge(*persistentMaterials, mCombinedMaterials, mResidentTextureLookup, mAppendTextureRemapScratch);
 			if (PerfAuditActive())
 			{
 				PerfAuditAdd(PerfAuditMetric::VoxelSceneFrameBridgeRowsCopied, persistentMaterials->materials.size());
@@ -121,14 +141,14 @@ const nri_scene::MaterialBridgeData& NRISceneMaterialFrameCache::Build(
 	{
 		mCombinedMaterials.materials.resize(mResidentMaterialCount);
 		mCombinedMaterials.lightMetadata.resize(mResidentLightMetadataCount);
-		mCombinedMaterials.textures.resize(mResidentTextureCount);
+		TruncateOverlayTextures();
 		outStats.residentHits = 1;
 		outStats.residentRowsReused = mResidentMaterialCount;
 	}
 
 	if (!overlayMaterials.materials.empty() || !overlayMaterials.textures.empty())
 	{
-		nri_scene::AppendMaterialBridge(overlayMaterials, mCombinedMaterials, mAppendTextureRemapScratch);
+		nri_scene::AppendMaterialBridge(overlayMaterials, mCombinedMaterials, mResidentTextureLookup, mAppendTextureRemapScratch);
 		outStats.overlayRowsAppended = (uint32_t)overlayMaterials.materials.size();
 	}
 	mUniformDefaultRanges.clear();
@@ -176,6 +196,7 @@ void NRISceneMaterialFrameCache::Reset()
 {
 	mCombinedMaterials = {};
 	mTextureRemap.Reset();
+	mResidentTextureLookup.clear();
 	std::vector<uint64_t>{}.swap(mAppendTextureRemapScratch);
 	mResolvedProductValid = false;
 	mResolvedProductQuarantined = false;

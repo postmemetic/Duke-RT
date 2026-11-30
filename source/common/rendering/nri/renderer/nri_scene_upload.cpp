@@ -62,16 +62,6 @@ namespace
 		std::chrono::steady_clock::time_point mStart = {};
 	};
 
-	struct ScenePortalData
-	{
-		uint32_t traversalClass = 0;
-		uint32_t kind = 0;
-		uint32_t targetLocalSpaceIndex = UINT32_MAX;
-		uint32_t flags = 0;
-		float delta[3] = {};
-		uint32_t reserved0 = 0;
-	};
-
 	static uint32_t GetPortalTraversalClass(nri_scene::PTPortalKind kind)
 	{
 		switch (kind)
@@ -94,14 +84,15 @@ namespace
 		}
 	}
 
-	static std::vector<ScenePortalData> BuildScenePortalData(const nri_scene::PTMapWorld& mapWorld)
+	template<typename PortalT>
+	static void FillScenePortalData(const nri_scene::PTMapWorld& mapWorld, std::vector<PortalT>& portals)
 	{
-		std::vector<ScenePortalData> portals;
+		portals.clear();
 		portals.reserve(std::max<size_t>(mapWorld.portals.size(), 1u));
 
 		for (const auto& portal : mapWorld.portals)
 		{
-			ScenePortalData data = {};
+			PortalT data = {};
 			data.traversalClass = GetPortalTraversalClass(portal.kind);
 			data.kind = (uint32_t)portal.kind;
 			data.flags = portal.runtimeBoundTarget ? NRI_PORTAL_FLAG_RUNTIME_BOUND : 0u;
@@ -119,8 +110,6 @@ namespace
 		{
 			portals.push_back({});
 		}
-
-		return portals;
 	}
 }
 
@@ -1531,7 +1520,7 @@ bool NRIRenderer::UploadSceneBuffers(
 		finalMaterialProductIdentity = HashUploadPayloadBytes(materials.data(), materialSize);
 		if (!buildProducerPayloadHash(SceneUploadBufferKind::Material, materials.data(), materialSize, sizeof(nri_scene::MaterialData), finalMaterialProductIdentity, materialPayloadHash, materialQuarantined))
 		{
-			materialPayloadHash = HashUploadPayloadBytes(materials.data(), materialSize);
+			materialPayloadHash = finalMaterialProductIdentity;
 		}
 
 		const int identityValidationInterval = (int)nri_ptsceneuploadvalidateinterval;
@@ -1712,6 +1701,11 @@ bool NRIRenderer::UploadSceneBuffers(
 		size_t cursor = 0;
 		while (cursor < byteCount)
 		{
+			while (cursor + 64u <= byteCount &&
+				std::memcmp(current + cursor, previous + cursor, 64u) == 0)
+			{
+				cursor += 64u;
+			}
 			while (cursor < byteCount && current[cursor] == previous[cursor])
 			{
 				cursor++;
@@ -2750,11 +2744,22 @@ bool NRISceneUploadManager::UpdateSceneDataSet(
 		return false;
 	}
 
-	std::vector<ScenePortalData> scenePortals;
+	using ScenePortalData = NRIRenderer::CachedScenePortalGpuData;
+	const uint64_t portalBuildSerial = renderer.mMapWorld.valid ? renderer.mMapWorld.buildSerial : 0ull;
 	{
 		ScopedPtPerfTimer portalTimer(renderer.mLastPerfShellTraceStats.sceneDataSetPortalMs);
-		scenePortals = BuildScenePortalData(renderer.mMapWorld);
+		if (!renderer.mCachedScenePortalsValid || renderer.mCachedScenePortalsBuildSerial != portalBuildSerial)
+		{
+			FillScenePortalData(renderer.mMapWorld, renderer.mCachedScenePortals);
+			const uint64_t cachedSize = renderer.mCachedScenePortals.size() * sizeof(ScenePortalData);
+			renderer.mCachedScenePortalsHash = HashSceneDataPayload(
+				renderer.mCachedScenePortals.empty() ? nullptr : renderer.mCachedScenePortals.data(),
+				cachedSize, renderer.mCachedScenePortals.size());
+			renderer.mCachedScenePortalsBuildSerial = portalBuildSerial;
+			renderer.mCachedScenePortalsValid = true;
+		}
 	}
+	const std::vector<ScenePortalData>& scenePortals = renderer.mCachedScenePortals;
 
 	const uint32_t defaultVisibleChunkWord = 0u;
 	const uint32_t defaultVisibleFlatPlaneWord = 0u;
@@ -2771,8 +2776,7 @@ bool NRISceneUploadManager::UpdateSceneDataSet(
 		renderer.mWallDecals.Records().size(), 1u) * sizeof(nri_scene::WallDecalGpuData);
 	const uint64_t sceneInstanceSize = sceneInstances.size() * sizeof(SceneInstanceData);
 	const uint64_t portalSize = scenePortals.size() * sizeof(ScenePortalData);
-	const uint64_t portalHash = HashSceneDataPayload(scenePortals.empty() ? nullptr : scenePortals.data(), portalSize, scenePortals.size());
-	const uint64_t portalBuildSerial = renderer.mMapWorld.valid ? renderer.mMapWorld.buildSerial : 0ull;
+	const uint64_t portalHash = renderer.mCachedScenePortalsHash;
 	const uint64_t tlasInstanceHash = renderer.mLastWorldTlasInstancePayloadHash;
 	const uint32_t tlasInstanceCount = renderer.mLastWorldTlasInstanceCount;
 	const bool hasCurrentWorldTlasSceneInstanceHash =
@@ -4042,7 +4046,19 @@ bool NRIRenderer::PreGrowLevelSceneResourcesForLoading()
 		return true;
 	};
 
-	const std::vector<ScenePortalData> scenePortals = BuildScenePortalData(mMapWorld);
+	using ScenePortalData = NRIRenderer::CachedScenePortalGpuData;
+	const uint64_t portalBuildSerial = mMapWorld.valid ? mMapWorld.buildSerial : 0ull;
+	if (!mCachedScenePortalsValid || mCachedScenePortalsBuildSerial != portalBuildSerial)
+	{
+		FillScenePortalData(mMapWorld, mCachedScenePortals);
+		const uint64_t cachedSize = mCachedScenePortals.size() * sizeof(ScenePortalData);
+		mCachedScenePortalsHash = HashSceneDataPayload(
+			mCachedScenePortals.empty() ? nullptr : mCachedScenePortals.data(),
+			cachedSize, mCachedScenePortals.size());
+		mCachedScenePortalsBuildSerial = portalBuildSerial;
+		mCachedScenePortalsValid = true;
+	}
+	const std::vector<ScenePortalData>& scenePortals = mCachedScenePortals;
 	std::vector<NRIRuntimePointLightGpuData> runtimeLights;
 	mSceneLights.BuildRuntimePointLightUpload(runtimeLights);
 

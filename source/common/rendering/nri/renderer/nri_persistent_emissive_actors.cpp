@@ -3,6 +3,7 @@
 #include "nri_diagnostic_names.h"
 #include "actor_lifecycle_journal.h"
 #include "coreactor.h"
+#include "gamefuncs.h"
 #include "hw_voxels.h"
 #include "buildtiles.h"
 #include "texturemanager.h"
@@ -141,6 +142,21 @@ void SceneLightSystem::PrunePersistentDynamicEmissiveCacheToLiveActors(const Per
 	PerfAuditScope auditTimer(PerfAuditMetric::EmissiveRebuildNs);
 	mActorSpriteDebugStats = {};
 	if (!mPersistentDynamicEmissiveCache.valid)
+	{
+		return;
+	}
+
+	const ActorLifecycleJournal& journal = GetActorLifecycleJournal();
+	const int64_t currentPlayClock = (int64_t)PlayClock;
+	const uint64_t currentWorldEpoch = journal.WorldEpoch();
+	const uint64_t currentJournalSerial = journal.LatestSerial();
+	if (mPersistentDynamicEmissiveCache.prunedStateValid &&
+		!nri_ptactorlightvalidate &&
+		(bool)nri_ptactorlightmaintenance &&
+		!mEmissiveActorLookup.quarantined &&
+		mPersistentDynamicEmissiveCache.lastPrunedPlayClock == currentPlayClock &&
+		mPersistentDynamicEmissiveCache.lastPrunedWorldEpoch == currentWorldEpoch &&
+		mPersistentDynamicEmissiveCache.lastPrunedJournalSerial == currentJournalSerial)
 	{
 		return;
 	}
@@ -322,6 +338,10 @@ void SceneLightSystem::PrunePersistentDynamicEmissiveCacheToLiveActors(const Per
 	detectStaleActorOwnership(mPersistentDynamicEmissiveCache.sceneView.opaqueSprites);
 	if (!needsPrune)
 	{
+		mPersistentDynamicEmissiveCache.prunedStateValid = true;
+		mPersistentDynamicEmissiveCache.lastPrunedPlayClock = currentPlayClock;
+		mPersistentDynamicEmissiveCache.lastPrunedWorldEpoch = currentWorldEpoch;
+		mPersistentDynamicEmissiveCache.lastPrunedJournalSerial = currentJournalSerial;
 		return;
 	}
 	PerfAuditAdd(PerfAuditMetric::EmissivePruneRebuilds);
@@ -394,5 +414,9 @@ void SceneLightSystem::PrunePersistentDynamicEmissiveCacheToLiveActors(const Per
 		return;
 	}
 
+	next.prunedStateValid = true;
+	next.lastPrunedPlayClock = currentPlayClock;
+	next.lastPrunedWorldEpoch = currentWorldEpoch;
+	next.lastPrunedJournalSerial = currentJournalSerial;
 	mPersistentDynamicEmissiveCache = std::move(next);
 }

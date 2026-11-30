@@ -143,13 +143,14 @@ void SceneLightSystem::RefreshStaticLightRegistry(
 	const StaticMapSceneCache& scene = *input.staticScene;
 	const size_t chunkCount = std::min(scene.lightChunkViews.size(), scene.chunks.size());
 	const bool reset = mStaticLightRegistry.contentBuildSerial != scene.contentBuildSerial ||
-		mStaticLightRegistry.suppressedActors != mSuppressedActorIndices;
+		(mStaticLightRegistry.hasActorSurfaces && mStaticLightRegistry.suppressedActors != mSuppressedActorIndices);
 	const bool refreshMaterials = mStaticLightRegistry.materialGeneration != scene.lightBindingGeneration;
 	if (reset)
 	{
 		mSurfaceRecords.clear();
 		mStaticLightRegistry.slices.clear();
 		mStaticLightRegistry.recordCount = 0;
+		mStaticLightRegistry.hasActorSurfaces = false;
 		mStaticLightRegistry.suppressedActors = mSuppressedActorIndices;
 	}
 	mStaticLightRegistry.slices.resize(chunkCount);
@@ -177,6 +178,10 @@ void SceneLightSystem::RefreshStaticLightRegistry(
 					for (const auto& surface : surfaces)
 					{
 						const uint32_t materialIndex = chunk.materialOffset + localMaterialIndex++;
+						if (surface.provenance.actorIndex >= 0)
+						{
+							mStaticLightRegistry.hasActorSurfaces = true;
+						}
 						if (!IsActorSuppressedForFrame(surface.provenance.actorIndex))
 						{
 							mStaticLightPatchScratch.push_back(BuildSurfaceRecord(surface, scene.materialBridge,

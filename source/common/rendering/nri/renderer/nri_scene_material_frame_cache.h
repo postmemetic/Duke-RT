@@ -5,6 +5,7 @@
 #include "nri_scene_material_texture_slots.h"
 
 #include <cstdint>
+#include <unordered_map>
 
 struct NRISceneMaterialFrameCacheStats
 {
@@ -47,9 +48,11 @@ private:
 	bool TryPatchPersistentMaterials(const nri_scene::MaterialBridgeData& source,
 		uint64_t generation, const nri_scene::MaterialBridgeChanges& changes,
 		NRISceneMaterialFrameCacheStats& outStats);
+	void TruncateOverlayTextures();
 	nri_scene::MaterialBridgeData mCombinedMaterials;
 	nri_scene::MaterialBridgeData mResolvedMaterials;
 	NRISceneMaterialTextureSlotRemap mTextureRemap;
+	std::unordered_map<uint64_t, uint32_t> mResidentTextureLookup;
 	std::vector<uint64_t> mAppendTextureRemapScratch;
 	// A publication is immutable outside this owner. Every Build invalidates
 	// complete reuse; only exact current dense slot outputs may certify a hit.

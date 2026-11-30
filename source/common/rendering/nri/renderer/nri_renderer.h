@@ -2971,7 +2971,20 @@ private:
 	NRIBlueNoiseResources mBlueNoise;
 	NRINrdContext mNrd;
 	NRIUpscalerContext mUpscaler;
+	struct CachedScenePortalGpuData
+	{
+		uint32_t traversalClass = 0;
+		uint32_t kind = 0;
+		uint32_t targetLocalSpaceIndex = UINT32_MAX;
+		uint32_t flags = 0;
+		float delta[3] = {};
+		uint32_t reserved0 = 0;
+	};
 	nri_scene::PTMapWorld mMapWorld;
+	bool mCachedScenePortalsValid = false;
+	uint64_t mCachedScenePortalsBuildSerial = 0;
+	std::vector<CachedScenePortalGpuData> mCachedScenePortals;
+	uint64_t mCachedScenePortalsHash = 0;
 	StaticMapSceneCache mStaticMapScene;
 	StaticMapChunkAtlas mStaticMapChunkAtlas = {};
 	NRIStaticSceneResidency mStaticSceneResidency;
