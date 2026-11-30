@@ -601,6 +601,19 @@ NRIPersistentVoxelAllocationResult NRIRenderer::PreparePersistentVoxelGeometryAl
         }
     }
 
+    // Apply a conservative transient-contraction safety cushion before creating
+    // replacement arena buffers when a recent allocation triggered OS budget contraction.
+    if (budget.liveAvailable && !overflow && !extentUse && oldArenaBytes && newArenaBytes > oldArenaBytes)
+    {
+        const uint64_t cushion = arena.allocationBudgetCeiling.TransientGrowthCushionBytes(mMapWorld.buildSerial, retryTick);
+        const uint64_t cushionedBudget = budget.rawBudgetBytes > cushion ? budget.rawBudgetBytes - cushion : 0;
+        if (cushion != 0 && peak.projectedBytes > cushionedBudget)
+        {
+            mesh.allocationRetryTick = NRIVoxelComputeSaturatingAdd(retryTick, 1);
+            return report("defer-contraction-cushion", Result::DeferredBudget);
+        }
+    }
+
     // Preserve ordinary denials, retry history, reclaim and the pump's
     // allocation cadence. Only park work that would now allocate physically.
     const bool fundedOrdinaryFit = protectLayout && !growsArena && !privateBuildInputs && !overflow;
@@ -716,22 +729,6 @@ NRIPersistentVoxelAllocationResult NRIRenderer::PreparePersistentVoxelGeometryAl
             return CreateBufferWithoutViewAtLocation(resource, desc.size, desc.structureStride, desc.usage, nri::MemoryLocation::DEVICE);
         }))
         { discard(); return report("buffer-allocation-failed", Result::AllocationFailed); }
-        if (i != 5)
-        {
-            nri::BufferViewDesc view = {};
-            view.buffer = resource.buffer;
-            view.type = nri::BufferView::STRUCTURED_BUFFER;
-            view.size = nri::WHOLE_SIZE;
-            view.structureStride = desc.structureStride;
-            if (timing.Measure(resourceTiming.viewNs, [&] { return core.CreateBufferView(view, resource.shaderView); }) != nri::Result::SUCCESS)
-            { discard(); return report("view-allocation-failed", Result::AllocationFailed); }
-            if (NRIResourceUsageIncludes(desc.usage, nri::BufferUsageBits::SHADER_RESOURCE_STORAGE))
-            {
-                view.type = nri::BufferView::STORAGE_STRUCTURED_BUFFER;
-                if (timing.Measure(resourceTiming.viewNs, [&] { return core.CreateBufferView(view, resource.storageView); }) != nri::Result::SUCCESS)
-                { discard(); return report("storage-view-allocation-failed", Result::AllocationFailed); }
-            }
-        }
         if (resource.memorySize != predicted[i] || !AddBytes(actualBytes, resource.memorySize))
         { discard(); return report("buffer-requirements-changed", Result::AllocationFailed); }
         resource.usedSize = required[i];
@@ -777,6 +774,29 @@ NRIPersistentVoxelAllocationResult NRIRenderer::PreparePersistentVoxelGeometryAl
         return deferCommitted("defer-extent-post-live-budget", 0, false);
     if ((actualBytes != 0 || provider.bytes != 0) && !peak.fits)
         return deferCommitted("defer-post-budget", postBudget.rawBudgetBytes, postBudget.liveAvailable);
+
+    // Defer shader/storage view creation until the post-allocation budget check
+    // succeeds so budget rollbacks avoid wasted view creation and teardown.
+    for (size_t i = 0; i != targets.size(); ++i)
+    {
+        if (!replace[i] || i == 5) continue;
+        auto& resource = unpublished[i];
+        const auto& desc = descriptors[i];
+        auto& resourceTiming = timing.resources[i];
+        nri::BufferViewDesc view = {};
+        view.buffer = resource.buffer;
+        view.type = nri::BufferView::STRUCTURED_BUFFER;
+        view.size = nri::WHOLE_SIZE;
+        view.structureStride = desc.structureStride;
+        if (timing.Measure(resourceTiming.viewNs, [&] { return core.CreateBufferView(view, resource.shaderView); }) != nri::Result::SUCCESS)
+        { discard(); return report("view-allocation-failed", Result::AllocationFailed); }
+        if (NRIResourceUsageIncludes(desc.usage, nri::BufferUsageBits::SHADER_RESOURCE_STORAGE))
+        {
+            view.type = nri::BufferView::STORAGE_STRUCTURED_BUFFER;
+            if (timing.Measure(resourceTiming.viewNs, [&] { return core.CreateBufferView(view, resource.storageView); }) != nri::Result::SUCCESS)
+            { discard(); return report("storage-view-allocation-failed", Result::AllocationFailed); }
+        }
+    }
 
     NRIScopedGpuTiming admissionTiming(mFrameBuffer, NRIGpuTimingScope::VoxelAdmission);
     arena.allocationBudgetCeiling.ObserveSuccess(mMapWorld.buildSerial, retryTick,

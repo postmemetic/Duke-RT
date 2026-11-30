@@ -52,6 +52,7 @@ struct NRIPersistentVoxelAllocationBudgetCeiling
     uint64_t ceilingBytes = 0;
     uint64_t holdTicks = HoldTicks;
     uint64_t lastDeniedBudgetBytes = 0;
+    uint64_t lastContractionBytes = 0;
     uint32_t contractionStreak = 0;
     bool backoffEnabled = false;
     bool recoveryConfirmed = false;
@@ -59,6 +60,7 @@ struct NRIPersistentVoxelAllocationBudgetCeiling
     void BeginTick(uint64_t epoch, uint64_t tick);
     uint64_t Apply(uint64_t epoch, uint64_t tick, uint64_t freshBudget);
     uint64_t Remaining(uint64_t epoch, uint64_t tick);
+    uint64_t TransientGrowthCushionBytes(uint64_t epoch, uint64_t tick);
     void ObservePostDenial(uint64_t epoch, uint64_t tick, uint64_t beforeBudget, uint64_t afterBudget);
     void ObserveSuccess(uint64_t epoch, uint64_t tick, uint64_t actualAllocationBytes,
         uint64_t observedPhysicalUsageBytes, uint64_t freshBudgetBytes);

@@ -158,6 +158,7 @@ void NRIPersistentVoxelAllocationBudgetCeiling::SetBackoffEnabled(bool enabled)
     holdTicks = HoldTicks;
     contractionStreak = 0;
     lastDeniedBudgetBytes = 0;
+    lastContractionBytes = 0;
     recoveryConfirmed = false;
 }
 
@@ -175,6 +176,7 @@ void NRIPersistentVoxelAllocationBudgetCeiling::BeginTick(uint64_t epoch, uint64
     if (lastDeniedBudgetBytes && tick - deniedTick >= HistoryTicks)
     {
         lastDeniedBudgetBytes = 0;
+        lastContractionBytes = 0;
         contractionStreak = 0;
         holdTicks = HoldTicks;
     }
@@ -193,11 +195,20 @@ uint64_t NRIPersistentVoxelAllocationBudgetCeiling::Remaining(uint64_t epoch, ui
     return ceilingBytes ? holdTicks - (tick - deniedTick) : 0;
 }
 
+uint64_t NRIPersistentVoxelAllocationBudgetCeiling::TransientGrowthCushionBytes(uint64_t epoch, uint64_t tick)
+{
+    BeginTick(epoch, tick);
+    if (!lastContractionBytes || !lastDeniedBudgetBytes) return 0;
+    constexpr uint64_t MaxCushionBytes = 256ull * 1024 * 1024;
+    return std::min(lastContractionBytes, MaxCushionBytes);
+}
+
 void NRIPersistentVoxelAllocationBudgetCeiling::ObservePostDenial(
     uint64_t epoch, uint64_t tick, uint64_t beforeBudget, uint64_t afterBudget)
 {
     BeginTick(epoch, tick);
     if (!afterBudget || afterBudget >= beforeBudget) return;
+    const uint64_t contraction = beforeBudget - afterBudget;
     if (backoffEnabled)
     {
         // Small normal OS-budget variation is still the same contraction
@@ -205,11 +216,23 @@ void NRIPersistentVoxelAllocationBudgetCeiling::ObservePostDenial(
         const uint64_t margin = std::max<uint64_t>(16ull * 1024 * 1024, lastDeniedBudgetBytes / 64);
         const uint64_t comparableBudget = lastDeniedBudgetBytes > UINT64_MAX - margin ? UINT64_MAX : lastDeniedBudgetBytes + margin;
         const bool repeated = lastDeniedBudgetBytes && afterBudget <= comparableBudget;
-        if (!repeated) contractionStreak = 1;
-        else if (tick != deniedTick) contractionStreak = std::min(contractionStreak + 1u, 4u);
+        if (!repeated)
+        {
+            contractionStreak = 1;
+            lastContractionBytes = contraction;
+        }
+        else
+        {
+            if (tick != deniedTick) contractionStreak = std::min(contractionStreak + 1u, 4u);
+            lastContractionBytes = std::max(lastContractionBytes, contraction);
+        }
         holdTicks = HoldTicks << (std::max(contractionStreak, 1u) - 1u);
     }
-    else holdTicks = HoldTicks;
+    else
+    {
+        holdTicks = HoldTicks;
+        lastContractionBytes = std::max(lastContractionBytes, contraction);
+    }
     ceilingBytes = ceilingBytes ? std::min(ceilingBytes, afterBudget) : afterBudget;
     lastDeniedBudgetBytes = afterBudget;
     deniedTick = tick;
@@ -226,7 +249,7 @@ void NRIPersistentVoxelAllocationBudgetCeiling::ObserveSuccess(uint64_t epoch, u
     // provider promises and a projected reserve cannot manufacture that proof.
     if (!backoffEnabled || !lastDeniedBudgetBytes || !actualAllocationBytes ||
         observedPhysicalUsageBytes <= lastDeniedBudgetBytes || observedPhysicalUsageBytes > freshBudgetBytes) return;
-    ceilingBytes = lastDeniedBudgetBytes = 0;
+    ceilingBytes = lastDeniedBudgetBytes = lastContractionBytes = 0;
     holdTicks = HoldTicks;
     contractionStreak = 0;
     recoveryConfirmed = true;
