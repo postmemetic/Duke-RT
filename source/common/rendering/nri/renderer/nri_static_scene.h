@@ -209,6 +209,28 @@ struct StaticMapSceneCache
 	std::vector<ChunkCache> chunks;
 	StaticMapSegmentBlasCache segmentBlasCache;
 	uint32_t tlasInstanceCount = 0;
+	mutable uint64_t cachedChunkAsBytes = 0;
+	mutable bool chunkAsBytesDirty = true;
+
+	void MarkChunkAsBytesDirty()
+	{
+		chunkAsBytesDirty = true;
+	}
+	uint64_t GetTotalChunkAsBytes() const
+	{
+		if (chunkAsBytesDirty)
+		{
+			uint64_t total = 0;
+			for (const auto& chunk : chunks)
+			{
+				total += chunk.accelerationStructure.memorySize;
+				total += chunk.alphaAccelerationStructure.memorySize;
+			}
+			cachedChunkAsBytes = total;
+			chunkAsBytesDirty = false;
+		}
+		return cachedChunkAsBytes;
+	}
 
 	// Complete-view publication is the authority for motion input certificates.
 	// All position/previous-position, temporal, provenance and ordered membership

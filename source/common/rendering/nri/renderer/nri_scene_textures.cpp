@@ -968,8 +968,9 @@ uint32_t NRISceneTextureResidency::TransitionInputsForCompute(NRIRenderDevice& d
 	uint32_t transitionCount = 0;
 	const bool auditCensus = PerfAuditCensusRequested();
 	const uint64_t auditStart = auditCensus ? PerfAuditClockNs() : 0;
-	uint64_t auditBytes = 0, auditPending = 0, auditEntries = 0;
+	uint64_t auditPending = 0;
 	uint32_t readyVisits = 0;
+	const uint64_t polledCount = mPendingTransitionIndices.size();
 
 	if (mPaletteTexture.texture != nullptr)
 	{
@@ -981,26 +982,58 @@ uint32_t NRISceneTextureResidency::TransitionInputsForCompute(NRIRenderDevice& d
 		device.TransitionTexture(device.mWhiteTexture->GetResource(), NRIComputeShaderResourceState());
 	}
 
-	for (uint32_t cacheIndex = 0; cacheIndex < mTextureCache.size(); ++cacheIndex)
+	size_t writeIndex = 0;
+	for (size_t readIndex = 0; readIndex < mPendingTransitionIndices.size(); ++readIndex)
 	{
-		if (auditCensus)
+		const uint32_t cacheIndex = mPendingTransitionIndices[readIndex];
+		if (cacheIndex >= mTextureCache.size())
 		{
-			const auto& cached = mTextureCache[cacheIndex];
-			auditBytes += cached.resource.memorySize;
-			auditEntries += cached.resource.texture != nullptr ? 1u : 0u;
-			auditPending += cached.uploadFenceValue != 0 ? 1u : 0u;
+			continue;
 		}
+		NRISceneCachedTexture& cached = mTextureCache[cacheIndex];
+		if (cached.key == 0 || cached.resource.texture == nullptr)
+		{
+			cached.pendingTransition = false;
+			continue;
+		}
+
 		NRISceneTextureClosureResult closureResult = {};
 		const auto readiness = PollCachedTexture(device, cacheIndex, closureResult);
 		SceneTextureResolveResult orderedRead;
-		if (readiness == CachedTextureReadiness::Ready ||
-			TryResolveOrderedActorTexture(device, cacheIndex, false, orderedRead))
+		if (readiness == CachedTextureReadiness::Ready)
 		{
-			readyVisits += readiness == CachedTextureReadiness::Ready ? 1u : 0u;
+			readyVisits++;
 			transitionCount++;
-			device.TransitionTexture(mTextureCache[cacheIndex].resource, NRIComputeShaderResourceState());
+			device.TransitionTexture(cached.resource, NRIComputeShaderResourceState());
+			// Cached scene textures are immutable after upload completion and stay in
+			// SHADER_RESOURCE state for their lifetime; drop from the worklist.
+			cached.pendingTransition = false;
+			continue;
 		}
+		if (TryResolveOrderedActorTexture(device, cacheIndex, false, orderedRead))
+		{
+			transitionCount++;
+			device.TransitionTexture(cached.resource, NRIComputeShaderResourceState());
+			// Keep polling until uploadFenceValue completes and clears cleanly.
+			mPendingTransitionIndices[writeIndex++] = cacheIndex;
+			if (cached.uploadFenceValue != 0)
+			{
+				auditPending++;
+			}
+			continue;
+		}
+		if (readiness == CachedTextureReadiness::Pending)
+		{
+			mPendingTransitionIndices[writeIndex++] = cacheIndex;
+			if (cached.uploadFenceValue != 0)
+			{
+				auditPending++;
+			}
+			continue;
+		}
+		cached.pendingTransition = false;
 	}
+	mPendingTransitionIndices.resize(writeIndex);
 
 	for (NRITextureResource* resource : mLiveResources)
 	{
@@ -1011,17 +1044,16 @@ uint32_t NRISceneTextureResidency::TransitionInputsForCompute(NRIRenderDevice& d
 		}
 	}
 
-	PerfAuditAdd(PerfAuditMetric::TexturePolls, mTextureCache.size());
+	PerfAuditAdd(PerfAuditMetric::TexturePolls, polledCount);
 	PerfAuditAdd(PerfAuditMetric::TextureReadyVisits, readyVisits);
 	PerfAuditAdd(PerfAuditMetric::TextureTransitionCalls, transitionCount +
 		(mPaletteTexture.texture != nullptr ? 1u : 0u) + (device.mWhiteTexture != nullptr ? 1u : 0u));
 	if (auditCensus)
 	{
-		PerfAuditSet(PerfAuditMetric::TextureCacheEntries, auditEntries);
+		PerfAuditSet(PerfAuditMetric::TextureCacheEntries, mLiveCacheEntries);
 		PerfAuditSet(PerfAuditMetric::TextureCacheCapacity, mTextureCache.capacity());
-		PerfAuditSet(PerfAuditMetric::TextureCacheBytes, auditBytes);
+		PerfAuditSet(PerfAuditMetric::TextureCacheBytes, mTotalCachedTextureBytes);
 		PerfAuditSet(PerfAuditMetric::TexturePendingCount, auditPending);
-		// This timer includes the existing sweep; census adds no second walk.
 		PerfAuditAdd(PerfAuditMetric::TextureCensusNs, PerfAuditClockNs() - auditStart);
 	}
 	return transitionCount;
@@ -2295,30 +2327,65 @@ void NRISceneTextureResidency::InvalidateCachedTexture(NRIRenderDevice& device, 
 	}
 	for (auto& descriptor : mStableSlotDescriptors)
 		if (descriptor.key == cached.key) descriptor = {};
+	if (cached.resource.memorySize <= mTotalCachedTextureBytes)
+	{
+		mTotalCachedTextureBytes -= cached.resource.memorySize;
+	}
+	else
+	{
+		mTotalCachedTextureBytes = 0;
+	}
+	if (cached.resource.texture != nullptr && mLiveCacheEntries > 0)
+	{
+		--mLiveCacheEntries;
+	}
 	device.RetireTextureResource(cached.resource);
 	cached = {};
+	mFreeCacheIndices.push_back(cacheIndex);
 	PerfAuditAdd(PerfAuditMetric::TextureInvalidations);
 }
 
 uint32_t NRISceneTextureResidency::AddCachedTexture(NRISceneCachedTexture&& texture)
 {
 	PerfAuditAdd(PerfAuditMetric::TextureInserts);
-	for (uint32_t cacheIndex = 0; cacheIndex < mTextureCache.size(); ++cacheIndex)
+	const uint64_t memorySize = texture.resource.memorySize;
+	const bool hasTexture = texture.resource.texture != nullptr;
+	texture.pendingTransition = hasTexture;
+
+	uint32_t cacheIndex = UINT32_MAX;
+	while (!mFreeCacheIndices.empty())
 	{
-		NRISceneCachedTexture& cached = mTextureCache[cacheIndex];
-		if (cached.key == 0 && cached.resource.texture == nullptr)
+		const uint32_t candidate = mFreeCacheIndices.back();
+		mFreeCacheIndices.pop_back();
+		if (candidate < mTextureCache.size() &&
+			mTextureCache[candidate].key == 0 &&
+			mTextureCache[candidate].resource.texture == nullptr)
 		{
-			PerfAuditAdd(PerfAuditMetric::TextureInsertSearchRows, cacheIndex + 1u);
-			cached = std::move(texture);
-			mTextureCacheKeyIndex[cached.key] = cacheIndex;
-			return cacheIndex;
+			cacheIndex = candidate;
+			break;
 		}
 	}
 
-	const uint32_t cacheIndex = (uint32_t)mTextureCache.size();
-	PerfAuditAdd(PerfAuditMetric::TextureInsertSearchRows, cacheIndex);
-	mTextureCacheKeyIndex[texture.key] = cacheIndex;
-	mTextureCache.push_back(std::move(texture));
+	if (cacheIndex != UINT32_MAX)
+	{
+		PerfAuditAdd(PerfAuditMetric::TextureInsertSearchRows, 1u);
+		mTextureCache[cacheIndex] = std::move(texture);
+		mTextureCacheKeyIndex[mTextureCache[cacheIndex].key] = cacheIndex;
+	}
+	else
+	{
+		cacheIndex = (uint32_t)mTextureCache.size();
+		PerfAuditAdd(PerfAuditMetric::TextureInsertSearchRows, 1u);
+		mTextureCacheKeyIndex[texture.key] = cacheIndex;
+		mTextureCache.push_back(std::move(texture));
+	}
+
+	mTotalCachedTextureBytes += memorySize;
+	if (hasTexture)
+	{
+		++mLiveCacheEntries;
+		mPendingTransitionIndices.push_back(cacheIndex);
+	}
 	return cacheIndex;
 }
 
@@ -2366,6 +2433,10 @@ void NRISceneTextureResidency::ClearCachedTextures(NRIRenderDevice* device)
 	}
 	mTextureCache.clear();
 	mTextureCacheKeyIndex.clear();
+	mPendingTransitionIndices.clear();
+	mFreeCacheIndices.clear();
+	mTotalCachedTextureBytes = 0;
+	mLiveCacheEntries = 0;
 	mStableSlotDescriptors.clear();
 	mLiveResources.clear();
 	mHasOrderedActorUploads = false;

@@ -38,6 +38,7 @@ struct NRISceneCachedTexture
 	// This cache entry may be read after its recorded graphics upload. Its
 	// uploadFenceValue still owns actual completion and retirement.
 	bool actorGraphicsOrderedRead = false;
+	bool pendingTransition = false;
 	NRITextureResource resource;
 };
 
@@ -193,6 +194,7 @@ public:
 	bool LimitLogPrinted() const { return mLimitLogPrinted; }
 
 	uint32_t CacheCount() const { return (uint32_t)mTextureCache.size(); }
+	uint64_t TotalCachedTextureBytes() const { return mTotalCachedTextureBytes; }
 	NRISceneTextureSlotTable& SlotTable() { return mSlotTable; }
 	const NRISceneTextureSlotTable& SlotTable() const { return mSlotTable; }
 	uint32_t FindCacheIndex(uint64_t key) const;
@@ -260,6 +262,10 @@ private:
 	uint64_t mPalettePayloadSignature = 0;
 	std::vector<NRISceneCachedTexture> mTextureCache;
 	std::unordered_map<uint64_t, uint32_t> mTextureCacheKeyIndex;
+	std::vector<uint32_t> mPendingTransitionIndices;
+	std::vector<uint32_t> mFreeCacheIndices;
+	uint64_t mTotalCachedTextureBytes = 0;
+	uint32_t mLiveCacheEntries = 0;
 	std::vector<NRITextureResource*> mLiveResources;
 	SceneTextureOverflowDebugStats mOverflowStats = {};
 	SceneTextureCacheDebugStats mCacheStats = {};

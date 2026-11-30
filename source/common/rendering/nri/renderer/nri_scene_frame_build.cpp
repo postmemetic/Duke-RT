@@ -1931,12 +1931,6 @@ bool NRIRenderer::BuildRenderSceneFrame(HWDrawInfo& di, const RenderSceneFrameBu
 				TraceNRIActorOccurrenceFrame(actorOccurrenceFrame);
 			}
 
-			if (overlayGeometry.primitives.empty() || texturesReady)
-			{
-				ScopedPtPerfTimer perfTimer(mLastPerfShellTraceStats.sceneSelectTexturePrepMs);
-				PrepareSceneTextureInputsForCompute();
-			}
-
 			if (paletteReady && texturesReady && buffersReady && accelerationReady)
 			{
 				ScopedPtPerfTimer perfTimer(mLastPerfShellTraceStats.sceneSelectStateCommitMs);

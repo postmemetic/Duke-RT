@@ -2660,10 +2660,7 @@ NRIRenderer::MemoryTelemetry NRIRenderer::GetMemoryTelemetry() const
 	}
 
 	accumulateTexture(mSceneTextures.PaletteTexture(), telemetry.sceneTextureBytes);
-	for (const NRISceneCachedTexture& texture : mSceneTextures.CachedTextures())
-	{
-		accumulateTexture(texture.resource, telemetry.sceneTextureBytes);
-	}
+	telemetry.sceneTextureBytes += mSceneTextures.TotalCachedTextureBytes();
 
 	for (const NRICachedSkyTexture& texture : mSkyEnvironment.CachedTextures())
 	{
@@ -2743,10 +2740,7 @@ NRIRenderer::MemoryTelemetry NRIRenderer::GetMemoryTelemetry() const
 	accumulateBuffer(mEmissiveTopLevelScratchBuffer, telemetry.sceneBufferBytes);
 
 	accumulateAs(mEmissiveTopLevelAS, telemetry.accelerationStructureBytes);
-	for (const auto& chunk : mStaticMapScene.chunks)
-	{
-		accumulateAs(chunk.accelerationStructure, telemetry.accelerationStructureBytes);
-	}
+	telemetry.accelerationStructureBytes += mStaticMapScene.GetTotalChunkAsBytes();
 
 	telemetry.totalTrackedBytes =
 		telemetry.frameTextureBytes +

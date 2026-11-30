@@ -580,6 +580,7 @@ bool NRIRenderer::TryApplyRuntimeMutationChunkToResidentScene(
 			const uint32_t oldMaterialCount = oldAtlasChunk.materialCount;
 			RetireResidentAccelerationStructure(mutableChunk.accelerationStructure);
 			RetireResidentAccelerationStructure(mutableChunk.alphaAccelerationStructure);
+			mStaticMapScene.MarkChunkAsBytesDirty();
 			nri_static_scene_geometry::ReleaseChunkAtlasRange(mStaticMapChunkAtlas.freeVertexRanges, oldAtlasChunk.vertexOffset, oldAtlasChunk.vertexCount);
 			nri_static_scene_geometry::ReleaseChunkAtlasRange(mStaticMapChunkAtlas.freeIndexRanges, oldAtlasChunk.indexOffset, oldAtlasChunk.indexCount);
 			nri_static_scene_geometry::ReleaseChunkAtlasRange(mStaticMapChunkAtlas.freePrimitiveRanges, oldAtlasChunk.primitiveOffset, oldAtlasChunk.primitiveCount);

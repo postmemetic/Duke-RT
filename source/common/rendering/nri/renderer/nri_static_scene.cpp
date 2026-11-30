@@ -1042,6 +1042,7 @@ bool nri_static_scene::BuildStaticMapAccelerationStructures(
 			chunk.residentBlasIndexNum = 0;
 			chunk.blasSplitOpaquePrimitiveCount = 0;
 		}
+		staticScene.MarkChunkAsBytesDirty();
 	}
 
 	uint64_t maxScratchSize = 0;
@@ -1102,6 +1103,7 @@ bool nri_static_scene::BuildStaticMapAccelerationStructures(
 			maxScratchSize = std::max(maxScratchSize, alphaScratchSize);
 		}
 	}
+	staticScene.MarkChunkAsBytesDirty();
 
 	if (!PopulateStaticSegmentBlasCache(
 		staticScene,
@@ -1289,6 +1291,7 @@ bool nri_static_scene::BuildLiveStaticMapAccelerationStructures(
 			chunk.residentBlasIndexNum = 0;
 			chunk.blasSplitOpaquePrimitiveCount = 0;
 		}
+		staticScene.MarkChunkAsBytesDirty();
 	}
 
 	uint64_t maxScratchSize = 0;
@@ -1349,6 +1352,7 @@ bool nri_static_scene::BuildLiveStaticMapAccelerationStructures(
 			maxScratchSize = std::max(maxScratchSize, alphaScratchSize);
 		}
 	}
+	staticScene.MarkChunkAsBytesDirty();
 
 	if (!PopulateStaticSegmentBlasCache(
 		staticScene,
@@ -1567,6 +1571,7 @@ bool nri_static_scene::DestroyLiveStaticMapSceneCache(
 			chunk.residentBlasBuildScratchSize = 0;
 			chunk.residentBlasUpdateScratchSize = 0;
 		}
+		staticScene.MarkChunkAsBytesDirty();
 	}
 	if (services.destroyBufferResource != nullptr)
 	{

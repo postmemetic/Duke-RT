@@ -1629,6 +1629,7 @@ void NRIRenderer::DestroyAccelerationStructures()
 		chunk.residentBlasIndexNum = 0;
 		chunk.blasSplitOpaquePrimitiveCount = 0;
 	}
+	mStaticMapScene.MarkChunkAsBytesDirty();
 	DestroyDynamicBottomLevelAccelerationStructures();
 	mPersistentVoxels.Reset("destroy-acceleration-structures", true, (int)nri_ptloadingtrace >= 1 || (bool)nri_voxelstats, BuildNRIPersistentVoxelResetServices(*this));
 	mVoxelRepresentationPolicy.Reset();

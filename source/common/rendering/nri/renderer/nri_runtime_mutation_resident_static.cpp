@@ -835,6 +835,7 @@ bool NRIRenderer::RebuildResidentStaticMapChunkBlases(const std::vector<uint32_t
 					ScopedPtPerfTimer createPerfTimer(mLastPerfShellTraceStats.runtimeMutationResidentApplyDownstreamBlasCreateMs);
 					RetireResidentAccelerationStructure(chunk.accelerationStructure);
 					RetireResidentAccelerationStructure(chunk.alphaAccelerationStructure);
+					mStaticMapScene.MarkChunkAsBytesDirty();
 					chunk.residentBlasScratchSizeCacheKey = nullptr;
 					chunk.residentBlasBuildScratchSize = 0;
 					chunk.residentBlasUpdateScratchSize = 0;
