@@ -195,6 +195,11 @@ namespace
 	{
 		IncludeChunkBoundsSurface(chunk, surface.surface);
 		chunk.triangleCount += CountTriangles(surface.surface);
+		if (surface.surface.provenance.wallIndex >= 0 &&
+			(surface.surface.material.flags & MaterialFlag_Mirror) != 0u)
+		{
+			outWorld.mirrorWallIndices.push_back((uint32_t)surface.surface.provenance.wallIndex);
+		}
 		outWorld.surfaces.push_back(std::move(surface));
 	}
 
@@ -1474,6 +1479,10 @@ bool BuildMapWorld(PTMapWorld& outWorld, const PTMapBuildOptions& options)
 	}
 
 	outWorld.stats.chunkCount = (uint32_t)outWorld.chunks.size();
+	std::sort(outWorld.mirrorWallIndices.begin(), outWorld.mirrorWallIndices.end());
+	outWorld.mirrorWallIndices.erase(
+		std::unique(outWorld.mirrorWallIndices.begin(), outWorld.mirrorWallIndices.end()),
+		outWorld.mirrorWallIndices.end());
 	BuildPortalGraph(outWorld, options);
 	outWorld.valid = true;
 	return true;

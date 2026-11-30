@@ -139,6 +139,7 @@ struct PTMapWorld
 	std::vector<PTMapLocalSpace> localSpaces;
 	std::vector<PTMapPortal> portals;
 	std::vector<PTMapPortalTarget> portalTargets;
+	std::vector<uint32_t> mirrorWallIndices;
 	PTMapWorldStats stats;
 
 	void Reset();

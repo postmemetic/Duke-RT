@@ -79,7 +79,22 @@ NRISceneFrameGeometrySelection NRISceneFrameGeometry::SelectActiveGeometry(const
 	ScopedSceneFrameGeometryTimer geometryStateTimer(inputs.totalMs);
 	NRISceneFrameGeometrySelection selection = {};
 	const bool hasOverlay = inputs.overlayGeometry != nullptr && !inputs.overlayGeometry->primitives.empty();
-	if (hasOverlay)
+	if (hasOverlay && !inputs.buildCombinedGeometryForProbe)
+	{
+		ScopedSceneFrameGeometryTimer selectTimer(inputs.selectMs);
+		const uint32_t staticPrimitiveCount = inputs.staticGeometry != nullptr ? (uint32_t)inputs.staticGeometry->primitives.size() : 0u;
+		const uint32_t overlayPrimitiveCount = (uint32_t)inputs.overlayGeometry->primitives.size();
+		selection.usedCombinedGeometry = true;
+		selection.staticProbePrimitiveCount = staticPrimitiveCount;
+		selection.geometry = (inputs.staticGeometry != nullptr && staticPrimitiveCount != 0u)
+			? inputs.staticGeometry
+			: inputs.overlayGeometry;
+		selection.gpuMaterials = inputs.combinedGpuMaterials;
+		selection.materialBridge = inputs.combinedMaterialBridge;
+		selection.combinedPrimitiveCount = staticPrimitiveCount + overlayPrimitiveCount;
+		selection.combinedMaterialCount = inputs.combinedGpuMaterials != nullptr ? (uint32_t)inputs.combinedGpuMaterials->size() : 0u;
+	}
+	else if (hasOverlay)
 	{
 		CombinedGeometryCache& cache = mCombinedGeometryCache;
 		const uint32_t staticVertexCount = inputs.staticGeometry != nullptr ? (uint32_t)inputs.staticGeometry->vertices.size() : 0u;

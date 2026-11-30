@@ -18,6 +18,7 @@ struct NRISceneFrameGeometrySelectionInputs
 
 	const nri_scene::MaterialBridgeData* combinedMaterialBridge = nullptr;
 	const std::vector<nri_scene::MaterialData>* combinedGpuMaterials = nullptr;
+	bool buildCombinedGeometryForProbe = true;
 
 	double* totalMs = nullptr;
 	double* staticCopyMs = nullptr;

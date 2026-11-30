@@ -1916,6 +1916,7 @@ void NRISpatialAbsenceGate::Reset(uint32_t frameIndex, bool resetStability)
 		mContinuityWorldGeneration = 0;
 		mContinuityRootLocalSpaceIndex = -1;
 		mConflictContinuity.clear();
+		mBuildSnapshotCache = {};
 	}
 }
 
@@ -1924,6 +1925,105 @@ const NRISpatialAbsenceSnapshot& NRISpatialAbsenceGate::Build(
 	const NRISpatialAbsenceCensusInput& input)
 {
 	const auto buildStarted = std::chrono::steady_clock::now();
+	auto hashInputSets = [](const NRISpatialAbsenceCensusInput& in) -> uint64_t
+	{
+		uint64_t h = kHashOffset;
+		auto mixVec = [&](const std::vector<uint32_t>& v)
+		{
+			h = HashValue(h, v.size());
+			if (!v.empty()) h = HashBytes(h, v.data(), v.size() * sizeof(uint32_t));
+		};
+		mixVec(in.rootSectorIndices);
+		mixVec(in.reachedSectorIndices);
+		mixVec(in.reachedWallIndices);
+		mixVec(in.uncertainSectorIndices);
+		mixVec(in.uncertainChunkIndices);
+		mixVec(in.authoredClosureSectorIndices);
+		return h;
+	};
+	const uint64_t inputSetsHash = hashInputSets(input);
+	const bool centerMatches =
+		input.center[0] == mBuildSnapshotCache.center[0] &&
+		input.center[1] == mBuildSnapshotCache.center[1] &&
+		input.center[2] == mBuildSnapshotCache.center[2];
+	const bool noOverlapPairs = mTopologyCache != nullptr &&
+		mTopologyCache->worldGeneration == input.worldGeneration &&
+		mTopologyCache->topologyRevision == mapWorld.topologyRevision &&
+		mTopologyCache->chunkCount == mapWorld.chunks.size() &&
+		mTopologyCache->pairs.empty();
+	const bool canReuseSnapshot =
+		mBuildSnapshotCache.valid &&
+		mSnapshot.valid &&
+		mSnapshot.failOpenFlags == NRI_SPATIAL_ABSENCE_FAIL_NONE &&
+		!mSnapshot.gpuRecords.empty() &&
+		(mSnapshot.gpuRecords[0].flags & NRI_SPATIAL_ABSENCE_GPU_RAY_QUERY_VALIDATED) != 0 &&
+		mapWorld.valid &&
+		!mapWorld.chunks.empty() &&
+		input.complete &&
+		input.rootStable &&
+		input.generationMatches &&
+		!input.probeEnabled &&
+		!mBuildSnapshotCache.probeEnabled &&
+		IsFinite3(input.center) &&
+		(centerMatches || noOverlapPairs) &&
+		input.worldGeneration == mBuildSnapshotCache.worldGeneration &&
+		mapWorld.topologyRevision == mBuildSnapshotCache.topologyRevision &&
+		mapWorld.chunks.size() == mBuildSnapshotCache.chunkCount &&
+		input.observationHash != 0 &&
+		input.observationHash == mBuildSnapshotCache.observationHash &&
+		inputSetsHash == mBuildSnapshotCache.inputSetsHash &&
+		input.authoritativeRootSector == mBuildSnapshotCache.authoritativeRootSector &&
+		input.guardRadius == mBuildSnapshotCache.guardRadius &&
+		input.actorGuardRadius == mBuildSnapshotCache.actorGuardRadius &&
+		mSnapshot.pendingPairCount == 0 &&
+		(mConflictContinuity.empty() ||
+			(input.captureSerial != 0 &&
+				mPreviousContinuityCaptureSerial + 1u == input.captureSerial &&
+				mContinuityWorldGeneration == input.worldGeneration));
+	if (canReuseSnapshot)
+	{
+		mSnapshot.frameIndex = input.frameIndex;
+		mSnapshot.captureSerial = input.captureSerial;
+		mSnapshot.previousCensusObservationHash = mHasPreviousCensusObservationHash
+			? mPreviousCensusObservationHash : 0;
+		std::memcpy(mSnapshot.center, input.center, sizeof(mSnapshot.center));
+		mStableCaptureCount = std::min(mStableCaptureCount + 1u, 0xffffu);
+		mSnapshot.stableCaptureCount = mStableCaptureCount;
+		mSnapshot.previousAuthority = mHasPreviousAuthority && mPreviousAuthority;
+		const bool authority = mSnapshot.HasNegativeAuthority();
+		mSnapshot.authorityTransition = mHasPreviousAuthority && authority != mPreviousAuthority;
+		mHasPreviousCensusObservationHash = true;
+		mPreviousCensusObservationHash = mSnapshot.censusObservationHash;
+		mHasPreviousAuthority = true;
+		mPreviousAuthority = authority;
+		if (!mConflictContinuity.empty())
+		{
+			for (NRISpatialAbsenceContinuityRecord& rec : mConflictContinuity)
+			{
+				rec.consecutiveCaptureCount = std::min(rec.consecutiveCaptureCount + 1u, 0xffffu);
+				rec.presentPrevious = true;
+			}
+			for (NRISpatialAbsenceConflictRecord& debug : mSnapshot.conflicts)
+			{
+				if (debug.decision == NRISpatialAbsenceConflictDecision::Certified && debug.continuityAuthorized)
+				{
+					debug.continuityCount = std::min(debug.continuityCount + 1u, 0xffffu);
+					debug.continuityPresentPrevious = true;
+					debug.continuityContextContinuous = true;
+				}
+			}
+		}
+		mPreviousContinuityCaptureSerial = input.captureSerial;
+		mSnapshot.gpuRecords[0].data0 = input.frameIndex;
+		std::memcpy(mSnapshot.gpuRecords[0].payload, input.center, sizeof(input.center));
+		mSnapshot.payloadHash = HashBytes(kHashOffset, mSnapshot.gpuRecords.data(),
+			mSnapshot.gpuRecords.size() * sizeof(NRISpatialAbsenceGpuRecord));
+		mSnapshot.topologyCacheHit = true;
+		mSnapshot.buildElapsedMilliseconds = std::chrono::duration<double, std::milli>(
+			std::chrono::steady_clock::now() - buildStarted).count();
+		return mSnapshot;
+	}
+	mBuildSnapshotCache.valid = false;
 	bool topologyCacheHit = false;
 	Reset(input.frameIndex, false);
 	auto finalizeTelemetry = [&]() -> const NRISpatialAbsenceSnapshot&
@@ -2649,6 +2749,20 @@ const NRISpatialAbsenceSnapshot& NRISpatialAbsenceGate::Build(
 	}
 	mSnapshot.payloadHash = HashBytes(kHashOffset, mSnapshot.gpuRecords.data(),
 		mSnapshot.gpuRecords.size() * sizeof(NRISpatialAbsenceGpuRecord));
+	if (mSnapshot.valid && mSnapshot.failOpenFlags == NRI_SPATIAL_ABSENCE_FAIL_NONE && !input.probeEnabled)
+	{
+		mBuildSnapshotCache.valid = true;
+		mBuildSnapshotCache.worldGeneration = input.worldGeneration;
+		mBuildSnapshotCache.topologyRevision = mapWorld.topologyRevision;
+		mBuildSnapshotCache.chunkCount = mapWorld.chunks.size();
+		mBuildSnapshotCache.observationHash = input.observationHash;
+		mBuildSnapshotCache.inputSetsHash = inputSetsHash;
+		mBuildSnapshotCache.authoritativeRootSector = input.authoritativeRootSector;
+		mBuildSnapshotCache.guardRadius = input.guardRadius;
+		mBuildSnapshotCache.actorGuardRadius = input.actorGuardRadius;
+		std::memcpy(mBuildSnapshotCache.center, input.center, sizeof(mBuildSnapshotCache.center));
+		mBuildSnapshotCache.probeEnabled = input.probeEnabled;
+	}
 	return finalizeTelemetry();
 }
 

@@ -1095,16 +1095,13 @@ bool NRIRenderer::BuildRenderSceneFrame(HWDrawInfo& di, const RenderSceneFrameBu
 			actorContextRisks |= NRI_ACTOR_CONTEXT_RISK_PORTAL_GRAPH;
 		}
 		const bool reachedPlainMirror = std::any_of(
-			mMapWorld.surfaces.begin(), mMapWorld.surfaces.end(),
-			[&actorSpatialSnapshot](const nri_scene::PTMapSurface& surface)
+			mMapWorld.mirrorWallIndices.begin(), mMapWorld.mirrorWallIndices.end(),
+			[&actorSpatialSnapshot](uint32_t wallIndex)
 			{
-				const int32_t wallIndex = surface.surface.provenance.wallIndex;
-				return wallIndex >= 0 &&
-					(surface.surface.material.flags & nri_scene::MaterialFlag_Mirror) != 0u &&
-					std::binary_search(
-						actorSpatialSnapshot.reachedWallIndices.begin(),
-						actorSpatialSnapshot.reachedWallIndices.end(),
-						(uint32_t)wallIndex);
+				return std::binary_search(
+					actorSpatialSnapshot.reachedWallIndices.begin(),
+					actorSpatialSnapshot.reachedWallIndices.end(),
+					wallIndex);
 			});
 		if (reachedPlainMirror)
 		{
@@ -1970,6 +1967,7 @@ bool NRIRenderer::BuildRenderSceneFrame(HWDrawInfo& di, const RenderSceneFrameBu
 					geometrySelectionInputs.overlayMaterialOffset = combinedOverlayMaterialOffset;
 					geometrySelectionInputs.combinedMaterialBridge = &combinedMaterialBridge;
 					geometrySelectionInputs.combinedGpuMaterials = &combinedGpuMaterials;
+					geometrySelectionInputs.buildCombinedGeometryForProbe = (int)nri_ptsurfaceprobe > 0;
 					geometrySelectionInputs.totalMs = &mLastPerfShellTraceStats.sceneSelectStateCommitGeometryStateMs;
 					geometrySelectionInputs.staticCopyMs = &mLastPerfShellTraceStats.sceneSelectStateCommitGeometryStaticCopyMs;
 					geometrySelectionInputs.overlayAppendMs = &mLastPerfShellTraceStats.sceneSelectStateCommitGeometryAppendMs;
@@ -2580,7 +2578,7 @@ bool NRIRenderer::BuildRenderSceneFrame(HWDrawInfo& di, const RenderSceneFrameBu
 		MakeNRISceneSurfaceProbeFrameInputs(surfaceProbeFrameRequest);
 	mSurfaceProbeFrame = BuildNRISceneSurfaceProbeFrameState(surfaceProbeFrameInputs);
 
-	if (!preserveHistory)
+	if (!preserveHistory && (int)nri_ptsurfaceprobe > 0)
 	{
 		UpdateSurfaceProbe(*activeGeometry, activeMaterialBridge, activeGpuMaterials, true);
 	}

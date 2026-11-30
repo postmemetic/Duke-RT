@@ -324,6 +324,21 @@ private:
 	uint64_t mContinuityWorldGeneration = 0;
 	int32_t mContinuityRootLocalSpaceIndex = -1;
 	std::vector<NRISpatialAbsenceContinuityRecord> mConflictContinuity;
+	struct BuildSnapshotCacheKey
+	{
+		bool valid = false;
+		uint64_t worldGeneration = 0;
+		uint64_t topologyRevision = 0;
+		size_t chunkCount = 0;
+		uint64_t observationHash = 0;
+		uint64_t inputSetsHash = 0;
+		int32_t authoritativeRootSector = -1;
+		float guardRadius = 0.0f;
+		float actorGuardRadius = 0.0f;
+		float center[3] = {};
+		bool probeEnabled = false;
+	};
+	BuildSnapshotCacheKey mBuildSnapshotCache;
 };
 
 // Synthetic, device-independent checks for the conservative classifier and

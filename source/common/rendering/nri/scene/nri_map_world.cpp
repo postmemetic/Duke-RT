@@ -75,6 +75,7 @@ void PTMapWorld::Reset()
 	localSpaces.clear();
 	portals.clear();
 	portalTargets.clear();
+	mirrorWallIndices.clear();
 	stats = {};
 }
 
