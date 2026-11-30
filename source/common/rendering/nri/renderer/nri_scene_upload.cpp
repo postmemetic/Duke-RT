@@ -898,9 +898,10 @@ bool NRISceneUploadManager::UpdateSpatialAbsenceBuffer(NRIRenderer& renderer, bo
 {
 	static const NRISpatialAbsenceGpuRecord defaultFailOpenRecord = {};
 	static const NRISpatialAbsenceGpuBlock defaultFailOpenTypedBlock = {};
+	const bool uploadRawRecords = renderer.mSpatialAbsenceFormat != 1u;
 	const std::vector<NRISpatialAbsenceGpuRecord>& records = renderer.mSpatialAbsenceGate.GetSnapshot().gpuRecords;
-	const void* data = records.empty() ? (const void*)&defaultFailOpenRecord : records.data();
-	const size_t size = records.empty() ? sizeof(defaultFailOpenRecord) : records.size() * sizeof(NRISpatialAbsenceGpuRecord);
+	const void* data = (!uploadRawRecords || records.empty()) ? (const void*)&defaultFailOpenRecord : records.data();
+	const size_t size = (!uploadRawRecords || records.empty()) ? sizeof(defaultFailOpenRecord) : records.size() * sizeof(NRISpatialAbsenceGpuRecord);
 	const std::vector<NRISpatialAbsenceGpuBlock>& typedBlocks = renderer.mSpatialAbsenceGpuSnapshot.blocks;
 	const void* typedData = typedBlocks.empty() ? (const void*)&defaultFailOpenTypedBlock : typedBlocks.data();
 	const size_t typedSize = typedBlocks.empty() ? sizeof(defaultFailOpenTypedBlock) :

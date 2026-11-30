@@ -1737,6 +1737,7 @@ void main(uint3 dispatchThreadId : SV_DispatchThreadID)
 	}
 
 	const uint2 pixelPos = dispatchThreadId.xy;
+	InitSpatialAbsenceFastFrameState();
 #if NRI_STATIC_TANGENT_ORACLE_ONLY
 	InitializeStaticTangentProbe(pixelPos);
 #endif

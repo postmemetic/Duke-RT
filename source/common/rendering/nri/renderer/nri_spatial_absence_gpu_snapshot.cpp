@@ -50,6 +50,21 @@ namespace
 			source.gpuRecords.size() * sizeof(source.gpuRecords[0]));
 	}
 
+	uint64_t HashRawBodyFast(const NRISpatialAbsenceSnapshot& source)
+	{
+		if (source.gpuRecords.size() <= 1u)
+			return HashOffset;
+		const uint64_t* words = reinterpret_cast<const uint64_t*>(source.gpuRecords.data() + 1u);
+		const size_t wordCount = ((source.gpuRecords.size() - 1u) * sizeof(source.gpuRecords[0])) / sizeof(uint64_t);
+		uint64_t hash = HashOffset;
+		for (size_t index = 0; index < wordCount; ++index)
+		{
+			hash ^= words[index];
+			hash *= HashPrime;
+		}
+		return hash;
+	}
+
 	uint64_t HashTypedBlocks(const std::vector<NRISpatialAbsenceGpuBlock>& blocks)
 	{
 		if (blocks.empty())
@@ -63,6 +78,27 @@ namespace
 		static_assert(sizeof(bits) == sizeof(value));
 		std::memcpy(&bits, &value, sizeof(bits));
 		return bits;
+	}
+
+	bool HeaderRecordMatchesSourceMetadata(const NRISpatialAbsenceSnapshot& source, uint32_t expectedChunkCount)
+	{
+		if (source.gpuRecords.empty())
+			return false;
+		const NRISpatialAbsenceGpuRecord& header = source.gpuRecords[0];
+		return (header.flags & (RawRequiredBaseFlags | NRI_SPATIAL_ABSENCE_GPU_RAY_QUERY_VALIDATED)) ==
+				(RawRequiredBaseFlags | NRI_SPATIAL_ABSENCE_GPU_RAY_QUERY_VALIDATED) &&
+			header.data0 == source.frameIndex &&
+			header.data1 == (uint32_t)source.worldGeneration &&
+			header.data2 == (uint32_t)(source.worldGeneration >> 32u) &&
+			FloatBits(header.payload[0]) == FloatBits(source.center[0]) &&
+			FloatBits(header.payload[1]) == FloatBits(source.center[1]) &&
+			FloatBits(header.payload[2]) == FloatBits(source.center[2]) &&
+			FloatBits(header.payload[3]) == FloatBits(source.guardRadius) &&
+			FloatBits(header.payload[4]) == FloatBits((float)expectedChunkCount) &&
+			FloatBits(header.payload[5]) == FloatBits(source.actorGuardRadius) &&
+			std::isfinite(source.center[0]) && std::isfinite(source.center[1]) && std::isfinite(source.center[2]) &&
+			std::isfinite(source.guardRadius) && source.guardRadius > 0.0f &&
+			std::isfinite(source.actorGuardRadius) && source.actorGuardRadius > 0.0f;
 	}
 
 	float BitsFloat(uint32_t bits)
@@ -758,17 +794,66 @@ namespace
 			destination.blocks[layout.referenceOffset + index / 4u].words[index % 4u] =
 				parsed.references[index];
 		}
-		for (uint32_t index = 0; index < destination.triangleCount; ++index)
+		for (uint32_t fpIndex = 0; fpIndex < destination.footprintCount; ++fpIndex)
 		{
-			const ParsedTriangle& triangle = parsed.triangles[index];
-			NRISpatialAbsenceGpuBlock& first = destination.blocks[
-				layout.triangleOffset + index * NRI_SPATIAL_ABSENCE_GPU_SNAPSHOT_TRIANGLE_BLOCKS];
-			NRISpatialAbsenceGpuBlock& second = destination.blocks[
-				layout.triangleOffset + index * NRI_SPATIAL_ABSENCE_GPU_SNAPSHOT_TRIANGLE_BLOCKS + 1u];
-			for (uint32_t word = 0; word < 4u; ++word)
-				first.words[word] = FloatBits(triangle.point[word]);
-			second.words[0] = FloatBits(triangle.point[4]);
-			second.words[1] = FloatBits(triangle.point[5]);
+			const ParsedFootprint& footprint = parsed.footprints[fpIndex];
+			const double originX = (double)footprint.boundsMin[0];
+			const double originY = (double)footprint.boundsMin[1];
+			constexpr double kFootprintEpsilon = 1.0e-3;
+			for (uint32_t localTri = 0; localTri < footprint.triangleCount; ++localTri)
+			{
+				const uint32_t index = footprint.triangleFirst + localTri;
+				const ParsedTriangle& triangle = parsed.triangles[index];
+				NRISpatialAbsenceGpuBlock& b0 = destination.blocks[
+					layout.triangleOffset + index * NRI_SPATIAL_ABSENCE_GPU_SNAPSHOT_TRIANGLE_BLOCKS + 0u];
+				NRISpatialAbsenceGpuBlock& b1 = destination.blocks[
+					layout.triangleOffset + index * NRI_SPATIAL_ABSENCE_GPU_SNAPSHOT_TRIANGLE_BLOCKS + 1u];
+				NRISpatialAbsenceGpuBlock& b2 = destination.blocks[
+					layout.triangleOffset + index * NRI_SPATIAL_ABSENCE_GPU_SNAPSHOT_TRIANGLE_BLOCKS + 2u];
+				const float ax = triangle.point[0], ay = triangle.point[1];
+				const float bx = triangle.point[2], by = triangle.point[3];
+				const float cx = triangle.point[4], cy = triangle.point[5];
+				const float area = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+				if (std::abs(area) <= 1.0e-6f)
+				{
+					b0.words[0] = FloatBits(0.0f);
+					b0.words[1] = FloatBits(0.0f);
+					b0.words[2] = FloatBits(-1.0e9f);
+					b0.words[3] = FloatBits(0.0f);
+					b1 = b0;
+					b2 = b0;
+					continue;
+				}
+				const double orientation = area >= 0.0f ? 1.0 : -1.0;
+				const double px[3] = { (double)ax - originX, (double)bx - originX, (double)cx - originX };
+				const double py[3] = { (double)ay - originY, (double)by - originY, (double)cy - originY };
+				const double vx[3] = { (double)bx - (double)ax, (double)cx - (double)bx, (double)ax - (double)cx };
+				const double vy[3] = { (double)by - (double)ay, (double)cy - (double)by, (double)ay - (double)cy };
+				NRISpatialAbsenceGpuBlock* blocks[3] = { &b0, &b1, &b2 };
+				for (int e = 0; e < 3; ++e)
+				{
+					const double nx = -orientation * vy[e];
+					const double ny =  orientation * vx[e];
+					const double len = std::hypot(nx, ny);
+					if (!(len > 0.0) || !std::isfinite(len))
+					{
+						blocks[e]->words[0] = FloatBits(0.0f);
+						blocks[e]->words[1] = FloatBits(0.0f);
+						blocks[e]->words[2] = FloatBits(-1.0e9f);
+						blocks[e]->words[3] = FloatBits(0.0f);
+						continue;
+					}
+					const double invLen = 1.0 / len;
+					const float enx = (float)(nx * invLen);
+					const float eny = (float)(ny * invLen);
+					const float ed = (float)((-(nx * px[e] + ny * py[e]) + kFootprintEpsilon) * invLen);
+					const float einvLen = (float)invLen;
+					blocks[e]->words[0] = FloatBits(enx);
+					blocks[e]->words[1] = FloatBits(eny);
+					blocks[e]->words[2] = FloatBits(ed);
+					blocks[e]->words[3] = FloatBits(einvLen);
+				}
+			}
 		}
 		return true;
 	}
@@ -1018,18 +1103,14 @@ namespace
 		{
 			const uint32_t blockIndex = layout.triangleOffset +
 				triangleIndex * NRI_SPATIAL_ABSENCE_GPU_SNAPSHOT_TRIANGLE_BLOCKS;
-			const NRISpatialAbsenceGpuBlock& first = snapshot.blocks[blockIndex];
-			const NRISpatialAbsenceGpuBlock& second = snapshot.blocks[blockIndex + 1u];
-			for (uint32_t word = 0; word < 4u; ++word)
+			for (uint32_t subBlock = 0; subBlock < NRI_SPATIAL_ABSENCE_GPU_SNAPSHOT_TRIANGLE_BLOCKS; ++subBlock)
 			{
-				if (!std::isfinite(BitsFloat(first.words[word])))
-					return false;
-			}
-			if (!std::isfinite(BitsFloat(second.words[0])) ||
-				!std::isfinite(BitsFloat(second.words[1])) ||
-				second.words[2] != 0u || second.words[3] != 0u)
-			{
-				return false;
+				const NRISpatialAbsenceGpuBlock& block = snapshot.blocks[blockIndex + subBlock];
+				for (uint32_t word = 0; word < 4u; ++word)
+				{
+					if (!std::isfinite(BitsFloat(block.words[word])))
+						return false;
+				}
 			}
 		}
 
@@ -1164,12 +1245,53 @@ bool BuildNRISpatialAbsenceGpuSnapshot(
 	NRISpatialAbsenceGpuSnapshot& destination)
 {
 	const auto start = std::chrono::steady_clock::now();
+
+	// Fast path: when only per-frame header/camera metadata changed and the
+	// serialized body records [1..N) are bit-identical, reuse the already
+	// packed and validated typed body blocks and rewrite only header + footer.
+	const uint64_t bodyHash = HashRawBodyFast(source);
+	if (destination.valid &&
+		destination.failOpenFlags == NRI_SPATIAL_ABSENCE_GPU_SNAPSHOT_FAIL_NONE &&
+		destination.sourceRecordCount == (uint32_t)source.gpuRecords.size() &&
+		destination.sourceBodyHash == bodyHash &&
+		destination.worldGeneration == source.worldGeneration &&
+		destination.negativeCount == source.certifiedCount &&
+		destination.pairCount == source.authorizedPairCount &&
+		destination.triangleCount == source.footprintTriangleCount &&
+		destination.cellCount == source.footprintGridCellCount &&
+		source.HasCensusAuthority() &&
+		HeaderRecordMatchesSourceMetadata(source, destination.chunkCount))
+	{
+		NRISpatialAbsenceGpuSnapshotLayout layout;
+		if (GetNRISpatialAbsenceGpuSnapshotLayout(destination, layout) &&
+			destination.blocks.size() == layout.totalBlockCount)
+		{
+			destination.frameIndex = source.frameIndex;
+			destination.captureSerial = source.captureSerial;
+			destination.sourcePayloadHash = source.payloadHash;
+			std::memcpy(destination.center, source.center, sizeof(destination.center));
+			destination.guardRadius = source.guardRadius;
+			destination.actorGuardRadius = source.actorGuardRadius;
+			WriteHeaderAndFooter(destination, layout,
+				NRI_SPATIAL_ABSENCE_GPU_SNAPSHOT_COMPLETE | NRI_SPATIAL_ABSENCE_GPU_SNAPSHOT_SEALED);
+			destination.payloadHash = HashTypedBlocks(destination.blocks);
+			destination.buildElapsedMilliseconds =
+				std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+			return true;
+		}
+	}
+
+	std::vector<NRISpatialAbsenceGpuBlock> reusedBlocks = std::move(destination.blocks);
+	reusedBlocks.clear();
 	destination = {};
+	destination.blocks = std::move(reusedBlocks);
 	auto fail = [&](uint32_t flag)
 	{
 		destination.valid = false;
 		destination.failOpenFlags |= flag;
 		destination.payloadHash = 0;
+		destination.sourceBodyHash = 0;
+		destination.sourceRecordCount = 0;
 		destination.blocks.clear();
 		destination.buildElapsedMilliseconds =
 			std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
@@ -1190,8 +1312,6 @@ bool BuildNRISpatialAbsenceGpuSnapshot(
 		return fail(NRI_SPATIAL_ABSENCE_GPU_SNAPSHOT_FAIL_SOURCE_INVALID);
 	if (!PackTypedSnapshot(source, parsed, destination))
 		return fail(NRI_SPATIAL_ABSENCE_GPU_SNAPSHOT_FAIL_INDEX_OVERFLOW);
-	if (!ValidateTypedBlocks(destination, false))
-		return fail(NRI_SPATIAL_ABSENCE_GPU_SNAPSHOT_FAIL_LAYOUT_INVALID);
 
 	NRISpatialAbsenceGpuSnapshotLayout layout;
 	if (!GetNRISpatialAbsenceGpuSnapshotLayout(destination, layout))
@@ -1199,6 +1319,8 @@ bool BuildNRISpatialAbsenceGpuSnapshot(
 	WriteHeaderAndFooter(destination, layout,
 		NRI_SPATIAL_ABSENCE_GPU_SNAPSHOT_COMPLETE | NRI_SPATIAL_ABSENCE_GPU_SNAPSHOT_SEALED);
 	destination.payloadHash = HashTypedBlocks(destination.blocks);
+	destination.sourceBodyHash = bodyHash;
+	destination.sourceRecordCount = (uint32_t)source.gpuRecords.size();
 	destination.valid = true;
 	if (!ValidateNRISpatialAbsenceGpuSnapshot(destination))
 		return fail(NRI_SPATIAL_ABSENCE_GPU_SNAPSHOT_FAIL_SEAL_INVALID);
@@ -1255,7 +1377,7 @@ bool RunNRISpatialAbsenceGpuSnapshotSelfTests(std::string* failureReason)
 	if (!GetNRISpatialAbsenceGpuSnapshotLayout(typed, layout) || typed.chunkCount != 2u ||
 		typed.negativeCount != 1u || typed.pairCount != 1u || typed.footprintCount != 2u ||
 		typed.cellCount != 2u || typed.referenceCount != 2u || typed.triangleCount != 2u ||
-		layout.totalBlockCount != 26u || typed.blocks.size() * sizeof(typed.blocks[0]) != 416u)
+		layout.totalBlockCount != 28u || typed.blocks.size() * sizeof(typed.blocks[0]) != 448u)
 	{
 		return fail("typed source conversion produced the wrong fixed-order layout");
 	}

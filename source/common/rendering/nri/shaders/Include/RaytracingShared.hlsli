@@ -2173,6 +2173,74 @@ bool ShouldRejectSpatialAbsence(uint chunkIndex, float3 worldPosition, uint stat
 		SPATIAL_PROBE_OUTCOME_REJECT;
 }
 
+// Frame-uniform validated spatial-absence header hoisted once per pixel in
+// TraceOpaque main() so secondary/shadow/GI/reflection rays avoid repeating
+// GetDimensions(), header/footer verification, and 7 integer divisions.
+struct SpatialAbsenceFastFrameState
+{
+	bool initialized;
+	bool payloadValid;
+	uint recordCount;
+	uint chunkCount;
+	float3 center;
+	float radius;
+	float actorRadius;
+#if NRI_SPATIAL_ABSENCE_FORMAT == 1
+	SpatialAbsenceGpuView typedView;
+#endif
+};
+
+static SpatialAbsenceFastFrameState gSpatialAbsenceFastState = (SpatialAbsenceFastFrameState)0;
+
+void InitSpatialAbsenceFastFrameState()
+{
+	gSpatialAbsenceFastState = (SpatialAbsenceFastFrameState)0;
+	gSpatialAbsenceFastState.initialized = true;
+	const uint gateFlags = gTraceConstants.Flags &
+		(NRI_FLAG_SPATIAL_ABSENCE_GATE | NRI_FLAG_SPATIAL_ACTOR_OCCURRENCE_GATE);
+	if (gateFlags == 0u)
+	{
+		return;
+	}
+#if NRI_SPATIAL_ABSENCE_FORMAT == 1
+	uint typedFailureOutcome = SPATIAL_PROBE_OUTCOME_SNAPSHOT_INVALID;
+	if (LoadSpatialAbsenceGpuView(gSpatialAbsenceFastState.typedView, typedFailureOutcome))
+	{
+		gSpatialAbsenceFastState.payloadValid = true;
+		gSpatialAbsenceFastState.chunkCount = gSpatialAbsenceFastState.typedView.chunkCount;
+		gSpatialAbsenceFastState.center = gSpatialAbsenceFastState.typedView.center;
+		gSpatialAbsenceFastState.radius = gSpatialAbsenceFastState.typedView.radius;
+		gSpatialAbsenceFastState.actorRadius = gSpatialAbsenceFastState.typedView.actorRadius;
+	}
+#else
+	uint recordCount = 0u;
+	uint recordStride = 0u;
+	gSpatialAbsenceRecords.GetDimensions(recordCount, recordStride);
+	if (recordCount > 1u && recordStride == SPATIAL_ABSENCE_RECORD_STRIDE)
+	{
+		const SpatialAbsenceRecord header = gSpatialAbsenceRecords[0];
+		uint chunkCount = 0u;
+		if (DecodeSpatialExactUint(header.Payload1.x, chunkCount) &&
+			header.Data0 == gTraceConstants.FrameIndex &&
+			(header.Flags & SPATIAL_ABSENCE_REQUIRED_HEADER_FLAGS) == SPATIAL_ABSENCE_REQUIRED_HEADER_FLAGS &&
+			(header.Flags & SPATIAL_ABSENCE_FLAG_RAY_QUERY_VALIDATED) != 0u &&
+			chunkCount + 1u <= recordCount &&
+			all(isfinite(header.Payload0)) &&
+			header.Payload0.w > 0.0 &&
+			isfinite(header.Payload1.y) &&
+			header.Payload1.y > 0.0)
+		{
+			gSpatialAbsenceFastState.payloadValid = true;
+			gSpatialAbsenceFastState.recordCount = recordCount;
+			gSpatialAbsenceFastState.chunkCount = chunkCount;
+			gSpatialAbsenceFastState.center = header.Payload0.xyz;
+			gSpatialAbsenceFastState.radius = header.Payload0.w;
+			gSpatialAbsenceFastState.actorRadius = header.Payload1.y;
+		}
+	}
+#endif
+}
+
 bool IsVisibleChunk(uint chunkIndex)
 {
 	if (chunkIndex == 0xffffffffu)
@@ -2543,61 +2611,18 @@ bool TraceClosestSurfaceRoute(float3 startOrigin, float3 direction, float maxDis
 #else
 	const bool spatialProbeRay = false;
 #endif
-	uint spatialCandidateRecordCount = 0u;
-	uint spatialCandidateRecordStride = 0u;
-	uint spatialCandidateChunkCount = 0u;
-	SpatialAbsenceRecord spatialCandidateHeader = (SpatialAbsenceRecord)0;
-	float3 spatialCandidateCenter = 0.0;
-	float spatialCandidateRadius = 0.0;
-	float spatialActorCandidateRadius = 0.0;
-	#if NRI_SPATIAL_ABSENCE_FORMAT == 1
-	SpatialAbsenceGpuView spatialTypedCandidateView = (SpatialAbsenceGpuView)0;
-	#endif
-	bool spatialCandidatePayloadValid = false;
-	if ((spatialAbsenceGateActive || spatialActorGateActive) && !spatialProbeRay)
+	if ((spatialAbsenceGateActive || spatialActorGateActive) && !spatialProbeRay &&
+		!gSpatialAbsenceFastState.initialized)
 	{
-	#if NRI_SPATIAL_ABSENCE_FORMAT == 1
-		uint typedFailureOutcome = SPATIAL_PROBE_OUTCOME_SNAPSHOT_INVALID;
-		spatialCandidatePayloadValid = LoadSpatialAbsenceGpuView(
-			spatialTypedCandidateView,
-			typedFailureOutcome);
-		if (spatialCandidatePayloadValid)
-		{
-			spatialCandidateChunkCount = spatialTypedCandidateView.chunkCount;
-			spatialCandidateCenter = spatialTypedCandidateView.center;
-			spatialCandidateRadius = spatialTypedCandidateView.radius;
-			spatialActorCandidateRadius = spatialTypedCandidateView.actorRadius;
-		}
-	#else
-		gSpatialAbsenceRecords.GetDimensions(
-			spatialCandidateRecordCount,
-			spatialCandidateRecordStride);
-		if (spatialCandidateRecordCount > 1u &&
-			spatialCandidateRecordStride == SPATIAL_ABSENCE_RECORD_STRIDE)
-		{
-			spatialCandidateHeader = gSpatialAbsenceRecords[0];
-			spatialCandidatePayloadValid =
-				DecodeSpatialExactUint(
-					spatialCandidateHeader.Payload1.x,
-					spatialCandidateChunkCount) &&
-				spatialCandidateHeader.Data0 == gTraceConstants.FrameIndex &&
-				(spatialCandidateHeader.Flags & SPATIAL_ABSENCE_REQUIRED_HEADER_FLAGS) ==
-					SPATIAL_ABSENCE_REQUIRED_HEADER_FLAGS &&
-				(spatialCandidateHeader.Flags & SPATIAL_ABSENCE_FLAG_RAY_QUERY_VALIDATED) != 0u &&
-				spatialCandidateChunkCount + 1u <= spatialCandidateRecordCount &&
-				all(isfinite(spatialCandidateHeader.Payload0)) &&
-				spatialCandidateHeader.Payload0.w > 0.0 &&
-				isfinite(spatialCandidateHeader.Payload1.y) &&
-				spatialCandidateHeader.Payload1.y > 0.0;
-			if (spatialCandidatePayloadValid)
-			{
-				spatialCandidateCenter = spatialCandidateHeader.Payload0.xyz;
-				spatialCandidateRadius = spatialCandidateHeader.Payload0.w;
-				spatialActorCandidateRadius = spatialCandidateHeader.Payload1.y;
-			}
-		}
-	#endif
+		InitSpatialAbsenceFastFrameState();
 	}
+	const bool spatialCandidatePayloadValid =
+		(spatialAbsenceGateActive || spatialActorGateActive) && !spatialProbeRay &&
+		gSpatialAbsenceFastState.payloadValid;
+	const uint spatialCandidateChunkCount = gSpatialAbsenceFastState.chunkCount;
+	const float3 spatialCandidateCenter = gSpatialAbsenceFastState.center;
+	const float spatialCandidateRadius = gSpatialAbsenceFastState.radius;
+	const float spatialActorCandidateRadius = gSpatialAbsenceFastState.actorRadius;
 #if NRI_SHADER_DIAGNOSTICS
 	bool spatialProbeOwnsRecord = false;
 	uint spatialProbeRecordBase = 0u;
@@ -2820,9 +2845,11 @@ bool TraceClosestSurfaceRoute(float3 startOrigin, float3 direction, float maxDis
 				}
 				bool candidateChunkCertified = false;
 			#if NRI_SPATIAL_ABSENCE_FORMAT == 1
+				uint4 candidateTypedChunk = 0u;
 				candidateChunkCertified = SpatialAbsenceGpuChunkIsCertified(
-					spatialTypedCandidateView,
-					candidateVisibilityChunk);
+					gSpatialAbsenceFastState.typedView,
+					candidateVisibilityChunk,
+					candidateTypedChunk);
 			#else
 				const SpatialAbsenceRecord candidateChunkRecord =
 					gSpatialAbsenceRecords[candidateVisibilityChunk + 1u];
@@ -2846,9 +2873,10 @@ bool TraceClosestSurfaceRoute(float3 startOrigin, float3 direction, float maxDis
 				TraceShaderStatAdd(TRACE_STAT_ABSENCE_CANDIDATE_EVALUATIONS, 1u);
 #endif
 			#if NRI_SPATIAL_ABSENCE_FORMAT == 1
-				const uint candidateSpatialOutcome = EvaluateTypedSpatialAbsencePrevalidated(
-					spatialTypedCandidateView,
+				const uint candidateSpatialOutcome = EvaluateTypedSpatialAbsenceWithChunk(
+					gSpatialAbsenceFastState.typedView,
 					candidateVisibilityChunk,
+					candidateTypedChunk,
 					candidatePosition,
 					statsKind,
 					true,
@@ -2858,6 +2886,9 @@ bool TraceClosestSurfaceRoute(float3 startOrigin, float3 direction, float maxDis
 					candidatePositiveChunk,
 					candidateFootprint);
 			#else
+				SpatialAbsenceRecord candidateRawHeader = (SpatialAbsenceRecord)0;
+				candidateRawHeader.Payload0 = float4(spatialCandidateCenter, spatialCandidateRadius);
+				candidateRawHeader.Payload1.y = spatialActorCandidateRadius;
 				const uint candidateSpatialOutcome = EvaluateSpatialAbsence(
 					candidateVisibilityChunk,
 					candidatePosition,
@@ -2867,9 +2898,9 @@ bool TraceClosestSurfaceRoute(float3 startOrigin, float3 direction, float maxDis
 					false,
 					true,
 					true,
-					spatialCandidateRecordCount,
+					gSpatialAbsenceFastState.recordCount,
 					spatialCandidateChunkCount,
-					spatialCandidateHeader,
+					candidateRawHeader,
 					candidatePositiveChunk,
 					candidateFootprint);
 			#endif
@@ -2998,7 +3029,7 @@ bool TraceClosestSurfaceRoute(float3 startOrigin, float3 direction, float maxDis
 				bool ownerChunkReached = false;
 			#if NRI_SPATIAL_ABSENCE_FORMAT == 1
 				ownerChunkReached = SpatialAbsenceGpuChunkWasReached(
-					spatialTypedCandidateView,
+					gSpatialAbsenceFastState.typedView,
 					visibilityChunk);
 			#else
 				const SpatialAbsenceRecord ownerChunkRecord =
@@ -3029,6 +3060,9 @@ bool TraceClosestSurfaceRoute(float3 startOrigin, float3 direction, float maxDis
 				}
 			}
 		}
+		#if NRI_SPATIAL_ABSENCE_FORMAT == 1
+		uint4 committedTypedChunk = 0u;
+		#endif
 		if (!committedSpatialOutcomeKnown && spatialAbsenceGateActive && !spatialProbeRay &&
 			spatialCandidatePayloadValid && instanceData.dataSource == SCENE_DATA_SOURCE_STATIC)
 		{
@@ -3037,8 +3071,9 @@ bool TraceClosestSurfaceRoute(float3 startOrigin, float3 direction, float maxDis
 			{
 			#if NRI_SPATIAL_ABSENCE_FORMAT == 1
 				certifiedNegativeChunk = SpatialAbsenceGpuChunkIsCertified(
-					spatialTypedCandidateView,
-					visibilityChunk);
+					gSpatialAbsenceFastState.typedView,
+					visibilityChunk,
+					committedTypedChunk);
 			#else
 				const SpatialAbsenceRecord visibilityChunkRecord =
 					gSpatialAbsenceRecords[visibilityChunk + 1u];
@@ -3080,20 +3115,40 @@ bool TraceClosestSurfaceRoute(float3 startOrigin, float3 direction, float maxDis
 #if NRI_SHADER_DIAGNOSTICS
 			TraceShaderStatAdd(TRACE_STAT_ABSENCE_FALLBACK_EVALUATIONS, 1u);
 #endif
-			spatialOutcome = EvaluateSpatialAbsence(
-				visibilityChunk,
-				committedPosition,
-				statsKind,
-				true,
-				exactNegativeSurfaceMembership,
-				probeCandidate,
-				false,
-				false,
-				0u,
-				0u,
-				(SpatialAbsenceRecord)0,
-				matchedPositiveChunk,
-				footprintProbeDetails);
+		#if NRI_SPATIAL_ABSENCE_FORMAT == 1
+			if (!probeCandidate && spatialCandidatePayloadValid)
+			{
+				spatialOutcome = EvaluateTypedSpatialAbsenceWithChunk(
+					gSpatialAbsenceFastState.typedView,
+					visibilityChunk,
+					committedTypedChunk,
+					committedPosition,
+					statsKind,
+					true,
+					exactNegativeSurfaceMembership,
+					false,
+					true,
+					matchedPositiveChunk,
+					footprintProbeDetails);
+			}
+			else
+		#endif
+			{
+				spatialOutcome = EvaluateSpatialAbsence(
+					visibilityChunk,
+					committedPosition,
+					statsKind,
+					true,
+					exactNegativeSurfaceMembership,
+					probeCandidate,
+					false,
+					false,
+					0u,
+					0u,
+					(SpatialAbsenceRecord)0,
+					matchedPositiveChunk,
+					footprintProbeDetails);
+			}
 		}
 #if NRI_SHADER_DIAGNOSTICS
 		if (probeCandidate)
