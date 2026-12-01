@@ -80,6 +80,7 @@ private:
 		uint64_t geometryPayloadHash = 0;
 		uint64_t materialPayloadHash = 0;
 		const nri::AccelerationStructure* chunkBlas = nullptr;
+		const nri::AccelerationStructure* alphaChunkBlas = nullptr;
 
 		bool operator==(const ResidentFingerprint& other) const;
 	};

@@ -220,6 +220,93 @@ uint64_t EstimatePersistentVoxelActorUploadBytes(const nri_scene::PersistentVoxe
 	return vertexBytes + indexBytes + primitiveBytes + materialBytes;
 }
 
+	uint32_t ResolveCpuVoxelCompactColor(const nri_scene::PrimitiveData& primitive)
+	{
+		if (primitive.materialIndex > 0u && primitive.materialIndex < nri_scene::VoxelPaletteMaterialSlotCount)
+		{
+			return primitive.materialIndex;
+		}
+		uint8_t uvSlot = 0u;
+		if (nri_scene::DecodeVoxelPaletteMaterialSlot(primitive.uv0[0], primitive.uv0[1], uvSlot))
+		{
+			return uvSlot;
+		}
+		return primitive.materialIndex & 0xffu;
+	}
+
+	void UnpackOctahedralVoxelNormal(uint32_t packed, float outNormal[3])
+	{
+		const float octX = ((float)(packed & 0xffu) / 255.0f) * 2.0f - 1.0f;
+		const float octY = ((float)((packed >> 8u) & 0xffu) / 255.0f) * 2.0f - 1.0f;
+		float nx = octX;
+		float ny = octY;
+		float nz = 1.0f - std::abs(nx) - std::abs(ny);
+		if (nz < 0.0f)
+		{
+			const float oldX = nx;
+			nx = (1.0f - std::abs(ny)) * (oldX < 0.0f ? -1.0f : 1.0f);
+			ny = (1.0f - std::abs(oldX)) * (ny < 0.0f ? -1.0f : 1.0f);
+		}
+		const float lenSq = nx * nx + ny * ny + nz * nz;
+		if (lenSq > 1.0e-12f)
+		{
+			const float invLen = 1.0f / std::sqrt(lenSq);
+			outNormal[0] = nx * invLen;
+			outNormal[1] = ny * invLen;
+			outNormal[2] = nz * invLen;
+		}
+		else
+		{
+			outNormal[0] = 0.0f;
+			outNormal[1] = 0.0f;
+			outNormal[2] = 0.0f;
+		}
+	}
+
+	uint32_t PackOctahedralVoxelNormal(float x, float y, float z)
+	{
+		const float lenSq = x * x + y * y + z * z;
+		if (lenSq <= 1.0e-12f)
+		{
+			return 0u;
+		}
+		const float invL1 = 1.0f / (std::abs(x) + std::abs(y) + std::abs(z));
+		float octX = x * invL1;
+		float octY = y * invL1;
+		if (z < 0.0f)
+		{
+			const float oldX = octX;
+			octX = (1.0f - std::abs(octY)) * (oldX < 0.0f ? -1.0f : 1.0f);
+			octY = (1.0f - std::abs(oldX)) * (octY < 0.0f ? -1.0f : 1.0f);
+		}
+		const uint32_t px = (uint32_t)std::lround((std::clamp(octX, -1.0f, 1.0f) * 0.5f + 0.5f) * 255.0f);
+		const uint32_t py = (uint32_t)std::lround((std::clamp(octY, -1.0f, 1.0f) * 0.5f + 0.5f) * 255.0f);
+		return px | (py << 8u);
+	}
+
+	uint32_t ResolveCpuVoxelCompactSmoothNormal(const nri_scene::PrimitiveData& primitive)
+	{
+		const uint32_t n0 = primitive.smoothNormals[0] & 0xffffu;
+		const uint32_t n1 = (primitive.smoothNormals[0] >> 16u) & 0xffffu;
+		const uint32_t n2 = primitive.smoothNormals[1] & 0xffffu;
+		if (n0 == n1 && n1 == n2)
+		{
+			return n0;
+		}
+		float v0[3], v1[3], v2[3];
+		UnpackOctahedralVoxelNormal(n0, v0);
+		UnpackOctahedralVoxelNormal(n1, v1);
+		UnpackOctahedralVoxelNormal(n2, v2);
+		const float sx = v0[0] + v1[0] + v2[0];
+		const float sy = v0[1] + v1[1] + v2[1];
+		const float sz = v0[2] + v1[2] + v2[2];
+		if (sx * sx + sy * sy + sz * sz > 1.0e-12f)
+		{
+			return PackOctahedralVoxelNormal(sx, sy, sz);
+		}
+		return PackOctahedralVoxelNormal(primitive.normal[0], primitive.normal[1], primitive.normal[2]);
+	}
+
 void PackCpuVoxelCompactGeometry(
 	const nri_scene::GeometryData& source,
 	std::vector<NRIVoxelComputeSceneVertex>& outVertices,
@@ -254,8 +341,10 @@ void PackCpuVoxelCompactGeometry(
 		outIndices[p0 * 3u + 0u] = vb + 0u;
 		outIndices[p0 * 3u + 1u] = vb + 1u;
 		outIndices[p0 * 3u + 2u] = vb + 3u;
-		const uint32_t sn0 = t0.smoothNormals[0] & 0xffffu;
-		outPrimitives[p0] = NRIVoxelComputePrimitiveData::Pack(t0.materialIndex, EncodeNRIVoxelFaceDirection(t0.normal), sn0);
+		outPrimitives[p0] = NRIVoxelComputePrimitiveData::Pack(
+			ResolveCpuVoxelCompactColor(t0),
+			EncodeNRIVoxelFaceDirection(t0.normal),
+			ResolveCpuVoxelCompactSmoothNormal(t0));
 		if (p1 < primCount)
 		{
 			const auto& t1 = source.primitives[p1];
@@ -263,8 +352,10 @@ void PackCpuVoxelCompactGeometry(
 			outIndices[p1 * 3u + 0u] = vb + 1u;
 			outIndices[p1 * 3u + 1u] = vb + 2u;
 			outIndices[p1 * 3u + 2u] = vb + 3u;
-			const uint32_t sn1 = t1.smoothNormals[0] & 0xffffu;
-			outPrimitives[p1] = NRIVoxelComputePrimitiveData::Pack(t1.materialIndex, EncodeNRIVoxelFaceDirection(t1.normal), sn1);
+			outPrimitives[p1] = NRIVoxelComputePrimitiveData::Pack(
+				ResolveCpuVoxelCompactColor(t1),
+				EncodeNRIVoxelFaceDirection(t1.normal),
+				ResolveCpuVoxelCompactSmoothNormal(t1));
 		}
 		else
 		{

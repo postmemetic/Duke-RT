@@ -2567,20 +2567,28 @@ bool NRIRenderer::BuildRenderSceneFrame(HWDrawInfo& di, const RenderSceneFrameBu
 
 	Copy3(activeSceneView->skyColor, mSkyColor);
 	Copy3(activeSceneView->groundColor, mGroundColor);
-	NRISceneSurfaceProbeFrameBuildRequest surfaceProbeFrameRequest = {};
-	surfaceProbeFrameRequest.usesStaticMapScene = mUsedStaticMapSceneLastFrame;
-	surfaceProbeFrameRequest.activeStaticProbePrimitiveCount = activeStaticProbePrimitiveCount;
-	surfaceProbeFrameRequest.runtimeSpaceLinkGeometry = &runtimeSpaceLinkGeometry;
-	surfaceProbeFrameRequest.runtimeMutationGeometry = &runtimeMutationFrame.geometry;
-	surfaceProbeFrameRequest.overlayGeometry = &overlayGeometry;
-	surfaceProbeFrameRequest.activeDynamicGeometry = activeDynamicGeometry;
-	const NRISceneSurfaceProbeFrameInputs surfaceProbeFrameInputs =
-		MakeNRISceneSurfaceProbeFrameInputs(surfaceProbeFrameRequest);
-	mSurfaceProbeFrame = BuildNRISceneSurfaceProbeFrameState(surfaceProbeFrameInputs);
-
-	if (!preserveHistory && (int)nri_ptsurfaceprobe > 0)
+	if (!preserveHistory)
 	{
-		UpdateSurfaceProbe(*activeGeometry, activeMaterialBridge, activeGpuMaterials, true);
+		NRISceneSurfaceProbeFrameBuildRequest surfaceProbeFrameRequest = {};
+		surfaceProbeFrameRequest.usesStaticMapScene = mUsedStaticMapSceneLastFrame;
+		surfaceProbeFrameRequest.activeStaticProbePrimitiveCount = activeStaticProbePrimitiveCount;
+		surfaceProbeFrameRequest.runtimeSpaceLinkGeometry = &runtimeSpaceLinkGeometry;
+		surfaceProbeFrameRequest.runtimeMutationGeometry = &runtimeMutationFrame.geometry;
+		surfaceProbeFrameRequest.overlayGeometry = &overlayGeometry;
+		surfaceProbeFrameRequest.activeDynamicGeometry = activeDynamicGeometry;
+		const NRISceneSurfaceProbeFrameInputs surfaceProbeFrameInputs =
+			MakeNRISceneSurfaceProbeFrameInputs(surfaceProbeFrameRequest);
+		mSurfaceProbeFrame = BuildNRISceneSurfaceProbeFrameState(surfaceProbeFrameInputs);
+		mSurfaceProbeFrame.overlayMaterialOffset = mUsedStaticMapSceneLastFrame ? combinedOverlayMaterialOffset : 0u;
+
+		if ((int)nri_ptsurfaceprobe > 0 || !mUsedStaticMapSceneLastFrame)
+		{
+			UpdateSurfaceProbe(*activeGeometry, activeMaterialBridge, activeGpuMaterials, true);
+		}
+		else if (mSurfaceProbe.Last().valid)
+		{
+			mSurfaceProbe.Reset();
+		}
 	}
 	if (activeGeometry->primitives.empty())
 	{

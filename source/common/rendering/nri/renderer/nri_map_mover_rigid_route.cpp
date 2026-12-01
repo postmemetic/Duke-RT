@@ -160,7 +160,8 @@ bool NRIMapMoverRigidRoute::ResidentFingerprint::operator==(const ResidentFinger
 		exactGeometrySignature == other.exactGeometrySignature &&
 		geometryPayloadHash == other.geometryPayloadHash &&
 		materialPayloadHash == other.materialPayloadHash &&
-		chunkBlas == other.chunkBlas;
+		chunkBlas == other.chunkBlas &&
+		alphaChunkBlas == other.alphaChunkBlas;
 }
 
 void NRIMapMoverRigidRoute::Update(const NRIMapMoverRigidRouteFrameInput& input)
@@ -275,6 +276,7 @@ void NRIMapMoverRigidRoute::Update(const NRIMapMoverRigidRouteFrameInput& input)
 			fingerprint.geometryPayloadHash = registryEntry->geometryPayloadHash;
 			fingerprint.materialPayloadHash = registryEntry->materialPayloadHash;
 			fingerprint.chunkBlas = staticChunk->accelerationStructure.accelerationStructure;
+			fingerprint.alphaChunkBlas = staticChunk->alphaAccelerationStructure.accelerationStructure;
 		}
 
 		auto retained = m_resources.find(shadowRecord.key);
@@ -399,7 +401,6 @@ bool NRIMapMoverRigidRoute::PatchStaticInstances(
 				sceneInstance);
 			patched = true;
 			m_frameStats.patchedInstanceCount++;
-			break;
 		}
 		if (!patched) m_frameStats.patchMissCount++;
 	}

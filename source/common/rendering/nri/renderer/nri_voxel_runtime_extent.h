@@ -20,6 +20,7 @@ struct NRIVoxelRuntimeExtent
     uint64_t migrationMesh = 0;
     uint32_t migrationFrame = 0;
     bool migrationServiced = false;
+    bool sharedQuadIndices = false;
 
     bool Funded() const { return extraPrimitives != 0; }
     bool Live() const { return bool(slots[0].range) || bool(slots[1].range); }
@@ -40,7 +41,7 @@ struct NRIVoxelRuntimeExtent
     void Reset()
     {
         buffers = {}; physicalBytes = {}; baseRows = {}; slots = {}; extraPrimitives = 0;
-        migrationMesh = 0; migrationFrame = 0; migrationServiced = false;
+        migrationMesh = 0; migrationFrame = 0; migrationServiced = false; sharedQuadIndices = false;
         // Fence tickets from a previous backing can arrive after re-funding.
     }
     NRIPersistentVoxelGeometryRangeHandle Acquire(uint64_t mesh, uint64_t pageGeneration, const std::array<nri::Buffer*, 3>& current,
@@ -48,7 +49,7 @@ struct NRIVoxelRuntimeExtent
     {
         if (!mesh || !pageGeneration || !nextGeneration || !Funded() || buffers != current) return {};
         const uint64_t half = extraPrimitives / slots.size();
-        const std::array<uint64_t, 3> lengths{2 * half, 3 * half, half};
+        const std::array<uint64_t, 3> lengths{2 * half, sharedQuadIndices ? 1ull : 3 * half, half};
         for (size_t i = 0; i < rows.size(); ++i)
             if (!rows[i] || rows[i] > lengths[i]) return {};
         for (const auto& slot : slots) if (slot.mesh == mesh) return {};
@@ -62,7 +63,7 @@ struct NRIVoxelRuntimeExtent
             h.runtimeExtent = true;
             h.transaction = nextGeneration++;
             h.vertices = {uint32_t(baseRows[0] + i * lengths[0]), rows[0], h.transaction};
-            h.indices = {uint32_t(baseRows[1] + i * lengths[1]), rows[1], h.transaction};
+            h.indices = {sharedQuadIndices ? 0u : uint32_t(baseRows[1] + i * lengths[1]), rows[1], h.transaction};
             h.primitives = {uint32_t(baseRows[2] + i * lengths[2]), rows[2], h.transaction};
             return h;
         }

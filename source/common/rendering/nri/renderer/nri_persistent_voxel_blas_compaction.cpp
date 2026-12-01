@@ -230,6 +230,7 @@ bool NRIRenderer::PumpPersistentVoxelBlasCompaction(uint64_t buildSerial, bool r
 		barriers.reserve(state.sourceHandles.size());
 		uint64_t batchOriginalBytes = 0;
 		uint64_t batchCompactedBytes = 0;
+		bool destinationAllocFailed = false;
 		for (size_t index = 0; index < state.sourceHandles.size(); ++index)
 		{
 			NRIAccelerationStructureResource* sourcePtr =
@@ -282,6 +283,7 @@ bool NRIRenderer::PumpPersistentVoxelBlasCompaction(uint64_t buildSerial, bool r
 					destination.accelerationStructure) != nri::Result::SUCCESS)
 			{
 				// Graceful degradation under VRAM pressure: copy what already fit.
+				destinationAllocFailed = true;
 				break;
 			}
 			nri::MemoryDesc memoryDesc = {};
@@ -337,6 +339,10 @@ bool NRIRenderer::PumpPersistentVoxelBlasCompaction(uint64_t buildSerial, bool r
 		}
 		if (barriers.empty())
 		{
+			if (destinationAllocFailed)
+			{
+				return fail("destination-allocation-failed");
+			}
 			cleanupBatch();
 			state.stage = PersistentVoxelBlasCompactionState::Stage::Idle;
 			if (!runtimePass)

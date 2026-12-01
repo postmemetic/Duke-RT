@@ -316,7 +316,7 @@ bool NRIRenderer::BuildVoxelPolicyEditTarget(PathTracingVoxelPolicyEditTarget& o
 		outTarget.failureReason = "Aim at a resident voxel actor surface.";
 		return false;
 	}
-	const NRISurfaceProbeResult& ordinarySurface = mSurfaceProbe.Last();
+	const NRISurfaceProbeResult ordinarySurface = ResolveCurrentSurfaceProbe();
 	if (ordinarySurface.valid && ordinarySurface.hit && ordinarySurface.distance > 0.0f && ordinarySurface.distance + 0.01f < nearestDistance)
 	{
 		outTarget.failureReason = "A map surface is in front of the nearest voxel actor.";

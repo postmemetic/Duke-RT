@@ -329,175 +329,9 @@ void NRIRenderer::UpdateSurfaceProbe(
 		}
 	}
 
-	if (result.hit &&
-		materials != nullptr &&
-		result.materialIndex < materials->lightMetadata.size() &&
-		result.materialIndex < materials->materials.size())
-	{
-		const auto& metadata = materials->lightMetadata[result.materialIndex];
-		const auto& materialData = materials->materials[result.materialIndex];
-		result.materialLightingFlags = metadata.lightingFlags;
-		result.semanticTextureIndex = materialData.textureIndex;
-		result.semanticPaletteIndex = materialData.paletteIndex;
-		result.metadataTextureIndex = metadata.textureIndex;
-		result.metadataPaletteIndex = metadata.paletteIndex;
-		result.semanticMetadataMatch =
-			materialData.textureIndex == metadata.textureIndex &&
-			materialData.paletteIndex == nri_scene::ResolveSectorRenderPalette(metadata.paletteIndex,
-				metadata.sourceType, metadata.sectorIndex, metadata.materialFlags);
-		result.textureId = metadata.textureId;
-		result.baseTextureId = metadata.baseTextureId != 0 ? metadata.baseTextureId : metadata.textureId;
-		result.authoredTextureId = metadata.authoredTextureId;
-		result.fluidBindingIndex = materialData.fluidBindingIndex;
-		result.materialClass = metadata.materialClass;
-		result.lightLevel = metadata.lightLevel;
-		result.alpha = metadata.alpha;
-		result.normalTextureIndex = metadata.normalTextureIndex;
-		result.metallicTextureIndex = metadata.metallicTextureIndex;
-		result.roughnessTextureIndex = metadata.roughnessTextureIndex;
-		result.metalnessHint = materialData.metalnessHint;
-		result.roughnessHint = materialData.roughnessHint;
-		Copy3(metadata.averageColor, result.averageColor);
-		Copy3(metadata.emissiveColor, result.emissiveColor);
-		Copy3(metadata.glowColor, result.glowColor);
-
-		nri_scene::MaterialData effectiveMaterial = {};
-		effectiveMaterial.textureIndex = metadata.textureIndex;
-		effectiveMaterial.paletteIndex = materialData.paletteIndex;
-		effectiveMaterial.flags = metadata.materialFlags;
-		effectiveMaterial.materialClass = metadata.materialClass;
-		effectiveMaterial.lightLevel = metadata.lightLevel;
-		effectiveMaterial.alpha = metadata.alpha;
-		effectiveMaterial.normalTextureIndex = materialData.normalTextureIndex;
-		effectiveMaterial.metallicTextureIndex = materialData.metallicTextureIndex;
-		effectiveMaterial.roughnessTextureIndex = materialData.roughnessTextureIndex;
-		effectiveMaterial.metalnessHint = materialData.metalnessHint;
-		effectiveMaterial.roughnessHint = materialData.roughnessHint;
-		effectiveMaterial.emissiveTextureIndex = metadata.emissiveTextureIndex;
-		mSceneLights.ApplyEmissiveMaterialSettings(metadata, effectiveMaterial);
-		result.emissiveMode = effectiveMaterial.emissiveMode;
-		result.emissiveTextureIndex = effectiveMaterial.emissiveTextureIndex;
-	}
-	if (result.hit && gpuMaterials != nullptr && result.materialIndex < gpuMaterials->size())
-	{
-		const auto& gpuMaterial = (*gpuMaterials)[result.materialIndex];
-		result.gpuMaterialValid = true;
-		result.gpuTextureIndex = gpuMaterial.textureIndex;
-		result.gpuPaletteIndex = gpuMaterial.paletteIndex;
-		result.gpuFluidBindingIndex = gpuMaterial.fluidBindingIndex;
-		result.gpuPaletteMatch =
-			result.semanticPaletteIndex != UINT32_MAX &&
-			gpuMaterial.paletteIndex == result.semanticPaletteIndex;
-		result.gpuFluidBindingMatch =
-			gpuMaterial.fluidBindingIndex == result.fluidBindingIndex;
-	}
-
 	if (result.hit)
 	{
-		if (!mSurfaceProbeFrame.valid)
-		{
-			result.sceneDataSource = UINT32_MAX;
-			result.sceneOwner = nri_diag::SurfaceProbeOwnerUnknown;
-		}
-		else if (!mSurfaceProbeFrame.usesStaticMapScene)
-		{
-			result.sceneDataSource = nri_diag::SceneDataSourceDynamic;
-			result.sceneOwner = nri_diag::SurfaceProbeOwnerCapturedScene;
-		}
-		else if (result.primitiveIndex < mSurfaceProbeFrame.staticPrimitiveCount)
-		{
-			result.sceneDataSource = nri_diag::SceneDataSourceStatic;
-			result.sceneOwner = nri_diag::SurfaceProbeOwnerStaticMap;
-		}
-		else
-		{
-			uint32_t overlayPrimitiveIndex = result.primitiveIndex - mSurfaceProbeFrame.staticPrimitiveCount;
-			result.sceneDataSource = nri_diag::SceneDataSourceDynamic;
-			if (overlayPrimitiveIndex < mSurfaceProbeFrame.runtimeSpaceLinkPrimitiveCount)
-			{
-				result.sceneOwner = nri_diag::SurfaceProbeOwnerRuntimeLink;
-			}
-			else
-			{
-				overlayPrimitiveIndex -= std::min(overlayPrimitiveIndex, mSurfaceProbeFrame.runtimeSpaceLinkPrimitiveCount);
-				if (overlayPrimitiveIndex < mSurfaceProbeFrame.runtimeMutationPrimitiveCount)
-				{
-					result.sceneOwner = nri_diag::SurfaceProbeOwnerRuntimeMutation;
-				}
-				else
-				{
-					overlayPrimitiveIndex -= std::min(overlayPrimitiveIndex, mSurfaceProbeFrame.runtimeMutationPrimitiveCount);
-					result.sceneOwner = overlayPrimitiveIndex < mSurfaceProbeFrame.dynamicPrimitiveCount ?
-						nri_diag::SurfaceProbeOwnerDynamicOverlay :
-						nri_diag::SurfaceProbeOwnerUnknown;
-				}
-			}
-		}
-	}
-	if (result.hit && result.sceneOwner == nri_diag::SurfaceProbeOwnerStaticMap)
-	{
-		if (result.provenance.mapChunkIndex >= 0)
-		{
-			const uint32_t chunkListIndex = NRIStaticSceneResidency::FindPreferredStaticSceneChunkListIndex(
-				mStaticMapScene, mStaticMapChunkAtlas, (uint32_t)result.provenance.mapChunkIndex);
-			if (chunkListIndex < mStaticMapScene.lightChunkViews.size())
-			{
-				CaptureMaterialUvProbe(mStaticMapScene.lightChunkViews[chunkListIndex], result);
-			}
-		}
-		result.gpuMaterialsUseStableTextureSlots = mStaticMapScene.gpuMaterialsUseStableTextureSlots;
-		result.textureSlotRevision = mSceneTextures.SlotTable().MappingRevision();
-		result.materialGeneration = mStaticMapScene.materialGeneration;
-		result.materialBufferPayloadHash = mStaticMaterialBuffer.payloadHash;
-		if (materials != nullptr &&
-			result.semanticTextureIndex < materials->textures.size() &&
-			result.gpuMaterialsUseStableTextureSlots)
-		{
-			const NRISceneTextureSlotHandle slot =
-				mSceneTextures.SlotTable().Lookup(materials->textures[result.semanticTextureIndex].key);
-			if (slot)
-			{
-				result.expectedGpuTextureValid = true;
-				result.expectedGpuTextureIndex = slot.slot;
-			}
-		}
-		else if (!result.gpuMaterialsUseStableTextureSlots && result.semanticTextureIndex != UINT32_MAX)
-		{
-			result.expectedGpuTextureValid = true;
-			result.expectedGpuTextureIndex = result.semanticTextureIndex;
-		}
-	}
-	else if (result.hit && result.sceneOwner == nri_diag::SurfaceProbeOwnerRuntimeMutation &&
-		result.provenance.mapChunkIndex >= 0)
-	{
-		if (const auto* replacement = mRuntimeMutation.FindReplacement((uint32_t)result.provenance.mapChunkIndex))
-		{
-			CaptureMaterialUvProbe(replacement->sceneView, result);
-		}
-	}
-	if (result.gpuMaterialValid && result.expectedGpuTextureValid)
-	{
-		result.gpuTextureMatch = result.gpuTextureIndex == result.expectedGpuTextureIndex;
-	}
-	if (mLastPerfTraceShaderStats.valid && mLastPerfTraceShaderStats.surfaceProbe.valid)
-	{
-		const NRITraceShaderSurfaceProbe& shaderProbe = mLastPerfTraceShaderStats.surfaceProbe;
-		result.shaderMaterialValid = true;
-		result.shaderFrameNumber = mLastPerfTraceShaderStats.frameNumber;
-		result.shaderDataSource = shaderProbe.dataSource;
-		result.shaderInstanceIndex = shaderProbe.instanceId;
-		result.shaderPrimitiveIndex = shaderProbe.primitiveIndex;
-		result.shaderMaterialIndex = shaderProbe.materialIndex;
-		result.shaderTextureIndex = shaderProbe.textureIndex;
-		result.shaderPaletteIndex = shaderProbe.paletteIndex;
-		result.shaderMaterialFlags = shaderProbe.flags;
-		result.shaderLightingFlags = shaderProbe.lightingFlags;
-		result.shaderFluidBindingIndex = shaderProbe.fluidBindingIndex;
-		result.shaderFluidActive = shaderProbe.fluidActive;
-		result.shaderHitMatch =
-			shaderProbe.dataSource == result.sceneDataSource &&
-			shaderProbe.primitiveIndex == result.primitiveIndex &&
-			shaderProbe.materialIndex == result.materialIndex;
+		PopulateSurfaceProbeHitMetadata(result, materials, gpuMaterials);
 	}
 
 	mSurfaceProbe.SetLast(result);
@@ -834,10 +668,282 @@ NRISurfaceProbeEmissiveDiagnostics NRIRenderer::BuildSurfaceProbeEmissiveDiagnos
 	return diagnostics;
 }
 
+void NRIRenderer::PopulateSurfaceProbeHitMetadata(
+	NRISurfaceProbeResult& result,
+	const nri_scene::MaterialBridgeData* materials,
+	const std::vector<nri_scene::MaterialData>* gpuMaterials) const
+{
+	if (!result.hit)
+	{
+		return;
+	}
+	if (materials != nullptr &&
+		result.materialIndex < materials->lightMetadata.size() &&
+		result.materialIndex < materials->materials.size())
+	{
+		const auto& metadata = materials->lightMetadata[result.materialIndex];
+		const auto& materialData = materials->materials[result.materialIndex];
+		result.materialLightingFlags = metadata.lightingFlags;
+		result.semanticTextureIndex = materialData.textureIndex;
+		result.semanticPaletteIndex = materialData.paletteIndex;
+		result.metadataTextureIndex = metadata.textureIndex;
+		result.metadataPaletteIndex = metadata.paletteIndex;
+		result.semanticMetadataMatch =
+			materialData.textureIndex == metadata.textureIndex &&
+			materialData.paletteIndex == nri_scene::ResolveSectorRenderPalette(metadata.paletteIndex,
+				metadata.sourceType, metadata.sectorIndex, metadata.materialFlags);
+		result.textureId = metadata.textureId;
+		result.baseTextureId = metadata.baseTextureId != 0 ? metadata.baseTextureId : metadata.textureId;
+		result.authoredTextureId = metadata.authoredTextureId;
+		result.fluidBindingIndex = materialData.fluidBindingIndex;
+		result.materialClass = metadata.materialClass;
+		result.lightLevel = metadata.lightLevel;
+		result.alpha = metadata.alpha;
+		result.normalTextureIndex = metadata.normalTextureIndex;
+		result.metallicTextureIndex = metadata.metallicTextureIndex;
+		result.roughnessTextureIndex = metadata.roughnessTextureIndex;
+		result.metalnessHint = materialData.metalnessHint;
+		result.roughnessHint = materialData.roughnessHint;
+		Copy3(metadata.averageColor, result.averageColor);
+		Copy3(metadata.emissiveColor, result.emissiveColor);
+		Copy3(metadata.glowColor, result.glowColor);
+
+		nri_scene::MaterialData effectiveMaterial = {};
+		effectiveMaterial.textureIndex = metadata.textureIndex;
+		effectiveMaterial.paletteIndex = materialData.paletteIndex;
+		effectiveMaterial.flags = metadata.materialFlags;
+		effectiveMaterial.materialClass = metadata.materialClass;
+		effectiveMaterial.lightLevel = metadata.lightLevel;
+		effectiveMaterial.alpha = metadata.alpha;
+		effectiveMaterial.normalTextureIndex = materialData.normalTextureIndex;
+		effectiveMaterial.metallicTextureIndex = materialData.metallicTextureIndex;
+		effectiveMaterial.roughnessTextureIndex = materialData.roughnessTextureIndex;
+		effectiveMaterial.metalnessHint = materialData.metalnessHint;
+		effectiveMaterial.roughnessHint = materialData.roughnessHint;
+		effectiveMaterial.emissiveTextureIndex = metadata.emissiveTextureIndex;
+		mSceneLights.ApplyEmissiveMaterialSettings(metadata, effectiveMaterial);
+		result.emissiveMode = effectiveMaterial.emissiveMode;
+		result.emissiveTextureIndex = effectiveMaterial.emissiveTextureIndex;
+	}
+	if (gpuMaterials != nullptr && result.materialIndex < gpuMaterials->size())
+	{
+		const auto& gpuMaterial = (*gpuMaterials)[result.materialIndex];
+		result.gpuMaterialValid = true;
+		result.gpuTextureIndex = gpuMaterial.textureIndex;
+		result.gpuPaletteIndex = gpuMaterial.paletteIndex;
+		result.gpuFluidBindingIndex = gpuMaterial.fluidBindingIndex;
+		result.gpuPaletteMatch =
+			result.semanticPaletteIndex != UINT32_MAX &&
+			gpuMaterial.paletteIndex == result.semanticPaletteIndex;
+		result.gpuFluidBindingMatch =
+			gpuMaterial.fluidBindingIndex == result.fluidBindingIndex;
+	}
+
+	if (!mSurfaceProbeFrame.valid)
+	{
+		result.sceneDataSource = UINT32_MAX;
+		result.sceneOwner = nri_diag::SurfaceProbeOwnerUnknown;
+	}
+	else if (!mSurfaceProbeFrame.usesStaticMapScene)
+	{
+		result.sceneDataSource = nri_diag::SceneDataSourceDynamic;
+		result.sceneOwner = nri_diag::SurfaceProbeOwnerCapturedScene;
+	}
+	else if (result.primitiveIndex < mSurfaceProbeFrame.staticPrimitiveCount)
+	{
+		result.sceneDataSource = nri_diag::SceneDataSourceStatic;
+		result.sceneOwner = nri_diag::SurfaceProbeOwnerStaticMap;
+	}
+	else
+	{
+		uint32_t overlayPrimitiveIndex = result.primitiveIndex - mSurfaceProbeFrame.staticPrimitiveCount;
+		result.sceneDataSource = nri_diag::SceneDataSourceDynamic;
+		if (overlayPrimitiveIndex < mSurfaceProbeFrame.runtimeSpaceLinkPrimitiveCount)
+		{
+			result.sceneOwner = nri_diag::SurfaceProbeOwnerRuntimeLink;
+		}
+		else
+		{
+			overlayPrimitiveIndex -= std::min(overlayPrimitiveIndex, mSurfaceProbeFrame.runtimeSpaceLinkPrimitiveCount);
+			if (overlayPrimitiveIndex < mSurfaceProbeFrame.runtimeMutationPrimitiveCount)
+			{
+				result.sceneOwner = nri_diag::SurfaceProbeOwnerRuntimeMutation;
+			}
+			else
+			{
+				overlayPrimitiveIndex -= std::min(overlayPrimitiveIndex, mSurfaceProbeFrame.runtimeMutationPrimitiveCount);
+				result.sceneOwner = overlayPrimitiveIndex < mSurfaceProbeFrame.dynamicPrimitiveCount ?
+					nri_diag::SurfaceProbeOwnerDynamicOverlay :
+					nri_diag::SurfaceProbeOwnerUnknown;
+			}
+		}
+	}
+	if (result.sceneOwner == nri_diag::SurfaceProbeOwnerStaticMap)
+	{
+		if (result.provenance.mapChunkIndex >= 0)
+		{
+			const uint32_t chunkListIndex = NRIStaticSceneResidency::FindPreferredStaticSceneChunkListIndex(
+				mStaticMapScene, mStaticMapChunkAtlas, (uint32_t)result.provenance.mapChunkIndex);
+			if (chunkListIndex < mStaticMapScene.lightChunkViews.size())
+			{
+				CaptureMaterialUvProbe(mStaticMapScene.lightChunkViews[chunkListIndex], result);
+			}
+		}
+		result.gpuMaterialsUseStableTextureSlots = mStaticMapScene.gpuMaterialsUseStableTextureSlots;
+		result.textureSlotRevision = mSceneTextures.SlotTable().MappingRevision();
+		result.materialGeneration = mStaticMapScene.materialGeneration;
+		result.materialBufferPayloadHash = mStaticMaterialBuffer.payloadHash;
+		if (materials != nullptr &&
+			result.semanticTextureIndex < materials->textures.size() &&
+			result.gpuMaterialsUseStableTextureSlots)
+		{
+			const NRISceneTextureSlotHandle slot =
+				mSceneTextures.SlotTable().Lookup(materials->textures[result.semanticTextureIndex].key);
+			if (slot)
+			{
+				result.expectedGpuTextureValid = true;
+				result.expectedGpuTextureIndex = slot.slot;
+			}
+		}
+		else if (!result.gpuMaterialsUseStableTextureSlots && result.semanticTextureIndex != UINT32_MAX)
+		{
+			result.expectedGpuTextureValid = true;
+			result.expectedGpuTextureIndex = result.semanticTextureIndex;
+		}
+	}
+	else if (result.sceneOwner == nri_diag::SurfaceProbeOwnerRuntimeMutation &&
+		result.provenance.mapChunkIndex >= 0)
+	{
+		if (const auto* replacement = mRuntimeMutation.FindReplacement((uint32_t)result.provenance.mapChunkIndex))
+		{
+			CaptureMaterialUvProbe(replacement->sceneView, result);
+		}
+	}
+	if (result.gpuMaterialValid && result.expectedGpuTextureValid)
+	{
+		result.gpuTextureMatch = result.gpuTextureIndex == result.expectedGpuTextureIndex;
+	}
+	if (mLastPerfTraceShaderStats.valid && mLastPerfTraceShaderStats.surfaceProbe.valid)
+	{
+		const NRITraceShaderSurfaceProbe& shaderProbe = mLastPerfTraceShaderStats.surfaceProbe;
+		result.shaderMaterialValid = true;
+		result.shaderFrameNumber = mLastPerfTraceShaderStats.frameNumber;
+		result.shaderDataSource = shaderProbe.dataSource;
+		result.shaderInstanceIndex = shaderProbe.instanceId;
+		result.shaderPrimitiveIndex = shaderProbe.primitiveIndex;
+		result.shaderMaterialIndex = shaderProbe.materialIndex;
+		result.shaderTextureIndex = shaderProbe.textureIndex;
+		result.shaderPaletteIndex = shaderProbe.paletteIndex;
+		result.shaderMaterialFlags = shaderProbe.flags;
+		result.shaderLightingFlags = shaderProbe.lightingFlags;
+		result.shaderFluidBindingIndex = shaderProbe.fluidBindingIndex;
+		result.shaderFluidActive = shaderProbe.fluidActive;
+		result.shaderHitMatch =
+			shaderProbe.dataSource == result.sceneDataSource &&
+			shaderProbe.primitiveIndex == result.primitiveIndex &&
+			shaderProbe.materialIndex == result.materialIndex;
+	}
+}
+
+NRISurfaceProbeResult NRIRenderer::ResolveCurrentSurfaceProbe() const
+{
+	if (mSurfaceProbe.Last().valid && ((int)nri_ptsurfaceprobe > 0 || !mSurfaceProbeFrame.usesStaticMapScene))
+	{
+		return mSurfaceProbe.Last();
+	}
+	if (!mSurfaceProbeFrame.valid)
+	{
+		return {};
+	}
+	if (!mSurfaceProbeFrame.usesStaticMapScene)
+	{
+		return mSurfaceProbe.Last();
+	}
+
+	NRISurfaceProbeResult result = {};
+	result.valid = true;
+	float direction[3] = { mCurrentCameraForward[0], mCurrentCameraForward[1], mCurrentCameraForward[2] };
+	Normalize3(direction);
+
+	float bestDistance = std::numeric_limits<float>::infinity();
+	auto testGeometry = [&](const nri_scene::GeometryData& geometry, uint32_t maxPrimitives, uint32_t primitiveIndexOffset, uint32_t materialOffset)
+	{
+		const uint32_t primitiveCount = std::min<uint32_t>(maxPrimitives, (uint32_t)geometry.primitives.size());
+		for (uint32_t localIndex = 0; localIndex < primitiveCount; ++localIndex)
+		{
+			const auto& primitive = geometry.primitives[localIndex];
+			if ((primitive.flags & nri_scene::PrimitiveFlag_ReflectionOnly) != 0)
+			{
+				continue;
+			}
+			if (primitive.indices[0] >= geometry.vertices.size() ||
+				primitive.indices[1] >= geometry.vertices.size() ||
+				primitive.indices[2] >= geometry.vertices.size())
+			{
+				continue;
+			}
+			const auto& v0 = geometry.vertices[primitive.indices[0]];
+			const auto& v1 = geometry.vertices[primitive.indices[1]];
+			const auto& v2 = geometry.vertices[primitive.indices[2]];
+			float hitT = 0.0f;
+			if (!IntersectProbeTriangle(v0, v1, v2, mCurrentCameraPos, direction, hitT) || hitT >= bestDistance)
+			{
+				continue;
+			}
+			bestDistance = hitT;
+			result.hit = true;
+			result.primitiveIndex = primitiveIndexOffset + localIndex;
+			result.materialIndex = materialOffset + primitive.materialIndex;
+			result.primitiveFlags = primitive.flags;
+			result.cpuPrimitiveTemporalFlags = primitive.temporalFlags;
+			result.distance = hitT;
+			result.position[0] = mCurrentCameraPos[0] + direction[0] * hitT;
+			result.position[1] = mCurrentCameraPos[1] + direction[1] * hitT;
+			result.position[2] = mCurrentCameraPos[2] + direction[2] * hitT;
+			result.normal[0] = primitive.normal[0];
+			result.normal[1] = primitive.normal[1];
+			result.normal[2] = primitive.normal[2];
+			if (localIndex < geometry.primitiveProvenance.size())
+			{
+				result.provenance = geometry.primitiveProvenance[localIndex];
+			}
+			else
+			{
+				result.provenance = {};
+			}
+		}
+	};
+
+	testGeometry(mStaticMapScene.geometry, mSurfaceProbeFrame.staticPrimitiveCount, 0u, 0u);
+	if (!mSelectOverlayGeometryScratch.primitives.empty())
+	{
+		testGeometry(
+			mSelectOverlayGeometryScratch,
+			(uint32_t)mSelectOverlayGeometryScratch.primitives.size(),
+			mSurfaceProbeFrame.staticPrimitiveCount,
+			mSurfaceProbeFrame.overlayMaterialOffset);
+	}
+
+	if (result.hit)
+	{
+		const bool hasOverlay = !mSelectOverlayGeometryScratch.primitives.empty();
+		const nri_scene::MaterialBridgeData* materials =
+			hasOverlay && !mSceneMaterialFrameCache.Materials().materials.empty() ?
+			&mSceneMaterialFrameCache.Materials() :
+			&mStaticMapScene.materialBridge;
+		const std::vector<nri_scene::MaterialData>* gpuMaterials =
+			hasOverlay && !mSelectCombinedGpuMaterialScratch.empty() ?
+			&mSelectCombinedGpuMaterialScratch :
+			&mStaticMapScene.gpuMaterials;
+		PopulateSurfaceProbeHitMetadata(result, materials, gpuMaterials);
+	}
+	return result;
+}
+
 bool NRIRenderer::BuildEmissiveLightEditTarget(PathTracingEmissiveLightEditTarget& outTarget) const
 {
 	outTarget = {};
-	const NRISurfaceProbeResult& lastProbe = mSurfaceProbe.Last();
+	const NRISurfaceProbeResult lastProbe = ResolveCurrentSurfaceProbe();
 	if (!lastProbe.valid)
 	{
 		outTarget.failureReason = "no sampled center hit has been recorded yet";
@@ -888,7 +994,7 @@ bool NRIRenderer::BuildEmissiveLightEditTarget(PathTracingEmissiveLightEditTarge
 bool NRIRenderer::BuildSurfaceLightEditTarget(PathTracingEmissiveLightEditTarget& outTarget) const
 {
 	outTarget = {};
-	const NRISurfaceProbeResult& lastProbe = mSurfaceProbe.Last();
+	const NRISurfaceProbeResult lastProbe = ResolveCurrentSurfaceProbe();
 	if (!lastProbe.valid)
 	{
 		outTarget.failureReason = "no sampled center hit has been recorded yet";

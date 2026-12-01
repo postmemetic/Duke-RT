@@ -799,7 +799,8 @@ namespace
 			const ParsedFootprint& footprint = parsed.footprints[fpIndex];
 			const double originX = (double)footprint.boundsMin[0];
 			const double originY = (double)footprint.boundsMin[1];
-			constexpr double kFootprintEpsilon = 1.0e-3;
+			// Must match SPATIAL_ABSENCE_FOOTPRINT_PREDICATE_EPSILON in RaytracingShared.hlsli (1.0e-4).
+			constexpr double kFootprintEpsilon = 1.0e-4;
 			for (uint32_t localTri = 0; localTri < footprint.triangleCount; ++localTri)
 			{
 				const uint32_t index = footprint.triangleFirst + localTri;

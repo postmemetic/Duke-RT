@@ -2641,6 +2641,11 @@ private:
 		const nri_scene::MaterialBridgeData* materials,
 		const std::vector<nri_scene::MaterialData>* gpuMaterials,
 		bool allowLogging);
+	void PopulateSurfaceProbeHitMetadata(
+		NRISurfaceProbeResult& result,
+		const nri_scene::MaterialBridgeData* materials,
+		const std::vector<nri_scene::MaterialData>* gpuMaterials) const;
+	NRISurfaceProbeResult ResolveCurrentSurfaceProbe() const;
 	NRISurfaceProbeEmissiveDiagnostics BuildSurfaceProbeEmissiveDiagnostics(const NRISurfaceProbeResult& probe) const;
 	bool BuildSurfaceLightOverlay(
 		nri_scene::SceneView& outSceneView,
@@ -2983,6 +2988,7 @@ private:
 	nri_scene::PTMapWorld mMapWorld;
 	bool mCachedScenePortalsValid = false;
 	uint64_t mCachedScenePortalsBuildSerial = 0;
+	uint64_t mCachedScenePortalsTopologyRevision = 0;
 	std::vector<CachedScenePortalGpuData> mCachedScenePortals;
 	uint64_t mCachedScenePortalsHash = 0;
 	StaticMapSceneCache mStaticMapScene;

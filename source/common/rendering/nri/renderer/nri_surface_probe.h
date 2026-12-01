@@ -12,6 +12,7 @@ struct NRISurfaceProbeFrameState
 	uint32_t runtimeSpaceLinkPrimitiveCount = 0;
 	uint32_t runtimeMutationPrimitiveCount = 0;
 	uint32_t dynamicPrimitiveCount = 0;
+	uint32_t overlayMaterialOffset = 0;
 };
 
 struct NRISurfaceProbeResult

@@ -3460,7 +3460,7 @@ void DispatchNRIVoxelComputeMeshingDiagnostics(NRIRenderer& renderer, uint64_t f
 	constants.ScratchRecordCount = greedyArchivedEmit ? totalGreedyQuads : (parallelArchivedEmit ? parallelPlan.scratchRecordCount : 0u);
 	constants.MaxSlabsPerJob = parallelArchivedEmit ? parallelPlan.maxSlabsPerJob : 0u;
 	constants.AlgorithmVersion = (greedyArchivedEmit || parallelArchivedEmit) ? (uint32_t)NRIVoxelComputeAlgorithm::ParallelVoxelAdjacencyCoalescedV3 : (uint32_t)NRIVoxelComputeAlgorithm::SerialV1;
-	constants.Reserved0 = (directOutput && (greedyArchivedEmit || parallelArchivedEmit)) ? 1u : 0u;
+	constants.Reserved0 = directOutput ? 1u : 0u; // NRI_VOXEL_COMPUTE_FLAG_SKIP_INDEX_EMIT
 	constants.VertexRecordCount = emit ? (uint32_t)std::min<uint64_t>(emitVertexBuffer.size / sizeof(NRIVoxelComputeSceneVertex), UINT32_MAX) : 0u;
 	constants.IndexRecordCount = emit ? (uint32_t)std::min<uint64_t>(emitIndexBuffer.size / sizeof(uint32_t), UINT32_MAX) : 0u;
 	constants.PrimitiveRecordCount = emit ? (uint32_t)std::min<uint64_t>(emitPrimitiveBuffer.size / sizeof(NRIVoxelComputePrimitiveData), UINT32_MAX) : 0u;

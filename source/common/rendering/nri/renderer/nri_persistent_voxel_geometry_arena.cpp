@@ -344,6 +344,7 @@ void NRIRenderer::PreSizePersistentVoxelGeometryArenas(
     {
         arena.runtimeExtent.extraPrimitives = extraPrimitives;
         arena.runtimeExtent.baseRows = ordinaryRows;
+        arena.runtimeExtent.sharedQuadIndices = sharedQuadIndices;
         for (size_t i = 0; i < reserved.size(); ++i)
         {
             arena.runtimeExtent.buffers[i] = reserved[i].buffer;

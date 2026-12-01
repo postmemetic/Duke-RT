@@ -2747,9 +2747,12 @@ bool NRISceneUploadManager::UpdateSceneDataSet(
 
 	using ScenePortalData = NRIRenderer::CachedScenePortalGpuData;
 	const uint64_t portalBuildSerial = renderer.mMapWorld.valid ? renderer.mMapWorld.buildSerial : 0ull;
+	const uint64_t portalTopologyRevision = renderer.mMapWorld.valid ? renderer.mMapWorld.topologyRevision : 0ull;
 	{
 		ScopedPtPerfTimer portalTimer(renderer.mLastPerfShellTraceStats.sceneDataSetPortalMs);
-		if (!renderer.mCachedScenePortalsValid || renderer.mCachedScenePortalsBuildSerial != portalBuildSerial)
+		if (!renderer.mCachedScenePortalsValid ||
+			renderer.mCachedScenePortalsBuildSerial != portalBuildSerial ||
+			renderer.mCachedScenePortalsTopologyRevision != portalTopologyRevision)
 		{
 			FillScenePortalData(renderer.mMapWorld, renderer.mCachedScenePortals);
 			const uint64_t cachedSize = renderer.mCachedScenePortals.size() * sizeof(ScenePortalData);
@@ -2757,6 +2760,7 @@ bool NRISceneUploadManager::UpdateSceneDataSet(
 				renderer.mCachedScenePortals.empty() ? nullptr : renderer.mCachedScenePortals.data(),
 				cachedSize, renderer.mCachedScenePortals.size());
 			renderer.mCachedScenePortalsBuildSerial = portalBuildSerial;
+			renderer.mCachedScenePortalsTopologyRevision = portalTopologyRevision;
 			renderer.mCachedScenePortalsValid = true;
 		}
 	}
@@ -4063,7 +4067,10 @@ bool NRIRenderer::PreGrowLevelSceneResourcesForLoading()
 
 	using ScenePortalData = NRIRenderer::CachedScenePortalGpuData;
 	const uint64_t portalBuildSerial = mMapWorld.valid ? mMapWorld.buildSerial : 0ull;
-	if (!mCachedScenePortalsValid || mCachedScenePortalsBuildSerial != portalBuildSerial)
+	const uint64_t portalTopologyRevision = mMapWorld.valid ? mMapWorld.topologyRevision : 0ull;
+	if (!mCachedScenePortalsValid ||
+		mCachedScenePortalsBuildSerial != portalBuildSerial ||
+		mCachedScenePortalsTopologyRevision != portalTopologyRevision)
 	{
 		FillScenePortalData(mMapWorld, mCachedScenePortals);
 		const uint64_t cachedSize = mCachedScenePortals.size() * sizeof(ScenePortalData);
@@ -4071,6 +4078,7 @@ bool NRIRenderer::PreGrowLevelSceneResourcesForLoading()
 			mCachedScenePortals.empty() ? nullptr : mCachedScenePortals.data(),
 			cachedSize, mCachedScenePortals.size());
 		mCachedScenePortalsBuildSerial = portalBuildSerial;
+		mCachedScenePortalsTopologyRevision = portalTopologyRevision;
 		mCachedScenePortalsValid = true;
 	}
 	const std::vector<ScenePortalData>& scenePortals = mCachedScenePortals;

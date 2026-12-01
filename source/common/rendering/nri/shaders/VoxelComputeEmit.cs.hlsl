@@ -50,11 +50,12 @@ bool EmitFace(
 	inout uint indexHash,
 	inout uint primitiveHash)
 {
+	const bool skipIndexEmit = (gVoxelComputeConstants.Reserved0 & NRI_VOXEL_COMPUTE_FLAG_SKIP_INDEX_EMIT) != 0u;
 	const uint localVertexBase = emittedFaces * 4u;
 	const uint localIndexBase = emittedFaces * 6u;
 	const uint localPrimitiveBase = emittedFaces * 2u;
 	if (localVertexBase + 4u > job.VertexCapacity ||
-		localIndexBase + 6u > job.IndexCapacity ||
+		(!skipIndexEmit && localIndexBase + 6u > job.IndexCapacity) ||
 		localPrimitiveBase + 2u > job.PrimitiveCapacity)
 	{
 		return false;
@@ -98,7 +99,10 @@ bool EmitFace(
 	[unroll]
 	for (uint i = 0u; i < 6u; ++i)
 	{
-		VoxelComputeIndices[indexBase + i] = localIndices[i];
+		if (!skipIndexEmit)
+		{
+			VoxelComputeIndices[indexBase + i] = localIndices[i];
+		}
 		indexHash = HashCombine(indexHash, localIndices[i]);
 	}
 
