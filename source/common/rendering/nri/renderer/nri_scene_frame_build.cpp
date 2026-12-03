@@ -1837,9 +1837,6 @@ bool NRIRenderer::BuildRenderSceneFrame(HWDrawInfo& di, const RenderSceneFrameBu
 							if (persistentVoxelSettings.actorAbsenceGateEnabled &&
 								RangeHasUnreachedActorSpriteFallback(overlayGeometry, actorSpatialSnapshot, occurrence.span.primitiveOffset, occurrence.span.primitiveCount))
 							{
-								dynamicInstance.flags = (nri::TopLevelInstanceBits)(
-									(uint32_t)dynamicInstance.flags |
-									(uint32_t)nri::TopLevelInstanceBits::FORCE_NON_OPAQUE);
 								mSpatialAbsenceActorCandidateInstanceCount++;
 							}
 							dynamicInstance.mask = ApplyNRIOccurrenceWorkloadMaskPolicy(
@@ -1897,9 +1894,6 @@ bool NRIRenderer::BuildRenderSceneFrame(HWDrawInfo& di, const RenderSceneFrameBu
 						if (persistentVoxelSettings.actorAbsenceGateEnabled &&
 							RangeHasUnreachedActorSpriteFallback(overlayGeometry, actorSpatialSnapshot, 0u, liveOverlayPrimitiveCount))
 						{
-							dynamicInstance.flags = (nri::TopLevelInstanceBits)(
-								(uint32_t)dynamicInstance.flags |
-								(uint32_t)nri::TopLevelInstanceBits::FORCE_NON_OPAQUE);
 							mSpatialAbsenceActorCandidateInstanceCount++;
 						}
 						const SceneBufferUploadDomainSpan* coveringMaskSpan = FindNRIUniqueCoveringWorkloadMaskSpan(

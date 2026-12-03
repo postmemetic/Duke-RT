@@ -3395,7 +3395,7 @@ bool NRIPersistentVoxelResidency::AppendTlasInstances(
 				workloadMaskFacts.allRowsFinalNoShadowCast ? 1u : 0u);
 			outStats.actorWorkloadMaskDiagnosticRows++;
 		}
-		bool markActorCandidateNonOpaque = false;
+		bool needsPostCommitActorGate = false;
 		if (services.occurrencePolicy.enabled &&
 			services.occurrencePolicy.spatialSnapshot != nullptr &&
 			services.occurrencePolicy.spatialSnapshot->HasNegativeAuthority() &&
@@ -3457,24 +3457,24 @@ bool NRIPersistentVoxelResidency::AppendTlasInstances(
 					else
 					{
 						persistentVoxelInstance.mask = (uint8_t)(persistentVoxelInstance.mask & ~NRI_TLAS_MASK_MAIN);
-						markActorCandidateNonOpaque = true;
+						needsPostCommitActorGate = true;
 					}
 				}
 				else if (intersectsGuardSphere)
 				{
-					markActorCandidateNonOpaque = true;
+					needsPostCommitActorGate = true;
 				}
 			}
 		}
-		if (markActorCandidateNonOpaque)
+		if (needsPostCommitActorGate)
 		{
 			outStats.spatialActorCandidateInstanceCount++;
 		}
-		if (markActorCandidateNonOpaque || ((bool)nri_ptfilterquery && PersistentVoxelRangeNeedsFilterCandidateTraversal(
+		if ((bool)nri_ptfilterquery && PersistentVoxelRangeNeedsFilterCandidateTraversal(
 			actor.materialOffset,
 			actor.materialCount,
 			services.gpuMaterials,
-			services.gpuMaterialCount)))
+			services.gpuMaterialCount))
 		{
 			persistentVoxelInstance.flags = (nri::TopLevelInstanceBits)(
 				(uint32_t)persistentVoxelInstance.flags |
