@@ -2924,8 +2924,11 @@ bool TraceClosestSurfaceRoute(float3 startOrigin, float3 direction, float maxDis
 				}
 				const float candidateDistance = rayQuery.CandidateTriangleRayT();
 				const float3 candidatePosition = startOrigin + direction * candidateDistance;
+				// Static map wall/floor/ceiling primitives already carry the exact
+				// owning chunk via ResolveVisibilityChunk, so they can skip the
+				// redundant negative-chunk 2D footprint lookup.
 				const bool exactNegativeSurfaceMembership =
-					(candidateMaterialFlags & (MATERIAL_FLAG_FLAT | MATERIAL_FLAG_SPRITE)) == 0u;
+					(candidateMaterialFlags & MATERIAL_FLAG_SPRITE) == 0u;
 				uint candidatePositiveChunk = 0xffffffffu;
 				SpatialFootprintProbeDetails candidateFootprint = EmptySpatialFootprintProbeDetails();
 #if NRI_SHADER_DIAGNOSTICS

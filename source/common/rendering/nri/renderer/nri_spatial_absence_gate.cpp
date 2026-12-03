@@ -40,6 +40,19 @@ namespace
 	// (e.g. E1L1 max 3, E2L1 MissingRoofAroundCorner max 4) remain well below
 	// this threshold, while E5L1's overlapped non-Euclidean rings sit at 19-25.
 	constexpr uint32_t kSkyOverlapMinGraphDistance = 8u;
+	// Minimum connected ordinary sector-graph hop distance required before
+	// sloped and/or mixed indoor/sky solid-floor volumes (such as E3L10's
+	// four stacked non-Euclidean tiers at 19-41 hops) can certify. Disconnected
+	// components (e.g. SE7 underwater rooms) are excluded; E1L1/E2L1/E3L6 have
+	// zero connected sloped/mixed-sky exact 2D+3D overlaps at >= 12 hops.
+	constexpr uint32_t kNonEuclideanVolumeMinGraphDistance = 12u;
+	// Minimum connected ordinary sector-graph hop distance (strictly above
+	// E1L1's max overlap of 16, E2L1's 8, and E3L6's 17) and minimum hop
+	// distance from the entire 360-reached sector set required before an
+	// isolated non-Euclidean tier chunk can be whole-chunk TLAS-culled without
+	// requiring farthest-corner <= guardRadius or strict vertical enclosure.
+	constexpr uint32_t kIsolatedTierCullMinGraphDistance = 18u;
+	constexpr uint32_t kIsolatedTierMinDistanceFromReached = 8u;
 
 	struct PairClassification
 	{
@@ -78,6 +91,8 @@ namespace
 		uint32_t exactWitnessCount = 0;
 		size_t debugRecordIndex = std::numeric_limits<size_t>::max();
 		bool authorized = false;
+		bool isolatedTierEligible = false;
+		bool nonEuclideanDistanceEligible = false;
 	};
 
 	struct CachedChunkTopology
@@ -86,6 +101,7 @@ namespace
 		bool resolved = false;
 		bool flatClosed = false;
 		bool flatSkyCapped = false;
+		bool solidFloorBounded = false;
 		bool openBoundary = false;
 		bool gridValid = false;
 		std::vector<Triangle2D> footprint;
@@ -101,8 +117,8 @@ namespace
 		bool linkedAdjacent = false;
 		bool portalRelated = false;
 		int32_t topologyIntermediateSector = -1;
-		bool skyGraphDistanceResolved = false;
-		bool skyGraphDistant = false;
+		bool ordinaryGraphDistanceResolved = false;
+		uint32_t ordinaryGraphDistance = UINT32_MAX;
 		bool exactWitnessResolved = false;
 		uint32_t exactWitnessCount = 0;
 	};
@@ -228,6 +244,75 @@ namespace
 	}
 
 	template<typename VisitNeighbors>
+	uint32_t ComputeOrdinaryGraphDistanceImpl(
+		int32_t firstSector,
+		int32_t secondSector,
+		size_t sectorCount,
+		VisitNeighbors&& visitNeighbors)
+	{
+		if (firstSector < 0 || secondSector < 0 ||
+			(size_t)firstSector >= sectorCount || (size_t)secondSector >= sectorCount)
+		{
+			return UINT32_MAX;
+		}
+		if (firstSector == secondSector)
+		{
+			return 0u;
+		}
+		auto shortestDirected = [&](int32_t startSector, int32_t targetSector) -> uint32_t
+		{
+			std::vector<uint8_t> visited(sectorCount, 0u);
+			std::vector<std::pair<int32_t, uint32_t>> queue;
+			queue.reserve(64u);
+			visited[(size_t)startSector] = 1u;
+			queue.emplace_back(startSector, 0u);
+			for (size_t head = 0u; head < queue.size(); ++head)
+			{
+				const int32_t current = queue[head].first;
+				const uint32_t depth = queue[head].second;
+				uint32_t foundDistance = UINT32_MAX;
+				visitNeighbors(current, [&](int32_t neighbor)
+				{
+					if (foundDistance != UINT32_MAX || neighbor < 0 || (size_t)neighbor >= sectorCount)
+						return;
+					if (neighbor == targetSector)
+					{
+						foundDistance = depth + 1u;
+						return;
+					}
+					if (!visited[(size_t)neighbor])
+					{
+						visited[(size_t)neighbor] = 1u;
+						queue.emplace_back(neighbor, depth + 1u);
+					}
+				});
+				if (foundDistance != UINT32_MAX)
+					return foundDistance;
+			}
+			return UINT32_MAX;
+		};
+		const uint32_t forward = shortestDirected(firstSector, secondSector);
+		const uint32_t reverse = shortestDirected(secondSector, firstSector);
+		return std::min(forward, reverse);
+	}
+
+	uint32_t ComputeOrdinaryGraphDistance(int32_t firstSector, int32_t secondSector)
+	{
+		return ComputeOrdinaryGraphDistanceImpl(
+			firstSector,
+			secondSector,
+			sector.Size(),
+			[](int32_t sourceSector, const auto& visit)
+			{
+				for (const walltype& wall : sector[(unsigned)sourceSector].walls)
+				{
+					if (wall.portalflags == 0 && wall.nextsector >= 0)
+						visit(wall.nextsector);
+				}
+			});
+	}
+
+	template<typename VisitNeighbors>
 	bool IsGraphDistantOrdinaryPairImpl(
 		int32_t firstSector,
 		int32_t secondSector,
@@ -245,52 +330,62 @@ namespace
 		{
 			return true;
 		}
-		const uint32_t maxBlockedHops = minDistance - 1u;
-		auto reachedWithin = [&](int32_t startSector, int32_t targetSector) -> bool
-		{
-			std::vector<uint8_t> visited(sectorCount, 0u);
-			std::vector<std::pair<int32_t, uint32_t>> queue;
-			queue.reserve(64u);
-			visited[(size_t)startSector] = 1u;
-			queue.emplace_back(startSector, 0u);
-			for (size_t head = 0u; head < queue.size(); ++head)
-			{
-				const int32_t current = queue[head].first;
-				const uint32_t depth = queue[head].second;
-				if (depth >= maxBlockedHops)
-					continue;
-				bool found = false;
-				visitNeighbors(current, [&](int32_t neighbor)
-				{
-					if (found || neighbor < 0 || (size_t)neighbor >= sectorCount)
-						return;
-					if (neighbor == targetSector)
-					{
-						found = true;
-						return;
-					}
-					if (!visited[(size_t)neighbor])
-					{
-						visited[(size_t)neighbor] = 1u;
-						queue.emplace_back(neighbor, depth + 1u);
-					}
-				});
-				if (found)
-					return true;
-			}
-			return false;
-		};
-		return !reachedWithin(firstSector, secondSector) &&
-			!reachedWithin(secondSector, firstSector);
+		const uint32_t distance = ComputeOrdinaryGraphDistanceImpl(
+			firstSector, secondSector, sectorCount, visitNeighbors);
+		return distance >= minDistance;
 	}
 
-	bool IsGraphDistantOrdinaryPair(int32_t firstSector, int32_t secondSector, uint32_t minDistance)
+	template<typename VisitNeighbors>
+	std::vector<uint8_t> ComputeCloseSectorsFromReachedImpl(
+		const std::vector<uint32_t>& reachedSectors,
+		size_t sectorCount,
+		uint32_t minIsolatedDistance,
+		VisitNeighbors&& visitNeighbors)
 	{
-		return IsGraphDistantOrdinaryPairImpl(
-			firstSector,
-			secondSector,
+		std::vector<uint8_t> closeMask(sectorCount, 0u);
+		if (minIsolatedDistance == 0u || sectorCount == 0u || reachedSectors.empty())
+		{
+			return closeMask;
+		}
+		std::vector<std::pair<int32_t, uint32_t>> queue;
+		queue.reserve(std::min<size_t>(sectorCount, 256u));
+		for (uint32_t root : reachedSectors)
+		{
+			if ((size_t)root < sectorCount && !closeMask[(size_t)root])
+			{
+				closeMask[(size_t)root] = 1u;
+				queue.emplace_back((int32_t)root, 0u);
+			}
+		}
+		const uint32_t maxCloseDepth = minIsolatedDistance - 1u;
+		for (size_t head = 0u; head < queue.size(); ++head)
+		{
+			const int32_t current = queue[head].first;
+			const uint32_t depth = queue[head].second;
+			if (depth >= maxCloseDepth)
+				continue;
+			visitNeighbors(current, [&](int32_t neighbor)
+			{
+				if (neighbor < 0 || (size_t)neighbor >= sectorCount)
+					return;
+				if (!closeMask[(size_t)neighbor])
+				{
+					closeMask[(size_t)neighbor] = 1u;
+					queue.emplace_back(neighbor, depth + 1u);
+				}
+			});
+		}
+		return closeMask;
+	}
+
+	std::vector<uint8_t> ComputeCloseSectorsFromReached(
+		const std::vector<uint32_t>& reachedSectors,
+		uint32_t minIsolatedDistance)
+	{
+		return ComputeCloseSectorsFromReachedImpl(
+			reachedSectors,
 			sector.Size(),
-			minDistance,
+			minIsolatedDistance,
 			[](int32_t sourceSector, const auto& visit)
 			{
 				for (const walltype& wall : sector[(unsigned)sourceSector].walls)
@@ -883,18 +978,6 @@ namespace
 		return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
 	}
 
-	float PolygonSignedArea(const std::vector<std::array<float, 2>>& polygon)
-	{
-		float twiceArea = 0.0f;
-		for (size_t index = 0; index < polygon.size(); ++index)
-		{
-			const std::array<float, 2>& first = polygon[index];
-			const std::array<float, 2>& second = polygon[(index + 1u) % polygon.size()];
-			twiceArea += first[0] * second[1] - first[1] * second[0];
-		}
-		return twiceArea * 0.5f;
-	}
-
 	std::array<float, 2> IntersectLines(
 		const std::array<float, 2>& start,
 		const std::array<float, 2>& end,
@@ -918,11 +1001,24 @@ namespace
 
 	float TriangleIntersectionArea(const Triangle2D& first, const Triangle2D& second)
 	{
-		std::vector<std::array<float, 2>> polygon = {
-			{ first.point[0][0], first.point[0][1] },
-			{ first.point[1][0], first.point[1][1] },
-			{ first.point[2][0], first.point[2][1] }
-		};
+		// Fast 2D AABB reject before Sutherland-Hodgman polygon clipping.
+		const float firstMinX = std::min({ first.point[0][0], first.point[1][0], first.point[2][0] });
+		const float firstMaxX = std::max({ first.point[0][0], first.point[1][0], first.point[2][0] });
+		const float secondMinX = std::min({ second.point[0][0], second.point[1][0], second.point[2][0] });
+		const float secondMaxX = std::max({ second.point[0][0], second.point[1][0], second.point[2][0] });
+		if (firstMaxX < secondMinX - kBoundsEpsilon || secondMaxX < firstMinX - kBoundsEpsilon)
+		{
+			return 0.0f;
+		}
+		const float firstMinY = std::min({ first.point[0][1], first.point[1][1], first.point[2][1] });
+		const float firstMaxY = std::max({ first.point[0][1], first.point[1][1], first.point[2][1] });
+		const float secondMinY = std::min({ second.point[0][1], second.point[1][1], second.point[2][1] });
+		const float secondMaxY = std::max({ second.point[0][1], second.point[1][1], second.point[2][1] });
+		if (firstMaxY < secondMinY - kBoundsEpsilon || secondMaxY < firstMinY - kBoundsEpsilon)
+		{
+			return 0.0f;
+		}
+
 		const float secondArea = Cross2(second.point[0], second.point[1], second.point[2]);
 		if (std::fabs(secondArea) <= kAreaEpsilon)
 		{
@@ -930,30 +1026,53 @@ namespace
 		}
 		const float orientation = secondArea >= 0.0f ? 1.0f : -1.0f;
 
-		for (uint32_t edge = 0; edge < 3u && !polygon.empty(); ++edge)
+		// Clipping a triangle against 3 half-planes produces at most 6 vertices.
+		std::array<std::array<float, 2>, 12> bufferA;
+		std::array<std::array<float, 2>, 12> bufferB;
+		bufferA[0] = { first.point[0][0], first.point[0][1] };
+		bufferA[1] = { first.point[1][0], first.point[1][1] };
+		bufferA[2] = { first.point[2][0], first.point[2][1] };
+		size_t count = 3u;
+		auto* currentPoly = &bufferA;
+		auto* nextPoly = &bufferB;
+
+		for (uint32_t edge = 0; edge < 3u && count > 0u; ++edge)
 		{
 			const float* clipStart = second.point[edge];
 			const float* clipEnd = second.point[(edge + 1u) % 3u];
-			std::vector<std::array<float, 2>> input = std::move(polygon);
-			polygon.clear();
-			std::array<float, 2> previous = input.back();
+			size_t nextCount = 0u;
+			std::array<float, 2> previous = (*currentPoly)[count - 1u];
 			bool previousInside = orientation * Cross2(clipStart, clipEnd, previous.data()) >= -kBoundsEpsilon;
-			for (const std::array<float, 2>& current : input)
+			for (size_t i = 0u; i < count; ++i)
 			{
+				const std::array<float, 2>& current = (*currentPoly)[i];
 				const bool currentInside = orientation * Cross2(clipStart, clipEnd, current.data()) >= -kBoundsEpsilon;
-				if (currentInside != previousInside)
+				if (currentInside != previousInside && nextCount < nextPoly->size())
 				{
-					polygon.push_back(IntersectLines(previous, current, clipStart, clipEnd));
+					(*nextPoly)[nextCount++] = IntersectLines(previous, current, clipStart, clipEnd);
 				}
-				if (currentInside)
+				if (currentInside && nextCount < nextPoly->size())
 				{
-					polygon.push_back(current);
+					(*nextPoly)[nextCount++] = current;
 				}
 				previous = current;
 				previousInside = currentInside;
 			}
+			std::swap(currentPoly, nextPoly);
+			count = nextCount;
 		}
-		return polygon.size() >= 3u ? std::fabs(PolygonSignedArea(polygon)) : 0.0f;
+		if (count < 3u)
+		{
+			return 0.0f;
+		}
+		double twiceArea = 0.0;
+		for (size_t i = 0u; i < count; ++i)
+		{
+			const std::array<float, 2>& current = (*currentPoly)[i];
+			const std::array<float, 2>& next = (*currentPoly)[(i + 1u) % count];
+			twiceArea += (double)current[0] * (double)next[1] - (double)next[0] * (double)current[1];
+		}
+		return (float)std::fabs(0.5 * twiceArea);
 	}
 
 	void AppendSurfaceTriangles(const nri_scene::SurfaceRef& surface, std::vector<Triangle2D>& triangles)
@@ -1097,6 +1216,53 @@ namespace
 			sawSkyCeiling |= surface.kind == nri_scene::PTMapSurfaceKind::Ceiling;
 		}
 		return sawFloor && sawSkyCeiling;
+	}
+
+	bool HasSolidFloorBoundedVolume(const nri_scene::PTMapWorld& mapWorld, const nri_scene::PTMapChunk& chunk)
+	{
+		bool sawFloor = false;
+		bool sawCeiling = false;
+		const uint64_t surfaceEnd = std::min<uint64_t>(
+			(uint64_t)chunk.firstSurface + chunk.surfaceCount,
+			mapWorld.surfaces.size());
+		for (uint64_t surfaceIndex = chunk.firstSurface; surfaceIndex < surfaceEnd; ++surfaceIndex)
+		{
+			const nri_scene::PTMapSurface& surface = mapWorld.surfaces[(size_t)surfaceIndex];
+			if (surface.kind != nri_scene::PTMapSurfaceKind::Floor &&
+				surface.kind != nri_scene::PTMapSurfaceKind::Ceiling)
+			{
+				continue;
+			}
+			if (surface.surface.vertices.empty())
+			{
+				return false;
+			}
+			const uint32_t flags = surface.surface.material.flags;
+			if (surface.kind == nri_scene::PTMapSurfaceKind::Floor)
+			{
+				if ((flags & kOpenPlaneMaterialFlags) != 0)
+				{
+					return false;
+				}
+			}
+			else
+			{
+				if ((flags & kNonSkyOpenPlaneMaterialFlags) != 0)
+				{
+					return false;
+				}
+			}
+			for (const nri_scene::CapturedVertex& vertex : surface.surface.vertices)
+			{
+				if (!std::isfinite(vertex.position[1]))
+				{
+					return false;
+				}
+			}
+			sawFloor |= surface.kind == nri_scene::PTMapSurfaceKind::Floor;
+			sawCeiling |= surface.kind == nri_scene::PTMapSurfaceKind::Ceiling;
+		}
+		return sawFloor && sawCeiling;
 	}
 
 	bool HasOpenPlaneBoundary(const nri_scene::PTMapWorld& mapWorld, const nri_scene::PTMapChunk& chunk)
@@ -2444,6 +2610,7 @@ const NRISpatialAbsenceSnapshot& NRISpatialAbsenceGate::Build(
 			topologyCacheHit = false;
 			cached.openBoundary = HasOpenPlaneBoundary(mapWorld, mapWorld.chunks[chunkIndex]);
 			cached.flatSkyCapped = HasFlatSkyCappedVolume(mapWorld, mapWorld.chunks[chunkIndex]);
+			cached.solidFloorBounded = HasSolidFloorBoundedVolume(mapWorld, mapWorld.chunks[chunkIndex]);
 			cached.boundaryResolved = true;
 		}
 		return cached;
@@ -2507,6 +2674,7 @@ const NRISpatialAbsenceSnapshot& NRISpatialAbsenceGate::Build(
 	};
 
 	float safeMoveMargin = 32.0f;
+	std::vector<uint8_t> negativeHasClosePositiveContact(mapWorld.chunks.size(), 0u);
 
 	for (CachedPairTopology& cachedPair : mTopologyCache->pairs)
 	{
@@ -2581,15 +2749,18 @@ const NRISpatialAbsenceSnapshot& NRISpatialAbsenceGate::Build(
 				if (cachedPair.linkedAdjacent)
 				{
 					classification.decision = NRISpatialAbsenceConflictDecision::LinkedAdjacent;
+					negativeHasClosePositiveContact[negative->chunkIndex] = 1u;
 				}
 				else if (cachedPair.portalRelated)
 				{
 					classification.decision = NRISpatialAbsenceConflictDecision::PortalRelated;
+					negativeHasClosePositiveContact[negative->chunkIndex] = 1u;
 				}
 				else if (cachedPair.topologyIntermediateSector >= 0)
 				{
 					topologyIntermediateSector = cachedPair.topologyIntermediateSector;
 					classification.decision = NRISpatialAbsenceConflictDecision::NearOrdinaryTopology;
+					negativeHasClosePositiveContact[negative->chunkIndex] = 1u;
 				}
 				else if (cachedPair.bounds.decision != NRISpatialAbsenceConflictDecision::BoundaryContact)
 				{
@@ -2606,6 +2777,17 @@ const NRISpatialAbsenceSnapshot& NRISpatialAbsenceGate::Build(
 			mSnapshot.nearTopologyProtectedCount++;
 		}
 		uint32_t exactWitnessCount = 0;
+		auto resolveOrdinaryGraphDistance = [&]() -> uint32_t
+		{
+			if (!cachedPair.ordinaryGraphDistanceResolved)
+			{
+				topologyCacheHit = false;
+				cachedPair.ordinaryGraphDistance = ComputeOrdinaryGraphDistance(
+					first.sectorIndex, second.sectorIndex);
+				cachedPair.ordinaryGraphDistanceResolved = true;
+			}
+			return cachedPair.ordinaryGraphDistance;
+		};
 		const bool protectionCandidate =
 			classification.decision == NRISpatialAbsenceConflictDecision::Certified ||
 			classification.decision == NRISpatialAbsenceConflictDecision::NearOrdinaryTopology;
@@ -2633,6 +2815,7 @@ const NRISpatialAbsenceSnapshot& NRISpatialAbsenceGate::Build(
 			{
 				protectionFlags |= NRI_SPATIAL_ABSENCE_PROTECTION_REACHED_MAP_FRONTIER;
 				mSnapshot.reachedMapFrontierProtectedCount++;
+				negativeHasClosePositiveContact[negative->chunkIndex] = 1u;
 			}
 			// Orientation is resolved above. Only a census-negative chunk whose own
 			// emitted wall band seals an authored closure may fail open here; a
@@ -2641,30 +2824,35 @@ const NRISpatialAbsenceSnapshot& NRISpatialAbsenceGate::Build(
 			{
 				protectionFlags |= NRI_SPATIAL_ABSENCE_PROTECTION_COLLAPSED_PORTAL_ENVELOPE;
 				mSnapshot.collapsedPortalProtectedCount++;
+				negativeHasClosePositiveContact[negative->chunkIndex] = 1u;
 			}
 			if (insetBoundaryChildSector >= 0)
 			{
 				protectionFlags |= NRI_SPATIAL_ABSENCE_PROTECTION_INSET_BOUNDARY_ENCLOSURE;
 				mSnapshot.insetBoundaryEnclosureProtectedCount++;
+				negativeHasClosePositiveContact[negative->chunkIndex] = 1u;
 			}
 			const CachedChunkTopology& firstTopology = ensureChunkBoundary(cachedPair.firstIndex);
 			const CachedChunkTopology& secondTopology = ensureChunkBoundary(cachedPair.secondIndex);
-			bool skyCappedNonEuclideanEligible = false;
+			bool nonEuclideanOpenEligible = false;
 			if (firstTopology.openBoundary || secondTopology.openBoundary)
 			{
-				if (firstTopology.flatSkyCapped && secondTopology.flatSkyCapped &&
-					!HasSectorPortalFlag(first.sectorIndex) && !HasSectorPortalFlag(second.sectorIndex))
+				if (!HasSectorPortalFlag(first.sectorIndex) && !HasSectorPortalFlag(second.sectorIndex))
 				{
-					if (!cachedPair.skyGraphDistanceResolved)
+					if (firstTopology.flatSkyCapped && secondTopology.flatSkyCapped)
 					{
-						topologyCacheHit = false;
-						cachedPair.skyGraphDistant = IsGraphDistantOrdinaryPair(
-							first.sectorIndex, second.sectorIndex, kSkyOverlapMinGraphDistance);
-						cachedPair.skyGraphDistanceResolved = true;
+						nonEuclideanOpenEligible =
+							resolveOrdinaryGraphDistance() >= kSkyOverlapMinGraphDistance;
 					}
-					skyCappedNonEuclideanEligible = cachedPair.skyGraphDistant;
+					else if (firstTopology.solidFloorBounded && secondTopology.solidFloorBounded)
+					{
+						const uint32_t graphDistance = resolveOrdinaryGraphDistance();
+						nonEuclideanOpenEligible =
+							graphDistance != UINT32_MAX &&
+							graphDistance >= kNonEuclideanVolumeMinGraphDistance;
+					}
 				}
-				if (!skyCappedNonEuclideanEligible)
+				if (!nonEuclideanOpenEligible)
 				{
 					protectionFlags |= NRI_SPATIAL_ABSENCE_PROTECTION_OPEN_BOUNDARY;
 					mSnapshot.openBoundaryProtectedCount++;
@@ -2682,32 +2870,67 @@ const NRISpatialAbsenceSnapshot& NRISpatialAbsenceGate::Build(
 					classification.decision = NRISpatialAbsenceConflictDecision::OpenBoundary;
 			}
 		}
+		bool pairIsolatedTierEligible = false;
+		bool pairNonEuclideanDistanceEligible = false;
 		if (classification.decision == NRISpatialAbsenceConflictDecision::Certified)
 		{
+			const CachedChunkTopology& firstTopology = ensureChunkTopology(cachedPair.firstIndex);
+			const CachedChunkTopology& secondTopology = ensureChunkTopology(cachedPair.secondIndex);
+			const bool noSectorPortals =
+				!HasSectorPortalFlag(first.sectorIndex) && !HasSectorPortalFlag(second.sectorIndex);
 			if (!cachedPair.exactWitnessResolved)
 			{
 				topologyCacheHit = false;
-				const CachedChunkTopology& firstTopology = ensureChunkTopology(cachedPair.firstIndex);
-				const CachedChunkTopology& secondTopology = ensureChunkTopology(cachedPair.secondIndex);
-				const bool volumesEligible =
-					(firstTopology.flatClosed && secondTopology.flatClosed) ||
-					(firstTopology.flatSkyCapped && secondTopology.flatSkyCapped &&
-						cachedPair.skyGraphDistanceResolved && cachedPair.skyGraphDistant &&
-						!HasSectorPortalFlag(first.sectorIndex) && !HasSectorPortalFlag(second.sectorIndex));
+				bool volumesEligible = firstTopology.flatClosed && secondTopology.flatClosed;
+				if (!volumesEligible && noSectorPortals)
+				{
+					if (firstTopology.flatSkyCapped && secondTopology.flatSkyCapped)
+					{
+						volumesEligible = resolveOrdinaryGraphDistance() >= kSkyOverlapMinGraphDistance;
+					}
+					else if (firstTopology.solidFloorBounded && secondTopology.solidFloorBounded)
+					{
+						const uint32_t graphDistance = resolveOrdinaryGraphDistance();
+						volumesEligible =
+							graphDistance != UINT32_MAX &&
+							graphDistance >= kNonEuclideanVolumeMinGraphDistance;
+					}
+				}
 				if (volumesEligible &&
 					std::min(first.bounds.max[1], second.bounds.max[1]) -
 					std::max(first.bounds.min[1], second.bounds.min[1]) > kBoundsEpsilon)
 				{
 					for (const Triangle2D& firstTriangle : firstTopology.footprint)
+					{
 						for (const Triangle2D& secondTriangle : secondTopology.footprint)
-							cachedPair.exactWitnessCount += TriangleIntersectionArea(
-								firstTriangle, secondTriangle) > kAreaEpsilon ? 1u : 0u;
+						{
+							if (TriangleIntersectionArea(firstTriangle, secondTriangle) > kAreaEpsilon)
+							{
+								cachedPair.exactWitnessCount = 1u;
+								break;
+							}
+						}
+						if (cachedPair.exactWitnessCount > 0u)
+							break;
+					}
 				}
 				cachedPair.exactWitnessResolved = true;
 			}
 			exactWitnessCount = cachedPair.exactWitnessCount;
 			if (exactWitnessCount == 0)
+			{
 				classification.decision = NRISpatialAbsenceConflictDecision::ExactOverlapMissing;
+			}
+			else if (noSectorPortals && protectionFlags == NRI_SPATIAL_ABSENCE_PROTECTION_NONE)
+			{
+				const uint32_t graphDistance = resolveOrdinaryGraphDistance();
+				pairNonEuclideanDistanceEligible =
+					graphDistance != UINT32_MAX &&
+					graphDistance >= kNonEuclideanVolumeMinGraphDistance;
+				pairIsolatedTierEligible =
+					graphDistance != UINT32_MAX &&
+					graphDistance >= kIsolatedTierCullMinGraphDistance;
+			}
 		}
 
 		mSnapshot.conflicts.push_back(MakeDebugRecord(*positive, *negative, classification));
@@ -2735,6 +2958,8 @@ const NRISpatialAbsenceSnapshot& NRISpatialAbsenceGate::Build(
 		pair.distanceToCenter = classification.distanceToCenter;
 		pair.exactWitnessCount = exactWitnessCount;
 		pair.debugRecordIndex = debugRecordIndex;
+		pair.isolatedTierEligible = pairIsolatedTierEligible;
+		pair.nonEuclideanDistanceEligible = pairNonEuclideanDistanceEligible;
 		certifiedPairs.push_back(pair);
 		}
 
@@ -2838,6 +3063,22 @@ const NRISpatialAbsenceSnapshot& NRISpatialAbsenceGate::Build(
 	}
 	mSnapshot.gpuRecords.reserve(estimatedRecordCount);
 
+	std::vector<uint8_t> closeSectorsFromReached;
+	bool closeSectorsFromReachedBuilt = false;
+	auto isNegativeSectorIsolatedFromReached = [&](int32_t negativeSector) -> bool
+	{
+		if (negativeSector < 0 || (size_t)negativeSector >= sectorTableSize)
+			return false;
+		if (!closeSectorsFromReachedBuilt)
+		{
+			closeSectorsFromReached = ComputeCloseSectorsFromReached(
+				reached, kIsolatedTierMinDistanceFromReached);
+			closeSectorsFromReachedBuilt = true;
+		}
+		return (size_t)negativeSector < closeSectorsFromReached.size() &&
+			closeSectorsFromReached[(size_t)negativeSector] == 0u;
+	};
+
 	for (size_t firstPair = 0; firstPair < certifiedPairs.size();)
 	{
 		const uint32_t negativeChunk = certifiedPairs[firstPair].continuityKey.negativeChunk;
@@ -2920,6 +3161,7 @@ const NRISpatialAbsenceSnapshot& NRISpatialAbsenceGate::Build(
 		safeMoveMargin = std::min(
 			safeMoveMargin,
 			std::max(0.0f, std::fabs(maxCornerDist - input.guardRadius) - kBoundsEpsilon));
+		bool fullyCovered = false;
 		if (maxCornerDist <= input.guardRadius - kBoundsEpsilon)
 		{
 			std::vector<const std::vector<Triangle2D>*> verticallyCoveringPositives;
@@ -2937,10 +3179,33 @@ const NRISpatialAbsenceSnapshot& NRISpatialAbsenceGate::Build(
 					verticallyCoveringPositives.push_back(footprints[positiveChunk]);
 				}
 			}
-			if (IsNegativeFootprintFullyCovered(*footprints[negativeChunk], verticallyCoveringPositives))
+			fullyCovered = IsNegativeFootprintFullyCovered(
+				*footprints[negativeChunk], verticallyCoveringPositives);
+		}
+		if (!fullyCovered && negativeHasClosePositiveContact[negativeChunk] == 0u)
+		{
+			bool anyIsolatedTierPair = false;
+			bool allPairsNonEuclideanDistance = !authorizedIndices.empty();
+			for (size_t pairIndex : authorizedIndices)
 			{
-				MarkChunk(mSnapshot.fullyCoveredNegativeChunkWords, negativeChunk);
+				anyIsolatedTierPair |= certifiedPairs[pairIndex].isolatedTierEligible;
+				if (!certifiedPairs[pairIndex].nonEuclideanDistanceEligible)
+				{
+					allPairsNonEuclideanDistance = false;
+					break;
+				}
 			}
+			const int32_t negativeSector = mapWorld.chunks[negativeChunk].sectorIndex;
+			if (anyIsolatedTierPair && allPairsNonEuclideanDistance &&
+				!HasSectorPortalFlag(negativeSector) &&
+				isNegativeSectorIsolatedFromReached(negativeSector))
+			{
+				fullyCovered = true;
+			}
+		}
+		if (fullyCovered)
+		{
+			MarkChunk(mSnapshot.fullyCoveredNegativeChunkWords, negativeChunk);
 		}
 		mSnapshot.certifiedCount++;
 	}
@@ -3298,15 +3563,54 @@ bool RunNRISpatialAbsenceGateSelfTests(std::string* failureReason)
 	}
 	if (HasFlatSkyCappedVolume(volumeWorld, volumeChunk))
 		return fail("closed non-sky volume was misclassified as sky-capped");
+	if (!HasSolidFloorBoundedVolume(volumeWorld, volumeChunk))
+		return fail("ordinary closed volume did not satisfy solid-floor bounded volume");
 
-	// Verify graph-distant sky-overlap separation (ordinary short chains vs distant non-Euclidean loops).
+	// Verify solid-floor bounded volume accepts sloped floors/ceilings and sky ceilings,
+	// while rejecting sky floors and portal/mirror boundaries.
 	{
-		std::vector<std::vector<int32_t>> chain(10u);
-		for (size_t i = 0u; i + 1u < chain.size(); ++i)
+		nri_scene::CapturedVertex slopedFloorVertex = {};
+		slopedFloorVertex.position[1] = 2.5f;
+		nri_scene::CapturedVertex slopedCeilingVertex = {};
+		slopedCeilingVertex.position[1] = 10.5f;
+		volumeWorld.surfaces[0].surface.vertices.push_back(slopedFloorVertex);
+		volumeWorld.surfaces[1].surface.vertices.push_back(slopedCeilingVertex);
+		if (HasFlatClosedVolume(volumeWorld, volumeChunk) ||
+			HasFlatSkyCappedVolume(volumeWorld, volumeChunk) ||
+			!HasSolidFloorBoundedVolume(volumeWorld, volumeChunk))
+		{
+			return fail("sloped solid-floor closed volume was misclassified");
+		}
+		volumeWorld.surfaces[1].surface.material.flags =
+			nri_scene::MaterialFlag_Flat | nri_scene::MaterialFlag_Sky;
+		if (!HasSolidFloorBoundedVolume(volumeWorld, volumeChunk))
+			return fail("sloped solid-floor sky-ceiling volume was rejected");
+		volumeWorld.surfaces[0].surface.material.flags =
+			nri_scene::MaterialFlag_Flat | nri_scene::MaterialFlag_Sky;
+		if (HasSolidFloorBoundedVolume(volumeWorld, volumeChunk))
+			return fail("sky-floor volume was accepted as solid-floor bounded");
+		volumeWorld.surfaces[0].surface.material.flags = nri_scene::MaterialFlag_Flat;
+		volumeWorld.surfaces[1].surface.material.flags =
+			nri_scene::MaterialFlag_Flat | nri_scene::MaterialFlag_Portal;
+		if (HasSolidFloorBoundedVolume(volumeWorld, volumeChunk))
+			return fail("portal-ceiling volume was accepted as solid-floor bounded");
+		volumeWorld.surfaces[0].surface.vertices.pop_back();
+		volumeWorld.surfaces[1].surface.vertices.pop_back();
+		volumeWorld.surfaces[1].surface.material.flags = nri_scene::MaterialFlag_Flat;
+	}
+
+	// Verify graph-distant sky-overlap, connected non-Euclidean distance, and multi-source
+	// reached-set isolation (disconnected components return UINT32_MAX).
+	{
+		std::vector<std::vector<int32_t>> chain(22u);
+		for (size_t i = 0u; i + 1u < 20u; ++i)
 		{
 			chain[i].push_back((int32_t)(i + 1u));
 			chain[i + 1u].push_back((int32_t)i);
 		}
+		// Nodes 20-21 form a disconnected component (models SE7 underwater room).
+		chain[20].push_back(21);
+		chain[21].push_back(20);
 		auto visitChain = [&](int32_t sourceSector, const auto& visit)
 		{
 			for (int32_t neighbor : chain[(size_t)sourceSector])
@@ -3319,6 +3623,28 @@ bool RunNRISpatialAbsenceGateSelfTests(std::string* failureReason)
 		}
 		if (!IsGraphDistantOrdinaryPairImpl(0, (int32_t)kSkyOverlapMinGraphDistance, chain.size(), kSkyOverlapMinGraphDistance, visitChain))
 			return fail("graph-distant pair at threshold did not qualify");
+		if (ComputeOrdinaryGraphDistanceImpl(0, 12, chain.size(), visitChain) != 12u ||
+			ComputeOrdinaryGraphDistanceImpl(0, 18, chain.size(), visitChain) != 18u ||
+			ComputeOrdinaryGraphDistanceImpl(0, 20, chain.size(), visitChain) != UINT32_MAX)
+		{
+			return fail("ordinary graph distance did not distinguish connected hops from disconnected components");
+		}
+		const std::vector<uint8_t> closeMask = ComputeCloseSectorsFromReachedImpl(
+			{ 0u, 1u, 2u }, chain.size(), kIsolatedTierMinDistanceFromReached, visitChain);
+		if (closeMask[9] == 0u || closeMask[10] != 0u || closeMask[19] != 0u)
+			return fail("multi-source reached-set isolation mask misclassified close vs isolated sectors");
+	}
+
+	// Verify stack-buffered TriangleIntersectionArea accuracy & AABB reject.
+	{
+		const Triangle2D a = { { { 0.0f, 0.0f }, { 4.0f, 0.0f }, { 0.0f, 4.0f } } };
+		const Triangle2D b = { { { 0.0f, 0.0f }, { 4.0f, 0.0f }, { 0.0f, 4.0f } } };
+		const Triangle2D c = { { { 5.0f, 0.0f }, { 9.0f, 0.0f }, { 5.0f, 4.0f } } };
+		if (std::fabs(TriangleIntersectionArea(a, b) - 8.0f) > 1.0e-3f ||
+			TriangleIntersectionArea(a, c) > kAreaEpsilon)
+		{
+			return fail("stack-buffered TriangleIntersectionArea failed basic overlap/disjoint check");
+		}
 	}
 
 	const std::vector<std::vector<int32_t>> ordinaryNeighbors = {
