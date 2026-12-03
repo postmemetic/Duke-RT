@@ -3004,6 +3004,7 @@ private:
 	uint32_t mWallDecalTraceFrameIndex = UINT32_MAX;
 	uint32_t mSpatialAbsenceFormat = 0;
 	uint32_t mSpatialAbsenceRayQueryCandidateInstanceCount = 0;
+	uint32_t mSpatialAbsenceActorCandidateInstanceCount = 0;
 	NRIMapMoverRigidRoute mMapMoverRigidRoute;
 	NRISE29FloorDeformerRoute mSE29FloorDeformerRoute;
 	NRIMapMaterialOnlyRoute mMapMaterialOnlyRoute;

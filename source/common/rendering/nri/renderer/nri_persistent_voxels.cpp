@@ -3398,7 +3398,7 @@ bool NRIPersistentVoxelResidency::AppendTlasInstances(
 		bool markActorCandidateNonOpaque = false;
 		if (services.occurrencePolicy.enabled &&
 			services.occurrencePolicy.spatialSnapshot != nullptr &&
-			services.occurrencePolicy.spatialSnapshot->HasCensusAuthority() &&
+			services.occurrencePolicy.spatialSnapshot->HasNegativeAuthority() &&
 			services.occurrencePolicy.mapWorld != nullptr &&
 			services.occurrencePolicy.spatialSnapshot->worldGeneration == services.occurrencePolicy.mapWorld->buildSerial &&
 			services.occurrencePolicy.spatialSnapshot->frameIndex == frameIndex)
@@ -3415,6 +3415,7 @@ bool NRIPersistentVoxelResidency::AppendTlasInstances(
 				float worldBoundsMin[3] = {};
 				float worldBoundsMax[3] = {};
 				bool intersectsGuardSphere = true;
+				bool fullyInsideGuardSphere = false;
 				if (mesh.boundsValid && ComputeNRIActorOccurrenceWorldBounds(
 					actor.instanceTransform,
 					mesh.boundsMin,
@@ -3422,18 +3423,52 @@ bool NRIPersistentVoxelResidency::AppendTlasInstances(
 					worldBoundsMin,
 					worldBoundsMax))
 				{
-					float distSq = 0.0f;
+					float minDistSq = 0.0f;
+					float maxDistSq = 0.0f;
 					for (uint32_t axis = 0u; axis < 3u; ++axis)
 					{
 						const float c = actorSnapshot.center[axis];
-						const float d = c < worldBoundsMin[axis] ? (worldBoundsMin[axis] - c) :
+						const float dMin = c < worldBoundsMin[axis] ? (worldBoundsMin[axis] - c) :
 							(c > worldBoundsMax[axis] ? (c - worldBoundsMax[axis]) : 0.0f);
-						distSq += d * d;
+						const float dMax = std::max(
+							std::abs(c - worldBoundsMin[axis]),
+							std::abs(c - worldBoundsMax[axis]));
+						minDistSq += dMin * dMin;
+						maxDistSq += dMax * dMax;
 					}
-					intersectsGuardSphere = distSq <= actorSnapshot.actorGuardRadius * actorSnapshot.actorGuardRadius;
+					const float guardRadiusSq = actorSnapshot.actorGuardRadius * actorSnapshot.actorGuardRadius;
+					intersectsGuardSphere = minDistSq <= guardRadiusSq;
+					fullyInsideGuardSphere = maxDistSq <= guardRadiusSq;
 				}
-				markActorCandidateNonOpaque = intersectsGuardSphere;
+				if (fullyInsideGuardSphere)
+				{
+					const bool allowFullSecondaryCull =
+						services.occurrencePolicy.logicalMainRoot &&
+						services.occurrencePolicy.contextRiskFlags == NRI_ACTOR_CONTEXT_RISK_NONE;
+					if (allowFullSecondaryCull)
+					{
+						persistentVoxelInstance.mask = (uint8_t)(persistentVoxelInstance.mask & ~(
+							NRI_TLAS_MASK_MAIN |
+							NRI_TLAS_MASK_UNGATED_MAIN |
+							NRI_TLAS_MASK_SHADOW |
+							NRI_TLAS_MASK_GI |
+							NRI_TLAS_MASK_REFLECTION));
+					}
+					else
+					{
+						persistentVoxelInstance.mask = (uint8_t)(persistentVoxelInstance.mask & ~NRI_TLAS_MASK_MAIN);
+						markActorCandidateNonOpaque = true;
+					}
+				}
+				else if (intersectsGuardSphere)
+				{
+					markActorCandidateNonOpaque = true;
+				}
 			}
+		}
+		if (markActorCandidateNonOpaque)
+		{
+			outStats.spatialActorCandidateInstanceCount++;
 		}
 		if (markActorCandidateNonOpaque || ((bool)nri_ptfilterquery && PersistentVoxelRangeNeedsFilterCandidateTraversal(
 			actor.materialOffset,

@@ -440,7 +440,9 @@ NRIPassDispatchContext NRIRenderer::BuildPassDispatchContext(bool mainViewEligib
 		mSpatialAbsenceGpuSnapshot.HasNegativeAuthority(rawSpatialAbsence);
 	init.frame.spatialAbsenceAuthority =
 		routeSpatialNegativeAuthority && mSpatialAbsenceRayQueryCandidateInstanceCount > 0u;
-	init.frame.spatialActorCensusAuthority = routeSpatialCensusAuthority;
+	init.frame.spatialActorCensusAuthority =
+		routeSpatialCensusAuthority &&
+		(routeSpatialNegativeAuthority || mSpatialAbsenceActorCandidateInstanceCount > 0u);
 	init.sceneStats.sceneInstanceCount = (uint32_t)mBoundSceneInstances.size();
 	init.sceneStats.staticPrimitiveCount = mBoundStaticPrimitiveCount;
 	init.sceneStats.dynamicPrimitiveCount = mBoundDynamicPrimitiveCount;

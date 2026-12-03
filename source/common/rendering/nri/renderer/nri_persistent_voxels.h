@@ -1060,6 +1060,7 @@ struct NRIPersistentVoxelTlasBuildStats
 	uint32_t actorWorkloadMaskCandidateCount = 0;
 	uint32_t actorWorkloadMaskIntentCount = 0;
 	uint32_t actorWorkloadMaskCertifiedCount = 0;
+	uint32_t spatialActorCandidateInstanceCount = 0;
 	uint32_t actorWorkloadMaskDiagnosticRows = 0;
 	uint64_t actorWorkloadMaskCandidatePrimitiveCount = 0;
 	uint64_t actorWorkloadMaskCertifiedPrimitiveCount = 0;

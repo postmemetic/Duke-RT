@@ -163,12 +163,13 @@ namespace
 		uint32_t primitiveOffset,
 		uint32_t primitiveCount)
 	{
-		if (primitiveCount == 0u || !snapshot.HasCensusAuthority() ||
+		if (primitiveCount == 0u || !snapshot.HasNegativeAuthority() ||
 			primitiveOffset > geometry.primitives.size() ||
 			(uint64_t)primitiveOffset + primitiveCount > geometry.primitives.size())
 		{
 			return false;
 		}
+		const float guardRadiusSq = snapshot.actorGuardRadius * snapshot.actorGuardRadius;
 		for (uint32_t i = 0u; i < primitiveCount; ++i)
 		{
 			const auto& prim = geometry.primitives[primitiveOffset + i];
@@ -183,6 +184,34 @@ namespace
 				(snapshot.reachedChunkWords[wordIndex] & (1u << (ownerChunk & 31u))) != 0u;
 			if (!reached)
 			{
+				if (prim.indices[0] < geometry.vertices.size() &&
+					prim.indices[1] < geometry.vertices.size() &&
+					prim.indices[2] < geometry.vertices.size())
+				{
+					float minPos[3] = { FLT_MAX, FLT_MAX, FLT_MAX };
+					float maxPos[3] = { -FLT_MAX, -FLT_MAX, -FLT_MAX };
+					for (uint32_t corner = 0u; corner < 3u; ++corner)
+					{
+						const auto& v = geometry.vertices[prim.indices[corner]];
+						for (uint32_t axis = 0u; axis < 3u; ++axis)
+						{
+							minPos[axis] = std::min(minPos[axis], v.position[axis]);
+							maxPos[axis] = std::max(maxPos[axis], v.position[axis]);
+						}
+					}
+					float distSq = 0.0f;
+					for (uint32_t axis = 0u; axis < 3u; ++axis)
+					{
+						const float c = snapshot.center[axis];
+						const float d = c < minPos[axis] ? (minPos[axis] - c) :
+							(c > maxPos[axis] ? (c - maxPos[axis]) : 0.0f);
+						distSq += d * d;
+					}
+					if (distSq > guardRadiusSq)
+					{
+						continue;
+					}
+				}
 				return true;
 			}
 		}
@@ -1477,6 +1506,7 @@ bool NRIRenderer::BuildRenderSceneFrame(HWDrawInfo& di, const RenderSceneFrameBu
 					!(bool)nri_pt360absenceprobe &&
 					actorOccurrencePolicyContext.logicalMainRoot &&
 					actorOccurrencePolicyContext.contextRiskFlags == NRI_ACTOR_CONTEXT_RISK_NONE;
+				mSpatialAbsenceActorCandidateInstanceCount = 0u;
 				mSpatialAbsenceRayQueryCandidateInstanceCount = ApplyNRISpatialAbsenceRayQueryCandidateFlags(
 					(bool)nri_pt360absencegate && spatialCandidateRouteReady,
 					mSpatialAbsenceGate.GetSnapshot(),
@@ -1781,6 +1811,7 @@ bool NRIRenderer::BuildRenderSceneFrame(HWDrawInfo& di, const RenderSceneFrameBu
 						mLastPerfShellTraceStats.persistentVoxelTlasInstances += persistentVoxelTlasStats.instanceCount;
 						mLastPerfShellTraceStats.persistentVoxelInstancePrimitiveCount = persistentVoxelTlasStats.instancePrimitiveCount;
 						mLastPerfShellTraceStats.persistentVoxelBakedFallbackInstances += persistentVoxelTlasStats.bakedFallbackInstanceCount;
+						mSpatialAbsenceActorCandidateInstanceCount += persistentVoxelTlasStats.spatialActorCandidateInstanceCount;
 						actorOccurrenceFrame = std::move(persistentVoxelTlasStats.occurrenceFrame);
 						actorOccurrenceFrameAvailable = actorOccurrenceFrame.enabled;
 					}
@@ -1809,6 +1840,7 @@ bool NRIRenderer::BuildRenderSceneFrame(HWDrawInfo& di, const RenderSceneFrameBu
 								dynamicInstance.flags = (nri::TopLevelInstanceBits)(
 									(uint32_t)dynamicInstance.flags |
 									(uint32_t)nri::TopLevelInstanceBits::FORCE_NON_OPAQUE);
+								mSpatialAbsenceActorCandidateInstanceCount++;
 							}
 							dynamicInstance.mask = ApplyNRIOccurrenceWorkloadMaskPolicy(
 								overlayGeometry, dynamicGpuMaterials, occurrence.span,
@@ -1868,6 +1900,7 @@ bool NRIRenderer::BuildRenderSceneFrame(HWDrawInfo& di, const RenderSceneFrameBu
 							dynamicInstance.flags = (nri::TopLevelInstanceBits)(
 								(uint32_t)dynamicInstance.flags |
 								(uint32_t)nri::TopLevelInstanceBits::FORCE_NON_OPAQUE);
+							mSpatialAbsenceActorCandidateInstanceCount++;
 						}
 						const SceneBufferUploadDomainSpan* coveringMaskSpan = FindNRIUniqueCoveringWorkloadMaskSpan(
 							sceneUploadDomainSpans, 0u, liveOverlayPrimitiveCount, liveOverlayIndexOffset, liveOverlayIndexCount);
