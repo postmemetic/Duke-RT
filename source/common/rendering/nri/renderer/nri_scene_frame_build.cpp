@@ -157,6 +157,38 @@ namespace
 		return false;
 	}
 
+	static bool RangeHasUnreachedActorSpriteFallback(
+		const nri_scene::GeometryData& geometry,
+		const NRISpatialAbsenceSnapshot& snapshot,
+		uint32_t primitiveOffset,
+		uint32_t primitiveCount)
+	{
+		if (primitiveCount == 0u || !snapshot.HasCensusAuthority() ||
+			primitiveOffset > geometry.primitives.size() ||
+			(uint64_t)primitiveOffset + primitiveCount > geometry.primitives.size())
+		{
+			return false;
+		}
+		for (uint32_t i = 0u; i < primitiveCount; ++i)
+		{
+			const auto& prim = geometry.primitives[primitiveOffset + i];
+			if ((prim.flags & nri_scene::PrimitiveFlag_ActorSpriteFallback) == 0u)
+			{
+				continue;
+			}
+			const uint32_t ownerChunk = prim.reserved0;
+			const uint32_t wordIndex = ownerChunk >> 5u;
+			const bool reached = ownerChunk != UINT32_MAX &&
+				wordIndex < snapshot.reachedChunkWords.size() &&
+				(snapshot.reachedChunkWords[wordIndex] & (1u << (ownerChunk & 31u))) != 0u;
+			if (!reached)
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
 	static uint32_t GetBootstrapMode()
 	{
 		return (uint32_t)std::max(0, std::min((int)nri_ptbootstrapmode, 13));
@@ -1428,6 +1460,7 @@ bool NRIRenderer::BuildRenderSceneFrame(HWDrawInfo& di, const RenderSceneFrameBu
 				ScopedPtPerfTimer perfTimer(mLastPerfShellTraceStats.sceneSelectStaticInstancesMs);
 				BuildStaticMapInstances(instances, sceneInstances);
 				mMapMoverRigidRoute.PatchStaticInstances(instances, sceneInstances);
+				static std::vector<uint8_t> staticPureChunkProvenance;
 				ApplyNRIStaticFilterCandidateFlags(
 					mStaticMapScene,
 					mStaticSceneResidency.Registry(),
@@ -1435,15 +1468,22 @@ bool NRIRenderer::BuildRenderSceneFrame(HWDrawInfo& di, const RenderSceneFrameBu
 					instances,
 					sceneInstances,
 					{ (uint32_t)std::max(0, (int)nri_ptfilterpolicymask), (bool)nri_ptfilterquery,
-						(bool)nri_ptvisiblechunkgate, (bool)nri_ptstaticfiltercache, (bool)nri_ptstaticfiltervalidate });
+						(bool)nri_ptvisiblechunkgate, (bool)nri_ptstaticfiltercache, (bool)nri_ptstaticfiltervalidate },
+					&staticPureChunkProvenance);
 				const bool spatialCandidateRouteReady = mSpatialAbsenceFormat == 0u ?
 					mSpatialAbsenceGate.GetSnapshot().HasNegativeAuthority() :
 					mSpatialAbsenceGpuSnapshot.HasNegativeAuthority(mSpatialAbsenceGate.GetSnapshot());
+				const bool allowSecondaryStaticMaskCulling =
+					!(bool)nri_pt360absenceprobe &&
+					actorOccurrencePolicyContext.logicalMainRoot &&
+					actorOccurrencePolicyContext.contextRiskFlags == NRI_ACTOR_CONTEXT_RISK_NONE;
 				mSpatialAbsenceRayQueryCandidateInstanceCount = ApplyNRISpatialAbsenceRayQueryCandidateFlags(
 					(bool)nri_pt360absencegate && spatialCandidateRouteReady,
 					mSpatialAbsenceGate.GetSnapshot(),
 					instances,
-					sceneInstances);
+					sceneInstances,
+					allowSecondaryStaticMaskCulling,
+					&staticPureChunkProvenance);
 				if ((int)nri_pt360absencetrace > 0)
 				{
 					Printf("NRI PT 360 candidate instances: frame=%u marked=%u static_instances=%u snapshot_authority=%u shader_authority=%u\n",
@@ -1763,6 +1803,13 @@ bool NRIRenderer::BuildRenderSceneFrame(HWDrawInfo& di, const RenderSceneFrameBu
 								occurrence.span.primitiveCount,
 								dynamicInstance,
 								mLastPerfShellTraceStats);
+							if (persistentVoxelSettings.actorAbsenceGateEnabled &&
+								RangeHasUnreachedActorSpriteFallback(overlayGeometry, actorSpatialSnapshot, occurrence.span.primitiveOffset, occurrence.span.primitiveCount))
+							{
+								dynamicInstance.flags = (nri::TopLevelInstanceBits)(
+									(uint32_t)dynamicInstance.flags |
+									(uint32_t)nri::TopLevelInstanceBits::FORCE_NON_OPAQUE);
+							}
 							dynamicInstance.mask = ApplyNRIOccurrenceWorkloadMaskPolicy(
 								overlayGeometry, dynamicGpuMaterials, occurrence.span,
 								NRIOccurrenceWorkloadMaskScope::UploadSpan, dynamicInstance.mask,
@@ -1815,6 +1862,13 @@ bool NRIRenderer::BuildRenderSceneFrame(HWDrawInfo& di, const RenderSceneFrameBu
 							liveOverlayPrimitiveCount,
 							dynamicInstance,
 							mLastPerfShellTraceStats);
+						if (persistentVoxelSettings.actorAbsenceGateEnabled &&
+							RangeHasUnreachedActorSpriteFallback(overlayGeometry, actorSpatialSnapshot, 0u, liveOverlayPrimitiveCount))
+						{
+							dynamicInstance.flags = (nri::TopLevelInstanceBits)(
+								(uint32_t)dynamicInstance.flags |
+								(uint32_t)nri::TopLevelInstanceBits::FORCE_NON_OPAQUE);
+						}
 						const SceneBufferUploadDomainSpan* coveringMaskSpan = FindNRIUniqueCoveringWorkloadMaskSpan(
 							sceneUploadDomainSpans, 0u, liveOverlayPrimitiveCount, liveOverlayIndexOffset, liveOverlayIndexCount);
 						SceneBufferUploadDomainSpan aggregateMaskSpan = {};

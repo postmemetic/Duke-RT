@@ -115,16 +115,31 @@ void NRIPersistentVoxelResidency::RefreshActorDemand(uint32_t frameIndex,
     uint32_t coalesced = 0;
     if (policy.coalesce && admissionIndex.HasActiveWork())
     {
+        // Keep unstarted runtime-requested animation poses alive across a full
+        // short animation cycle so looping multi-frame actors (e.g. 4-frame
+        // fountains/flags) do not have queued poses cancelled before admission.
+        constexpr uint32_t kAnimationCycleCoalesceGraceFrames = 32u;
         static std::vector<uint64_t> coalescedKeys;
         coalescedKeys.clear();
         for (uint64_t key : admissionIndex.ActiveKeys())
         {
             auto it = admissionQueue.find(key);
             if (it == admissionQueue.end()) continue;
-            const auto& entry = it->second;
+            auto& entry = it->second;
+            if (actorDemand.Pair(entry.pairKey).consumers > 0u)
+            {
+                entry.lastRuntimeDemandFrame = frameIndex;
+                continue;
+            }
+            const uint32_t demandFrame = entry.lastRuntimeDemandFrame != UINT32_MAX
+                ? entry.lastRuntimeDemandFrame
+                : entry.runtimeFirstQueuedFrame;
+            const bool withinAnimationGrace = demandFrame != UINT32_MAX &&
+                frameIndex >= demandFrame &&
+                (frameIndex - demandFrame) < kAnimationCycleCoalesceGraceFrames;
             if (entry.mapGeneration == residencyMapGeneration && entry.runtimeRequested && !entry.sourceBits &&
                 !entry.gpuForce && !entry.gpuPrefer && !IsRequiredAdmission(entry) &&
-                !actorDemand.Pair(entry.pairKey).consumers && Unstarted(entry))
+                !withinAnimationGrace && Unstarted(entry))
             {
                 coalescedKeys.push_back(key);
             }

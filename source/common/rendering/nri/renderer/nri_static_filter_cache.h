@@ -90,4 +90,5 @@ struct NRIStaticFilterOptions
 void ApplyNRIStaticFilterCandidateFlags(StaticMapSceneCache& scene,
 	const ResidentMapChunkRegistry& registry, const std::vector<uint32_t>& visibleChunkWords,
 	std::vector<nri::TopLevelInstance>& instances, const std::vector<SceneInstanceData>& sceneInstances,
-	const NRIStaticFilterOptions& options);
+	const NRIStaticFilterOptions& options,
+	std::vector<uint8_t>* outPureChunkProvenance = nullptr);

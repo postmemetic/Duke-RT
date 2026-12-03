@@ -3395,11 +3395,51 @@ bool NRIPersistentVoxelResidency::AppendTlasInstances(
 				workloadMaskFacts.allRowsFinalNoShadowCast ? 1u : 0u);
 			outStats.actorWorkloadMaskDiagnosticRows++;
 		}
-		if ((bool)nri_ptfilterquery && PersistentVoxelRangeNeedsFilterCandidateTraversal(
+		bool markActorCandidateNonOpaque = false;
+		if (services.occurrencePolicy.enabled &&
+			services.occurrencePolicy.spatialSnapshot != nullptr &&
+			services.occurrencePolicy.spatialSnapshot->HasCensusAuthority() &&
+			services.occurrencePolicy.mapWorld != nullptr &&
+			services.occurrencePolicy.spatialSnapshot->worldGeneration == services.occurrencePolicy.mapWorld->buildSerial &&
+			services.occurrencePolicy.spatialSnapshot->frameIndex == frameIndex)
+		{
+			const NRISpatialAbsenceSnapshot& actorSnapshot = *services.occurrencePolicy.spatialSnapshot;
+			const uint32_t ownerChunk = ResolveNRIPersistentVoxelOwnerChunk(actor.physicalSectorIndex, visibilityContext);
+			const uint32_t wordIndex = ownerChunk >> 5u;
+			const bool ownerChunkReached = ownerChunk != UINT32_MAX &&
+				wordIndex < actorSnapshot.reachedChunkWords.size() &&
+				(actorSnapshot.reachedChunkWords[wordIndex] & (1u << (ownerChunk & 31u))) != 0u;
+			if (!ownerChunkReached && ownerChunk != UINT32_MAX)
+			{
+				const PersistentVoxelMeshVariantResource& mesh = meshResourceIt->second;
+				float worldBoundsMin[3] = {};
+				float worldBoundsMax[3] = {};
+				bool intersectsGuardSphere = true;
+				if (mesh.boundsValid && ComputeNRIActorOccurrenceWorldBounds(
+					actor.instanceTransform,
+					mesh.boundsMin,
+					mesh.boundsMax,
+					worldBoundsMin,
+					worldBoundsMax))
+				{
+					float distSq = 0.0f;
+					for (uint32_t axis = 0u; axis < 3u; ++axis)
+					{
+						const float c = actorSnapshot.center[axis];
+						const float d = c < worldBoundsMin[axis] ? (worldBoundsMin[axis] - c) :
+							(c > worldBoundsMax[axis] ? (c - worldBoundsMax[axis]) : 0.0f);
+						distSq += d * d;
+					}
+					intersectsGuardSphere = distSq <= actorSnapshot.actorGuardRadius * actorSnapshot.actorGuardRadius;
+				}
+				markActorCandidateNonOpaque = intersectsGuardSphere;
+			}
+		}
+		if (markActorCandidateNonOpaque || ((bool)nri_ptfilterquery && PersistentVoxelRangeNeedsFilterCandidateTraversal(
 			actor.materialOffset,
 			actor.materialCount,
 			services.gpuMaterials,
-			services.gpuMaterialCount))
+			services.gpuMaterialCount)))
 		{
 			persistentVoxelInstance.flags = (nri::TopLevelInstanceBits)(
 				(uint32_t)persistentVoxelInstance.flags |

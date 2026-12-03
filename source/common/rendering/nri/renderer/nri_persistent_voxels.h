@@ -247,6 +247,7 @@ struct PersistentVoxelAdmissionEntry
 	uint32_t mapGeneration = 0;
 	uint32_t firstQueuedFrame = UINT32_MAX;
 	uint32_t runtimeFirstQueuedFrame = UINT32_MAX;
+	uint32_t lastRuntimeDemandFrame = UINT32_MAX;
 	uint64_t estimatedBytes = 0;
 	uint64_t bytesUploaded = 0;
 	bool uploadPrepared = false;

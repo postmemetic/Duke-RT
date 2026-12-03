@@ -238,6 +238,7 @@ struct NRISpatialAbsenceSnapshot
 	float guardRadius = 0.0f;
 	float actorGuardRadius = 0.0f;
 	std::vector<uint32_t> negativeChunkWords;
+	std::vector<uint32_t> fullyCoveredNegativeChunkWords;
 	std::vector<uint32_t> reachedChunkWords;
 	std::vector<NRISpatialAbsenceGpuRecord> gpuRecords;
 	std::vector<NRISpatialAbsenceConflictRecord> conflicts;
@@ -268,12 +269,17 @@ struct NRISpatialAbsenceSnapshot
 };
 
 // Marks only currently authorized census-negative static occurrences for
-// candidate-stage inline ray filtering. Other TLAS instances remain opaque.
+// candidate-stage inline ray filtering. When allowSecondaryMaskCulling is true
+// (no portals/mirrors/runtime-links/probe active) and a negative chunk is 100%
+// covered inside the guard radius with pure chunk provenance, strips ray-tracing
+// workload masks directly so hardware BVH traversal skips the hidden chunk.
 uint32_t ApplyNRISpatialAbsenceRayQueryCandidateFlags(
 	bool enabled,
 	const NRISpatialAbsenceSnapshot& snapshot,
 	std::vector<nri::TopLevelInstance>& tlasInstances,
-	const std::vector<SceneInstanceData>& sceneInstances);
+	const std::vector<SceneInstanceData>& sceneInstances,
+	bool allowSecondaryMaskCulling = false,
+	const std::vector<uint8_t>* pureChunkProvenance = nullptr);
 
 struct NRISpatialAbsenceContinuityKey
 {
@@ -336,6 +342,7 @@ private:
 		float guardRadius = 0.0f;
 		float actorGuardRadius = 0.0f;
 		float center[3] = {};
+		float safeMoveMargin = 0.0f;
 		bool probeEnabled = false;
 	};
 	BuildSnapshotCacheKey mBuildSnapshotCache;

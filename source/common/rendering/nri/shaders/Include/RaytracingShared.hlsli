@@ -2677,7 +2677,7 @@ bool TraceClosestSurfaceRoute(float3 startOrigin, float3 direction, float maxDis
 		uint committedSpatialOutcome = SPATIAL_PROBE_OUTCOME_DISABLED;
 		if (!forceLegacyTraversal && !spatialProbeRay &&
 			(filterCandidateQueryEnabled ||
-				(spatialAbsenceGateActive && spatialCandidatePayloadValid)))
+				((spatialAbsenceGateActive || spatialActorGateActive) && spatialCandidatePayloadValid)))
 		{
 			// CPU policy certificates expose only exact, fail-open non-opaque
 			// occurrences. Spatial-negative static instances and whole-BLAS
@@ -2827,7 +2827,53 @@ bool TraceClosestSurfaceRoute(float3 startOrigin, float3 direction, float maxDis
 
 					if (candidateDataSource != SCENE_DATA_SOURCE_STATIC)
 					{
-						if (!candidateReflectionOnly && !candidateOneWay && !candidateNoShadow && !candidateAlpha)
+						const bool candidateActorSpatialOwner =
+							candidateDataSource == SCENE_DATA_SOURCE_PERSISTENT_VOXEL ||
+							(candidatePrimitive.flags & PRIMITIVE_FLAG_ACTOR_SPRITE_FALLBACK) != 0u;
+						if (spatialActorGateActive && !spatialProbeRay && spatialCandidatePayloadValid &&
+							candidateActorSpatialOwner)
+						{
+							const uint candidateActorChunk = ResolveVisibilityChunk(
+								candidateInstance,
+								candidatePrimitive);
+							const float3 candidateActorPosition =
+								startOrigin + direction * rayQuery.CandidateTriangleRayT();
+							if (candidateActorChunk < spatialCandidateChunkCount &&
+								all(isfinite(candidateActorPosition)))
+							{
+								const float3 actorGateOffset = candidateActorPosition - spatialCandidateCenter;
+								const float actorGateRadius = spatialActorCandidateRadius;
+								if (dot(actorGateOffset, actorGateOffset) <= actorGateRadius * actorGateRadius)
+								{
+									bool candidateOwnerReached = false;
+								#if NRI_SPATIAL_ABSENCE_FORMAT == 1
+									candidateOwnerReached = SpatialAbsenceGpuChunkWasReached(
+										gSpatialAbsenceFastState.typedView,
+										candidateActorChunk);
+								#else
+									const SpatialAbsenceRecord candidateOwnerRecord =
+										gSpatialAbsenceRecords[candidateActorChunk + 1u];
+									const uint requiredReachedFlags = SPATIAL_ABSENCE_REQUIRED_HEADER_FLAGS |
+										SPATIAL_ABSENCE_FLAG_REACHED;
+									candidateOwnerReached =
+										(candidateOwnerRecord.Flags & requiredReachedFlags) == requiredReachedFlags;
+								#endif
+									if (!candidateOwnerReached)
+									{
+										TraceShaderStatAdd(TRACE_STAT_FILTER_SKIPS, 1u);
+										TraceShaderStatAdd(TRACE_STAT_ACTOR_CENSUS_REJECT, 1u);
+										TraceShaderStatAdd(TRACE_STAT_REJECT_VOXEL, 1u);
+										if (statsKind == TRACE_STATS_KIND_PRIMARY)
+										{
+											traversalTemporalFlags |= HIT_TEMPORAL_FLAG_ACTOR_CENSUS_REJECTED;
+										}
+										continue;
+									}
+								}
+							}
+						}
+						if (!candidateReflectionOnly && !candidateOneWay && !candidateNoShadow && !candidateAlpha &&
+							!(spatialActorGateActive && !spatialProbeRay && spatialCandidatePayloadValid && candidateActorSpatialOwner))
 						{
 							TraceShaderStatAdd(TRACE_STAT_FILTER_UNEXPECTED_COMMITS, 1u);
 						}

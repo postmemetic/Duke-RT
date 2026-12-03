@@ -3,6 +3,7 @@
 #include "nri_diagnostic_names.h"
 #include "nri_frame_resources.h"
 #include "nri_spatial_absence_frontier_index.h"
+#include "nri_tlas_masks.h"
 
 #include "build.h"
 
@@ -26,11 +27,19 @@ namespace
 	constexpr uint32_t kMaxFloatExactInteger = 1u << 24u;
 	constexpr uint64_t kHashOffset = 1469598103934665603ull;
 	constexpr uint64_t kHashPrime = 1099511628211ull;
-	constexpr uint32_t kOpenPlaneMaterialFlags = nri_scene::MaterialFlag_Sky |
+	constexpr uint32_t kNonSkyOpenPlaneMaterialFlags =
 		nri_scene::MaterialFlag_Portal | nri_scene::MaterialFlag_Mirror |
 		nri_scene::MaterialFlag_PlainMirror;
+	constexpr uint32_t kOpenPlaneMaterialFlags = nri_scene::MaterialFlag_Sky |
+		kNonSkyOpenPlaneMaterialFlags;
 	constexpr uint32_t kNonOpaqueWallBandMaterialFlags = kOpenPlaneMaterialFlags |
 		nri_scene::MaterialFlag_AlphaClip | nri_scene::MaterialFlag_OneWay;
+	// Minimum ordinary sector-graph hop distance required before a pair of
+	// sky-capped solid-floor sectors with positive 2D floor intersection can
+	// bypass OpenBoundary protection. Ordinary Euclidean outdoor corners
+	// (e.g. E1L1 max 3, E2L1 MissingRoofAroundCorner max 4) remain well below
+	// this threshold, while E5L1's overlapped non-Euclidean rings sit at 19-25.
+	constexpr uint32_t kSkyOverlapMinGraphDistance = 8u;
 
 	struct PairClassification
 	{
@@ -76,6 +85,7 @@ namespace
 		bool boundaryResolved = false;
 		bool resolved = false;
 		bool flatClosed = false;
+		bool flatSkyCapped = false;
 		bool openBoundary = false;
 		bool gridValid = false;
 		std::vector<Triangle2D> footprint;
@@ -87,6 +97,12 @@ namespace
 		size_t firstIndex = 0;
 		size_t secondIndex = 0;
 		PairClassification bounds;
+		bool staticRelationsResolved = false;
+		bool linkedAdjacent = false;
+		bool portalRelated = false;
+		int32_t topologyIntermediateSector = -1;
+		bool skyGraphDistanceResolved = false;
+		bool skyGraphDistant = false;
 		bool exactWitnessResolved = false;
 		uint32_t exactWitnessCount = 0;
 	};
@@ -196,6 +212,92 @@ namespace
 			[](int32_t sourceSector, int32_t targetSector)
 			{
 				return AreOrdinarilyLinkedAdjacent(sourceSector, targetSector);
+			});
+	}
+
+	bool HasSectorPortalFlag(int32_t sectorIndex)
+	{
+		if (sectorIndex < 0 || (unsigned)sectorIndex >= sector.Size())
+			return true;
+		for (const walltype& wall : sector[(unsigned)sectorIndex].walls)
+		{
+			if (wall.portalflags != 0)
+				return true;
+		}
+		return false;
+	}
+
+	template<typename VisitNeighbors>
+	bool IsGraphDistantOrdinaryPairImpl(
+		int32_t firstSector,
+		int32_t secondSector,
+		size_t sectorCount,
+		uint32_t minDistance,
+		VisitNeighbors&& visitNeighbors)
+	{
+		if (firstSector < 0 || secondSector < 0 ||
+			(size_t)firstSector >= sectorCount || (size_t)secondSector >= sectorCount ||
+			firstSector == secondSector)
+		{
+			return false;
+		}
+		if (minDistance <= 1u)
+		{
+			return true;
+		}
+		const uint32_t maxBlockedHops = minDistance - 1u;
+		auto reachedWithin = [&](int32_t startSector, int32_t targetSector) -> bool
+		{
+			std::vector<uint8_t> visited(sectorCount, 0u);
+			std::vector<std::pair<int32_t, uint32_t>> queue;
+			queue.reserve(64u);
+			visited[(size_t)startSector] = 1u;
+			queue.emplace_back(startSector, 0u);
+			for (size_t head = 0u; head < queue.size(); ++head)
+			{
+				const int32_t current = queue[head].first;
+				const uint32_t depth = queue[head].second;
+				if (depth >= maxBlockedHops)
+					continue;
+				bool found = false;
+				visitNeighbors(current, [&](int32_t neighbor)
+				{
+					if (found || neighbor < 0 || (size_t)neighbor >= sectorCount)
+						return;
+					if (neighbor == targetSector)
+					{
+						found = true;
+						return;
+					}
+					if (!visited[(size_t)neighbor])
+					{
+						visited[(size_t)neighbor] = 1u;
+						queue.emplace_back(neighbor, depth + 1u);
+					}
+				});
+				if (found)
+					return true;
+			}
+			return false;
+		};
+		return !reachedWithin(firstSector, secondSector) &&
+			!reachedWithin(secondSector, firstSector);
+	}
+
+	bool IsGraphDistantOrdinaryPair(int32_t firstSector, int32_t secondSector, uint32_t minDistance)
+	{
+		return IsGraphDistantOrdinaryPairImpl(
+			firstSector,
+			secondSector,
+			sector.Size(),
+			minDistance,
+			[](int32_t sourceSector, const auto& visit)
+			{
+				for (const walltype& wall : sector[(unsigned)sourceSector].walls)
+				{
+					if (wall.portalflags == 0 && wall.nextsector >= 0)
+						visit(wall.nextsector);
+				}
 			});
 	}
 
@@ -946,6 +1048,55 @@ namespace
 			sawCeiling |= surface.kind == nri_scene::PTMapSurfaceKind::Ceiling;
 		}
 		return sawFloor && sawCeiling;
+	}
+
+	bool HasFlatSkyCappedVolume(const nri_scene::PTMapWorld& mapWorld, const nri_scene::PTMapChunk& chunk)
+	{
+		bool sawFloor = false;
+		bool sawSkyCeiling = false;
+		const uint64_t surfaceEnd = std::min<uint64_t>(
+			(uint64_t)chunk.firstSurface + chunk.surfaceCount,
+			mapWorld.surfaces.size());
+		for (uint64_t surfaceIndex = chunk.firstSurface; surfaceIndex < surfaceEnd; ++surfaceIndex)
+		{
+			const nri_scene::PTMapSurface& surface = mapWorld.surfaces[(size_t)surfaceIndex];
+			if (surface.kind != nri_scene::PTMapSurfaceKind::Floor &&
+				surface.kind != nri_scene::PTMapSurfaceKind::Ceiling)
+			{
+				continue;
+			}
+			if (surface.surface.vertices.empty())
+			{
+				return false;
+			}
+			const uint32_t flags = surface.surface.material.flags;
+			if (surface.kind == nri_scene::PTMapSurfaceKind::Floor)
+			{
+				if ((flags & kOpenPlaneMaterialFlags) != 0)
+				{
+					return false;
+				}
+			}
+			else
+			{
+				if ((flags & kNonSkyOpenPlaneMaterialFlags) != 0 ||
+					(flags & nri_scene::MaterialFlag_Sky) == 0)
+				{
+					return false;
+				}
+			}
+			const float planeY = surface.surface.vertices.front().position[1];
+			for (const nri_scene::CapturedVertex& vertex : surface.surface.vertices)
+			{
+				if (!std::isfinite(vertex.position[1]) || std::fabs(vertex.position[1] - planeY) > kBoundsEpsilon)
+				{
+					return false;
+				}
+			}
+			sawFloor |= surface.kind == nri_scene::PTMapSurfaceKind::Floor;
+			sawSkyCeiling |= surface.kind == nri_scene::PTMapSurfaceKind::Ceiling;
+		}
+		return sawFloor && sawSkyCeiling;
 	}
 
 	bool HasOpenPlaneBoundary(const nri_scene::PTMapWorld& mapWorld, const nri_scene::PTMapChunk& chunk)
@@ -1880,6 +2031,7 @@ void NRISpatialAbsenceGate::Reset(uint32_t frameIndex, bool resetStability)
 	auto reachedSectorIndices = std::move(mSnapshot.reachedSectorIndices);
 	auto reachedWallIndices = std::move(mSnapshot.reachedWallIndices);
 	auto negativeChunkWords = std::move(mSnapshot.negativeChunkWords);
+	auto fullyCoveredNegativeChunkWords = std::move(mSnapshot.fullyCoveredNegativeChunkWords);
 	auto reachedChunkWords = std::move(mSnapshot.reachedChunkWords);
 	auto gpuRecords = std::move(mSnapshot.gpuRecords);
 	auto conflicts = std::move(mSnapshot.conflicts);
@@ -1889,6 +2041,7 @@ void NRISpatialAbsenceGate::Reset(uint32_t frameIndex, bool resetStability)
 	mSnapshot.reachedSectorIndices = std::move(reachedSectorIndices);
 	mSnapshot.reachedWallIndices = std::move(reachedWallIndices);
 	mSnapshot.negativeChunkWords = std::move(negativeChunkWords);
+	mSnapshot.fullyCoveredNegativeChunkWords = std::move(fullyCoveredNegativeChunkWords);
 	mSnapshot.reachedChunkWords = std::move(reachedChunkWords);
 	mSnapshot.gpuRecords = std::move(gpuRecords);
 	mSnapshot.conflicts = std::move(conflicts);
@@ -1897,6 +2050,7 @@ void NRISpatialAbsenceGate::Reset(uint32_t frameIndex, bool resetStability)
 	mSnapshot.reachedSectorIndices.clear();
 	mSnapshot.reachedWallIndices.clear();
 	mSnapshot.negativeChunkWords.clear();
+	mSnapshot.fullyCoveredNegativeChunkWords.clear();
 	mSnapshot.reachedChunkWords.clear();
 	mSnapshot.gpuRecords.clear();
 	mSnapshot.conflicts.clear();
@@ -1917,6 +2071,96 @@ void NRISpatialAbsenceGate::Reset(uint32_t frameIndex, bool resetStability)
 		mContinuityRootLocalSpaceIndex = -1;
 		mConflictContinuity.clear();
 		mBuildSnapshotCache = {};
+	}
+}
+
+namespace
+{
+	float FarthestBoundsCornerDistance(
+		const float center[3],
+		const nri_scene::PTMapChunkBounds& bounds)
+	{
+		if (!bounds.valid || !IsFinite3(center) || !IsFinite3(bounds.min) || !IsFinite3(bounds.max))
+			return std::numeric_limits<float>::infinity();
+		float distSq = 0.0f;
+		for (uint32_t axis = 0u; axis < 3u; ++axis)
+		{
+			const float dMin = std::fabs(center[axis] - bounds.min[axis]);
+			const float dMax = std::fabs(center[axis] - bounds.max[axis]);
+			const float d = std::max(dMin, dMax);
+			distSq += d * d;
+		}
+		return std::sqrt(distSq);
+	}
+
+	bool PointInTriangle2DInclusive(const Triangle2D& triangle, const float point[2])
+	{
+		const float area = Cross2(triangle.point[0], triangle.point[1], triangle.point[2]);
+		if (std::fabs(area) <= kAreaEpsilon) return false;
+		const float orient = area >= 0.0f ? 1.0f : -1.0f;
+		return orient * Cross2(triangle.point[0], triangle.point[1], point) >= -kFootprintPredicateEpsilon &&
+			orient * Cross2(triangle.point[1], triangle.point[2], point) >= -kFootprintPredicateEpsilon &&
+			orient * Cross2(triangle.point[2], triangle.point[0], point) >= -kFootprintPredicateEpsilon;
+	}
+
+	bool PointCoveredByPositiveFootprints(
+		const float point[2],
+		const std::vector<const std::vector<Triangle2D>*>& positiveFootprints)
+	{
+		for (const std::vector<Triangle2D>* footprint : positiveFootprints)
+		{
+			if (footprint == nullptr) continue;
+			for (const Triangle2D& tri : *footprint)
+			{
+				if (PointInTriangle2DInclusive(tri, point))
+					return true;
+			}
+		}
+		return false;
+	}
+
+	bool IsNegativeFootprintFullyCovered(
+		const std::vector<Triangle2D>& negativeFootprint,
+		const std::vector<const std::vector<Triangle2D>*>& positiveFootprints)
+	{
+		if (negativeFootprint.empty() || positiveFootprints.empty())
+			return false;
+		for (const Triangle2D& negTri : negativeFootprint)
+		{
+			const float negArea = 0.5f * std::fabs(Cross2(negTri.point[0], negTri.point[1], negTri.point[2]));
+			if (negArea <= kAreaEpsilon)
+				continue;
+			float coveredArea = 0.0f;
+			for (const std::vector<Triangle2D>* posFootprint : positiveFootprints)
+			{
+				if (posFootprint == nullptr) continue;
+				for (const Triangle2D& posTri : *posFootprint)
+				{
+					coveredArea += TriangleIntersectionArea(negTri, posTri);
+				}
+			}
+			if (coveredArea < negArea * 0.999f - kAreaEpsilon)
+				return false;
+			// Also verify vertices, edge midpoints, and centroid lie inside at
+			// least one covering positive footprint so overlapping positive
+			// triangles cannot mask an uncovered protrusion.
+			const float samples[7][2] = {
+				{ negTri.point[0][0], negTri.point[0][1] },
+				{ negTri.point[1][0], negTri.point[1][1] },
+				{ negTri.point[2][0], negTri.point[2][1] },
+				{ 0.5f * (negTri.point[0][0] + negTri.point[1][0]), 0.5f * (negTri.point[0][1] + negTri.point[1][1]) },
+				{ 0.5f * (negTri.point[1][0] + negTri.point[2][0]), 0.5f * (negTri.point[1][1] + negTri.point[2][1]) },
+				{ 0.5f * (negTri.point[2][0] + negTri.point[0][0]), 0.5f * (negTri.point[2][1] + negTri.point[0][1]) },
+				{ (negTri.point[0][0] + negTri.point[1][0] + negTri.point[2][0]) / 3.0f,
+				  (negTri.point[0][1] + negTri.point[1][1] + negTri.point[2][1]) / 3.0f },
+			};
+			for (const auto& sample : samples)
+			{
+				if (!PointCoveredByPositiveFootprints(sample, positiveFootprints))
+					return false;
+			}
+		}
+		return true;
 	}
 }
 
@@ -1946,6 +2190,14 @@ const NRISpatialAbsenceSnapshot& NRISpatialAbsenceGate::Build(
 		input.center[0] == mBuildSnapshotCache.center[0] &&
 		input.center[1] == mBuildSnapshotCache.center[1] &&
 		input.center[2] == mBuildSnapshotCache.center[2];
+	const float centerDeltaX = input.center[0] - mBuildSnapshotCache.center[0];
+	const float centerDeltaY = input.center[1] - mBuildSnapshotCache.center[1];
+	const float centerDeltaZ = input.center[2] - mBuildSnapshotCache.center[2];
+	const float centerMoveDistSq =
+		centerDeltaX * centerDeltaX + centerDeltaY * centerDeltaY + centerDeltaZ * centerDeltaZ;
+	const bool centerWithinSafeMargin = centerMatches ||
+		(mBuildSnapshotCache.safeMoveMargin > 0.0f &&
+			centerMoveDistSq < mBuildSnapshotCache.safeMoveMargin * mBuildSnapshotCache.safeMoveMargin);
 	const bool noOverlapPairs = mTopologyCache != nullptr &&
 		mTopologyCache->worldGeneration == input.worldGeneration &&
 		mTopologyCache->topologyRevision == mapWorld.topologyRevision &&
@@ -1965,7 +2217,7 @@ const NRISpatialAbsenceSnapshot& NRISpatialAbsenceGate::Build(
 		!input.probeEnabled &&
 		!mBuildSnapshotCache.probeEnabled &&
 		IsFinite3(input.center) &&
-		(centerMatches || noOverlapPairs) &&
+		(centerWithinSafeMargin || noOverlapPairs) &&
 		input.worldGeneration == mBuildSnapshotCache.worldGeneration &&
 		mapWorld.topologyRevision == mBuildSnapshotCache.topologyRevision &&
 		mapWorld.chunks.size() == mBuildSnapshotCache.chunkCount &&
@@ -2191,6 +2443,7 @@ const NRISpatialAbsenceSnapshot& NRISpatialAbsenceGate::Build(
 		{
 			topologyCacheHit = false;
 			cached.openBoundary = HasOpenPlaneBoundary(mapWorld, mapWorld.chunks[chunkIndex]);
+			cached.flatSkyCapped = HasFlatSkyCappedVolume(mapWorld, mapWorld.chunks[chunkIndex]);
 			cached.boundaryResolved = true;
 		}
 		return cached;
@@ -2234,6 +2487,27 @@ const NRISpatialAbsenceSnapshot& NRISpatialAbsenceGate::Build(
 				std::chrono::steady_clock::now() - started).count();
 	};
 
+	const size_t sectorTableSize = (size_t)sector.Size();
+	std::vector<uint8_t> reachedSectorMask(sectorTableSize, 0u);
+	for (uint32_t s : reached)
+		if ((size_t)s < sectorTableSize) reachedSectorMask[(size_t)s] = 1u;
+	std::vector<uint8_t> uncertainSectorMask(sectorTableSize, 0u);
+	for (uint32_t s : uncertain)
+		if ((size_t)s < sectorTableSize) uncertainSectorMask[(size_t)s] = 1u;
+	std::vector<uint8_t> uncertainChunkMask(mapWorld.chunks.size(), 0u);
+	for (uint32_t c : uncertainChunks)
+		if ((size_t)c < uncertainChunkMask.size()) uncertainChunkMask[(size_t)c] = 1u;
+	auto isSectorMarked = [](const std::vector<uint8_t>& mask, int32_t sectorIndex) -> bool
+	{
+		return sectorIndex >= 0 && (size_t)sectorIndex < mask.size() && mask[(size_t)sectorIndex] != 0u;
+	};
+	auto isChunkFlagged = [](const std::vector<uint8_t>& mask, uint32_t chunkIndex) -> bool
+	{
+		return (size_t)chunkIndex < mask.size() && mask[(size_t)chunkIndex] != 0u;
+	};
+
+	float safeMoveMargin = 32.0f;
+
 	for (CachedPairTopology& cachedPair : mTopologyCache->pairs)
 	{
 		const nri_scene::PTMapChunk& first = mapWorld.chunks[cachedPair.firstIndex];
@@ -2249,12 +2523,12 @@ const NRISpatialAbsenceSnapshot& NRISpatialAbsenceGate::Build(
 		}
 		mSnapshot.candidateCount++;
 
-		const bool firstVisible = ContainsSorted(reached, first.sectorIndex);
-		const bool secondVisible = ContainsSorted(reached, second.sectorIndex);
-		const bool firstUnknown = ContainsSorted(uncertain, first.sectorIndex);
-		const bool secondUnknown = ContainsSorted(uncertain, second.sectorIndex);
-		const bool firstRuntimeUnknown = std::binary_search(uncertainChunks.begin(), uncertainChunks.end(), first.chunkIndex);
-		const bool secondRuntimeUnknown = std::binary_search(uncertainChunks.begin(), uncertainChunks.end(), second.chunkIndex);
+		const bool firstVisible = isSectorMarked(reachedSectorMask, first.sectorIndex);
+		const bool secondVisible = isSectorMarked(reachedSectorMask, second.sectorIndex);
+		const bool firstUnknown = isSectorMarked(uncertainSectorMask, first.sectorIndex);
+		const bool secondUnknown = isSectorMarked(uncertainSectorMask, second.sectorIndex);
+		const bool firstRuntimeUnknown = isChunkFlagged(uncertainChunkMask, first.chunkIndex);
+		const bool secondRuntimeUnknown = isChunkFlagged(uncertainChunkMask, second.chunkIndex);
 		const nri_scene::PTMapChunk* positive = &first;
 		const nri_scene::PTMapChunk* negative = &second;
 		int32_t topologyIntermediateSector = -1;
@@ -2289,22 +2563,39 @@ const NRISpatialAbsenceSnapshot& NRISpatialAbsenceGate::Build(
 			{
 				classification.decision = NRISpatialAbsenceConflictDecision::DifferentLocalSpace;
 			}
-			else if (AreLinkedAdjacent(first.sectorIndex, second.sectorIndex) ||
-				AreLinkedAdjacent(second.sectorIndex, first.sectorIndex))
-			{
-				classification.decision = NRISpatialAbsenceConflictDecision::LinkedAdjacent;
-			}
-			else if (ArePortalRelated(mapWorld, first.chunkIndex, second.chunkIndex))
-			{
-				classification.decision = NRISpatialAbsenceConflictDecision::PortalRelated;
-			}
 			else
 			{
-				topologyIntermediateSector = FindOrdinaryTopologyIntermediate(
-					first.sectorIndex, second.sectorIndex);
-				if (topologyIntermediateSector >= 0)
+				if (!cachedPair.staticRelationsResolved)
 				{
+					topologyCacheHit = false;
+					cachedPair.linkedAdjacent =
+						AreLinkedAdjacent(first.sectorIndex, second.sectorIndex) ||
+						AreLinkedAdjacent(second.sectorIndex, first.sectorIndex);
+					cachedPair.portalRelated = !cachedPair.linkedAdjacent &&
+						ArePortalRelated(mapWorld, first.chunkIndex, second.chunkIndex);
+					cachedPair.topologyIntermediateSector = (!cachedPair.linkedAdjacent && !cachedPair.portalRelated)
+						? FindOrdinaryTopologyIntermediate(first.sectorIndex, second.sectorIndex)
+						: -1;
+					cachedPair.staticRelationsResolved = true;
+				}
+				if (cachedPair.linkedAdjacent)
+				{
+					classification.decision = NRISpatialAbsenceConflictDecision::LinkedAdjacent;
+				}
+				else if (cachedPair.portalRelated)
+				{
+					classification.decision = NRISpatialAbsenceConflictDecision::PortalRelated;
+				}
+				else if (cachedPair.topologyIntermediateSector >= 0)
+				{
+					topologyIntermediateSector = cachedPair.topologyIntermediateSector;
 					classification.decision = NRISpatialAbsenceConflictDecision::NearOrdinaryTopology;
+				}
+				else if (cachedPair.bounds.decision != NRISpatialAbsenceConflictDecision::BoundaryContact)
+				{
+					safeMoveMargin = std::min(
+						safeMoveMargin,
+						std::max(0.0f, std::fabs(classification.distanceToCenter - input.guardRadius) - kBoundsEpsilon));
 				}
 			}
 		}
@@ -2358,10 +2649,26 @@ const NRISpatialAbsenceSnapshot& NRISpatialAbsenceGate::Build(
 			}
 			const CachedChunkTopology& firstTopology = ensureChunkBoundary(cachedPair.firstIndex);
 			const CachedChunkTopology& secondTopology = ensureChunkBoundary(cachedPair.secondIndex);
+			bool skyCappedNonEuclideanEligible = false;
 			if (firstTopology.openBoundary || secondTopology.openBoundary)
 			{
-				protectionFlags |= NRI_SPATIAL_ABSENCE_PROTECTION_OPEN_BOUNDARY;
-				mSnapshot.openBoundaryProtectedCount++;
+				if (firstTopology.flatSkyCapped && secondTopology.flatSkyCapped &&
+					!HasSectorPortalFlag(first.sectorIndex) && !HasSectorPortalFlag(second.sectorIndex))
+				{
+					if (!cachedPair.skyGraphDistanceResolved)
+					{
+						topologyCacheHit = false;
+						cachedPair.skyGraphDistant = IsGraphDistantOrdinaryPair(
+							first.sectorIndex, second.sectorIndex, kSkyOverlapMinGraphDistance);
+						cachedPair.skyGraphDistanceResolved = true;
+					}
+					skyCappedNonEuclideanEligible = cachedPair.skyGraphDistant;
+				}
+				if (!skyCappedNonEuclideanEligible)
+				{
+					protectionFlags |= NRI_SPATIAL_ABSENCE_PROTECTION_OPEN_BOUNDARY;
+					mSnapshot.openBoundaryProtectedCount++;
+				}
 			}
 			if (classification.decision == NRISpatialAbsenceConflictDecision::Certified)
 			{
@@ -2382,7 +2689,12 @@ const NRISpatialAbsenceSnapshot& NRISpatialAbsenceGate::Build(
 				topologyCacheHit = false;
 				const CachedChunkTopology& firstTopology = ensureChunkTopology(cachedPair.firstIndex);
 				const CachedChunkTopology& secondTopology = ensureChunkTopology(cachedPair.secondIndex);
-				if (firstTopology.flatClosed && secondTopology.flatClosed &&
+				const bool volumesEligible =
+					(firstTopology.flatClosed && secondTopology.flatClosed) ||
+					(firstTopology.flatSkyCapped && secondTopology.flatSkyCapped &&
+						cachedPair.skyGraphDistanceResolved && cachedPair.skyGraphDistant &&
+						!HasSectorPortalFlag(first.sectorIndex) && !HasSectorPortalFlag(second.sectorIndex));
+				if (volumesEligible &&
 					std::min(first.bounds.max[1], second.bounds.max[1]) -
 					std::max(first.bounds.min[1], second.bounds.min[1]) > kBoundsEpsilon)
 				{
@@ -2459,6 +2771,7 @@ const NRISpatialAbsenceSnapshot& NRISpatialAbsenceGate::Build(
 
 	mSnapshot.gpuRecords.resize(mapWorld.chunks.size() + 1u);
 	mSnapshot.negativeChunkWords.resize(std::max<size_t>((mapWorld.chunks.size() + 31u) / 32u, 1u), 0u);
+	mSnapshot.fullyCoveredNegativeChunkWords.resize(std::max<size_t>((mapWorld.chunks.size() + 31u) / 32u, 1u), 0u);
 	mSnapshot.reachedChunkWords.resize(std::max<size_t>((mapWorld.chunks.size() + 31u) / 32u, 1u), 0u);
 	std::vector<const std::vector<Triangle2D>*> footprints(mapWorld.chunks.size(), nullptr);
 	std::vector<const FootprintGrid*> footprintGrids(mapWorld.chunks.size(), nullptr);
@@ -2515,6 +2828,7 @@ const NRISpatialAbsenceSnapshot& NRISpatialAbsenceGate::Build(
 		mSnapshot.failOpenFlags |= NRI_SPATIAL_ABSENCE_FAIL_GPU_INDEX_OVERFLOW;
 		mSnapshot.gpuRecords.assign(1u, {});
 		mSnapshot.negativeChunkWords.clear();
+		mSnapshot.fullyCoveredNegativeChunkWords.clear();
 		mSnapshot.reachedChunkWords.clear();
 		mConflictContinuity.clear();
 		mPreviousContinuityCaptureSerial = 0;
@@ -2601,6 +2915,33 @@ const NRISpatialAbsenceSnapshot& NRISpatialAbsenceGate::Build(
 		std::memcpy(lookup.payload, selection.boundsMin, sizeof(selection.boundsMin));
 		std::memcpy(lookup.payload + 4u, selection.boundsMax, sizeof(selection.boundsMax));
 		MarkChunk(mSnapshot.negativeChunkWords, negativeChunk);
+		const nri_scene::PTMapChunkBounds& negativeBounds = mapWorld.chunks[negativeChunk].bounds;
+		const float maxCornerDist = FarthestBoundsCornerDistance(input.center, negativeBounds);
+		safeMoveMargin = std::min(
+			safeMoveMargin,
+			std::max(0.0f, std::fabs(maxCornerDist - input.guardRadius) - kBoundsEpsilon));
+		if (maxCornerDist <= input.guardRadius - kBoundsEpsilon)
+		{
+			std::vector<const std::vector<Triangle2D>*> verticallyCoveringPositives;
+			verticallyCoveringPositives.reserve(authorizedIndices.size());
+			for (size_t pairIndex : authorizedIndices)
+			{
+				const CertifiedPair& pair = certifiedPairs[pairIndex];
+				const uint32_t positiveChunk = pair.continuityKey.positiveChunk;
+				if (positiveChunk >= mapWorld.chunks.size() || footprints[positiveChunk] == nullptr ||
+					footprints[positiveChunk]->empty())
+					continue;
+				if (pair.overlapMin[1] <= negativeBounds.min[1] + kBoundsEpsilon &&
+					pair.overlapMax[1] >= negativeBounds.max[1] - kBoundsEpsilon)
+				{
+					verticallyCoveringPositives.push_back(footprints[positiveChunk]);
+				}
+			}
+			if (IsNegativeFootprintFullyCovered(*footprints[negativeChunk], verticallyCoveringPositives))
+			{
+				MarkChunk(mSnapshot.fullyCoveredNegativeChunkWords, negativeChunk);
+			}
+		}
 		mSnapshot.certifiedCount++;
 	}
 
@@ -2761,6 +3102,7 @@ const NRISpatialAbsenceSnapshot& NRISpatialAbsenceGate::Build(
 		mBuildSnapshotCache.guardRadius = input.guardRadius;
 		mBuildSnapshotCache.actorGuardRadius = input.actorGuardRadius;
 		std::memcpy(mBuildSnapshotCache.center, input.center, sizeof(mBuildSnapshotCache.center));
+		mBuildSnapshotCache.safeMoveMargin = safeMoveMargin;
 		mBuildSnapshotCache.probeEnabled = input.probeEnabled;
 	}
 	return finalizeTelemetry();
@@ -2770,7 +3112,9 @@ uint32_t ApplyNRISpatialAbsenceRayQueryCandidateFlags(
 	bool enabled,
 	const NRISpatialAbsenceSnapshot& snapshot,
 	std::vector<nri::TopLevelInstance>& tlasInstances,
-	const std::vector<SceneInstanceData>& sceneInstances)
+	const std::vector<SceneInstanceData>& sceneInstances,
+	bool allowSecondaryMaskCulling,
+	const std::vector<uint8_t>* pureChunkProvenance)
 {
 	if (!enabled || !snapshot.HasNegativeAuthority() ||
 		tlasInstances.size() != sceneInstances.size())
@@ -2792,6 +3136,25 @@ uint32_t ApplyNRISpatialAbsenceRayQueryCandidateFlags(
 		if (wordIndex >= snapshot.negativeChunkWords.size() ||
 			(snapshot.negativeChunkWords[wordIndex] & (1u << (chunkIndex % 32u))) == 0u)
 		{
+			continue;
+		}
+
+		const bool isPureChunk = pureChunkProvenance != nullptr &&
+			instanceIndex < pureChunkProvenance->size() &&
+			(*pureChunkProvenance)[instanceIndex] != 0u;
+		const bool fullyCovered = allowSecondaryMaskCulling && isPureChunk &&
+			wordIndex < snapshot.fullyCoveredNegativeChunkWords.size() &&
+			(snapshot.fullyCoveredNegativeChunkWords[wordIndex] & (1u << (chunkIndex % 32u))) != 0u;
+		if (fullyCovered)
+		{
+			constexpr uint8_t kCulledRayMasks = (uint8_t)(
+				NRI_TLAS_MASK_MAIN |
+				NRI_TLAS_MASK_UNGATED_MAIN |
+				NRI_TLAS_MASK_SHADOW |
+				NRI_TLAS_MASK_GI |
+				NRI_TLAS_MASK_REFLECTION);
+			tlasInstances[instanceIndex].mask = (uint8_t)(tlasInstances[instanceIndex].mask & ~kCulledRayMasks);
+			markedInstanceCount++;
 			continue;
 		}
 
@@ -2927,8 +3290,35 @@ bool RunNRISpatialAbsenceGateSelfTests(std::string* failureReason)
 				nri_scene::MaterialFlag_Flat | openPlaneFlag;
 			if (HasFlatClosedVolume(volumeWorld, volumeChunk) || !HasOpenPlaneBoundary(volumeWorld, volumeChunk))
 				return fail("an open floor or ceiling material satisfied the closed-volume precondition");
+			const bool expectSkyCapped = boundarySurfaceIndex == 1u && openPlaneFlag == nri_scene::MaterialFlag_Sky;
+			if (HasFlatSkyCappedVolume(volumeWorld, volumeChunk) != expectSkyCapped)
+				return fail("sky-capped volume classification did not strictly require solid floor + sky ceiling");
 			volumeWorld.surfaces[boundarySurfaceIndex].surface.material.flags = nri_scene::MaterialFlag_Flat;
 		}
+	}
+	if (HasFlatSkyCappedVolume(volumeWorld, volumeChunk))
+		return fail("closed non-sky volume was misclassified as sky-capped");
+
+	// Verify graph-distant sky-overlap separation (ordinary short chains vs distant non-Euclidean loops).
+	{
+		std::vector<std::vector<int32_t>> chain(10u);
+		for (size_t i = 0u; i + 1u < chain.size(); ++i)
+		{
+			chain[i].push_back((int32_t)(i + 1u));
+			chain[i + 1u].push_back((int32_t)i);
+		}
+		auto visitChain = [&](int32_t sourceSector, const auto& visit)
+		{
+			for (int32_t neighbor : chain[(size_t)sourceSector])
+				visit(neighbor);
+		};
+		for (int32_t target = 1; target < (int32_t)kSkyOverlapMinGraphDistance; ++target)
+		{
+			if (IsGraphDistantOrdinaryPairImpl(0, target, chain.size(), kSkyOverlapMinGraphDistance, visitChain))
+				return fail("short ordinary-wall chain was misclassified as graph-distant");
+		}
+		if (!IsGraphDistantOrdinaryPairImpl(0, (int32_t)kSkyOverlapMinGraphDistance, chain.size(), kSkyOverlapMinGraphDistance, visitChain))
+			return fail("graph-distant pair at threshold did not qualify");
 	}
 
 	const std::vector<std::vector<int32_t>> ordinaryNeighbors = {
@@ -3495,6 +3885,41 @@ bool RunNRISpatialAbsenceGateSelfTests(std::string* failureReason)
 		((uint32_t)candidateInstances[2].flags & (uint32_t)nri::TopLevelInstanceBits::FORCE_NON_OPAQUE) != 0u)
 	{
 		return fail("ray-query candidate flags did not select only the authorized negative static occurrence");
+	}
+	{
+		NRISpatialAbsenceSnapshot culledPayload = sealablePayload;
+		culledPayload.fullyCoveredNegativeChunkWords = culledPayload.negativeChunkWords;
+		std::vector<nri::TopLevelInstance> culledInstances(3u);
+		for (nri::TopLevelInstance& instance : culledInstances)
+		{
+			instance.mask = NRI_TLAS_MASK_ALL_WORKLOADS;
+			instance.flags = nri::TopLevelInstanceBits::TRIANGLE_CULL_DISABLE;
+		}
+		const std::vector<uint8_t> pureFlags = { 1u, 1u, 0u };
+		if (ApplyNRISpatialAbsenceRayQueryCandidateFlags(
+			true, culledPayload, culledInstances, candidateSceneInstances, true, &pureFlags) != 1u ||
+			(culledInstances[0].mask & (NRI_TLAS_MASK_MAIN | NRI_TLAS_MASK_UNGATED_MAIN |
+				NRI_TLAS_MASK_SHADOW | NRI_TLAS_MASK_GI | NRI_TLAS_MASK_REFLECTION)) != 0u ||
+			(culledInstances[0].mask & NRI_TLAS_MASK_DEBUG) == 0u ||
+			((uint32_t)culledInstances[0].flags & (uint32_t)nri::TopLevelInstanceBits::FORCE_NON_OPAQUE) != 0u ||
+			culledInstances[1].mask != NRI_TLAS_MASK_ALL_WORKLOADS)
+		{
+			return fail("fully-covered negative static occurrence did not strip ray-tracing TLAS masks cleanly");
+		}
+		// Non-pure provenance must fail open back to FORCE_NON_OPAQUE candidate filtering.
+		for (nri::TopLevelInstance& instance : culledInstances)
+		{
+			instance.mask = NRI_TLAS_MASK_ALL_WORKLOADS;
+			instance.flags = nri::TopLevelInstanceBits::TRIANGLE_CULL_DISABLE;
+		}
+		const std::vector<uint8_t> impureFlags = { 0u, 1u, 0u };
+		if (ApplyNRISpatialAbsenceRayQueryCandidateFlags(
+			true, culledPayload, culledInstances, candidateSceneInstances, true, &impureFlags) != 1u ||
+			culledInstances[0].mask != NRI_TLAS_MASK_ALL_WORKLOADS ||
+			((uint32_t)culledInstances[0].flags & (uint32_t)nri::TopLevelInstanceBits::FORCE_NON_OPAQUE) == 0u)
+		{
+			return fail("impure negative static occurrence was stripped instead of falling back to candidate filtering");
+		}
 	}
 	for (nri::TopLevelInstance& instance : candidateInstances)
 	{

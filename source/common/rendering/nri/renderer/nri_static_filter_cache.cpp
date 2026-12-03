@@ -309,10 +309,15 @@ uint64_t NRIStaticFilterCache::CapacityBytes() const
 void ApplyNRIStaticFilterCandidateFlags(StaticMapSceneCache& scene,
 	const ResidentMapChunkRegistry& registry, const std::vector<uint32_t>& visibleChunkWords,
 	std::vector<nri::TopLevelInstance>& instances, const std::vector<SceneInstanceData>& sceneInstances,
-	const NRIStaticFilterOptions& options)
+	const NRIStaticFilterOptions& options,
+	std::vector<uint8_t>* outPureChunkProvenance)
 {
 	StaticFilterAudit audit;
 	if (audit.enabled) audit.instances = sceneInstances.size();
+	if (outPureChunkProvenance != nullptr)
+	{
+		outPureChunkProvenance->assign(instances.size(), 0u);
+	}
 	if (!options.queryEnabled || instances.size() != sceneInstances.size()) return;
 	auto& cache = scene.filterCandidateCache;
 	for (size_t index = 0; index < sceneInstances.size(); ++index)
@@ -380,6 +385,10 @@ void ApplyNRIStaticFilterCandidateFlags(StaticMapSceneCache& scene,
 				requiresCandidate = reference.requiresCandidate;
 				pureChunkProvenance = reference.pureChunkProvenance;
 			}
+		}
+		if (outPureChunkProvenance != nullptr && pureChunkProvenance)
+		{
+			(*outPureChunkProvenance)[index] = 1u;
 		}
 		if (hiddenDetermines && pureChunkProvenance)
 		{
