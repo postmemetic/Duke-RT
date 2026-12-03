@@ -352,12 +352,18 @@ void Start(const char* path, const char* save, bool playback)
     Printf("PERF route: status=armed mode=%s path=\"%s\" save=\"%s\"\n", playback ? "play" : "record", path, save);
 }
 
+bool IsRouteMap(const char* map)
+{
+    for (const char* supported : {"E1L1", "E2L4", "E2L6", "E2L8", "E3L11", "E5L7"})
+        if (stricmp(map, supported) == 0) return true;
+    return false;
+}
+
 void Prepare(const char* map, const char* save)
 {
     if (mode != Mode::Idle) { Printf("PERF route: busy; stop the active route first\n"); return; }
-    if (netgame || demoplayback || !isDuke() ||
-        (strcmp(map, "e2l6") != 0 && strcmp(map, "e2l8") != 0 && strcmp(map, "E2L6") != 0 && strcmp(map, "E2L8") != 0))
-    { Printf("PERF route: status=invalid reason=prepare-requires-single-player-E2L6-or-E2L8\n"); return; }
+    if (netgame || demoplayback || !isDuke() || !IsRouteMap(map))
+    { Printf("PERF route: status=invalid reason=prepare-requires-single-player-route-map\n"); return; }
     if (PerfRouteObserver::Configured())
     { Printf("PERF route observer: status=failed reason=observers-require-playback\n"); return; }
     FILE* reservation = CreateRecording(save);
@@ -431,9 +437,7 @@ void PerfRouteBeginPresentation()
     if (PerfRouteAwaitingBoundary())
     {
         const char* map = currentLevel ? currentLevel->LabelName() : "";
-        if (strcmp(map, "E2L6") != 0 && strcmp(map, "E2L8") != 0 &&
-            strcmp(map, "e2l6") != 0 && strcmp(map, "e2l8") != 0)
-        { Invalid("unsupported-map-use-E2L6-or-E2L8"); return; }
+        if (!IsRouteMap(map)) { Invalid("unsupported-route-map"); return; }
         if (!PerfRouteApplyDukeFixture()) { Invalid("fixture-needs-god-and-all-weapons-save"); return; }
         M_ClearMenus(); C_HideConsole();
         if (mode == Mode::RecordPending)
@@ -633,7 +637,7 @@ CCMD(perf_route_record)
 }
 CCMD(perf_route_prepare)
 {
-    if (argv.argc() != 3) Printf("usage: perf_route_prepare <e2l6|e2l8> <full-new-save-path>\n");
+    if (argv.argc() != 3) Printf("usage: perf_route_prepare <route-map> <full-new-save-path>\n");
     else Prepare(argv[1], argv[2]);
 }
 CCMD(perf_route_play)
