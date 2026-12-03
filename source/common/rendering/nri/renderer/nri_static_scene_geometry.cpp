@@ -313,6 +313,91 @@ uint64_t ComputePrimitiveLayoutSignature(const nri_scene::GeometryData& geometry
 	return hash;
 }
 
+bool IsAlphaChunkMaterial(const nri_scene::MaterialData& material)
+{
+	return (material.flags & nri_scene::MaterialFlag_AlphaClip) != 0u || material.alpha < 0.999f;
+}
+
+uint32_t CountMixedAlphaChunkOpaquePrimitives(
+	const nri_scene::GeometryData& geometry,
+	const nri_scene::MaterialBridgeData& materials)
+{
+	if (geometry.primitives.empty() || geometry.indices.size() != geometry.primitives.size() * 3u)
+	{
+		return 0u;
+	}
+
+	uint32_t alphaCount = 0u;
+	for (const auto& prim : geometry.primitives)
+	{
+		if (prim.materialIndex < materials.materials.size() &&
+			IsAlphaChunkMaterial(materials.materials[prim.materialIndex]))
+		{
+			++alphaCount;
+		}
+	}
+
+	const uint32_t totalPrims = (uint32_t)geometry.primitives.size();
+	return (alphaCount > 0u && alphaCount < totalPrims) ? (totalPrims - alphaCount) : 0u;
+}
+
+uint32_t PartitionMixedAlphaChunkGeometry(
+	nri_scene::GeometryData& geometry,
+	const nri_scene::MaterialBridgeData& materials)
+{
+	const uint32_t opaquePrimitiveCount = CountMixedAlphaChunkOpaquePrimitives(geometry, materials);
+	if (opaquePrimitiveCount == 0u)
+	{
+		return 0u;
+	}
+
+	const uint32_t totalPrims = (uint32_t)geometry.primitives.size();
+	const auto isAlphaPrimitive = [&](const nri_scene::PrimitiveData& prim)
+	{
+		return prim.materialIndex < materials.materials.size() &&
+			IsAlphaChunkMaterial(materials.materials[prim.materialIndex]);
+	};
+
+	std::vector<nri_scene::PrimitiveData> reorderedPrims;
+	std::vector<uint32_t> reorderedIndices;
+	std::vector<nri_scene::SurfaceProvenance> reorderedProv;
+	reorderedPrims.reserve(totalPrims);
+	reorderedIndices.reserve(geometry.indices.size());
+	const bool hasProv = geometry.primitiveProvenance.size() == totalPrims;
+	if (hasProv)
+	{
+		reorderedProv.reserve(totalPrims);
+	}
+
+	for (int pass = 0; pass < 2; ++pass)
+	{
+		const bool wantAlpha = pass == 1;
+		for (uint32_t p = 0; p < totalPrims; ++p)
+		{
+			if (isAlphaPrimitive(geometry.primitives[p]) != wantAlpha)
+			{
+				continue;
+			}
+			reorderedPrims.push_back(geometry.primitives[p]);
+			reorderedIndices.push_back(geometry.indices[p * 3u + 0u]);
+			reorderedIndices.push_back(geometry.indices[p * 3u + 1u]);
+			reorderedIndices.push_back(geometry.indices[p * 3u + 2u]);
+			if (hasProv)
+			{
+				reorderedProv.push_back(geometry.primitiveProvenance[p]);
+			}
+		}
+	}
+
+	geometry.primitives = std::move(reorderedPrims);
+	geometry.indices = std::move(reorderedIndices);
+	if (hasProv)
+	{
+		geometry.primitiveProvenance = std::move(reorderedProv);
+	}
+	return opaquePrimitiveCount;
+}
+
 void ResetStaticMapChunkAtlas(StaticMapChunkAtlas& atlas)
 {
 	atlas = {};

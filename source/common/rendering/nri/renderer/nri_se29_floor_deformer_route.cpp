@@ -420,6 +420,7 @@ NRISE29FloorDeformerRouteResult NRISE29FloorDeformerRoute::TryCanonicalize(
 		residentChunk.residentBlasIndexOffset != (uint64_t)atlasChunk.indexOffset * sizeof(uint32_t) ||
 		residentChunk.residentBlasIndexNum != atlasChunk.indexCount ||
 		residentChunk.blasSplitOpaquePrimitiveCount != 0u ||
+		residentChunk.opaquePrimitiveCount != 0u ||
 		atlasChunk.vertexCount != input.exactCurrentGeometry->vertices.size() ||
 		atlasChunk.indexCount != input.exactCurrentGeometry->indices.size() ||
 		atlasChunk.primitiveCount != input.exactCurrentGeometry->primitives.size())

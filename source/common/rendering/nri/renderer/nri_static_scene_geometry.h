@@ -35,6 +35,14 @@ uint64_t HashResidentGeometryPayloadOrderIndependent(
 uint64_t ComputeGeometryTopologySignature(const nri_scene::GeometryData& geometry);
 uint64_t ComputePrimitiveLayoutSignature(const nri_scene::GeometryData& geometry);
 
+bool IsAlphaChunkMaterial(const nri_scene::MaterialData& material);
+uint32_t CountMixedAlphaChunkOpaquePrimitives(
+	const nri_scene::GeometryData& geometry,
+	const nri_scene::MaterialBridgeData& materials);
+uint32_t PartitionMixedAlphaChunkGeometry(
+	nri_scene::GeometryData& geometry,
+	const nri_scene::MaterialBridgeData& materials);
+
 void ResetStaticMapChunkAtlas(StaticMapChunkAtlas& atlas);
 uint32_t GetChunkAtlasCapacity(uint32_t usedCount);
 uint32_t AllocateChunkAtlasSlice(uint32_t count, uint32_t alignment, uint32_t& cursor);

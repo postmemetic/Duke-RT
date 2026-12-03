@@ -237,10 +237,37 @@ bool NRIRenderer::TryApplyRuntimeMutationChunkToResidentScene(
 		resolvedChunkListIndex < mStaticMapScene.lightChunkViews.size() &&
 		nri_scene::RequiresMapMaterialUvUpload(
 			mStaticMapScene.lightChunkViews[resolvedChunkListIndex], replacement.sceneView);
-	if (requiresMaterialUvUpload)
+	bool splitAlphaClassificationChanged = false;
+	if (applyMode.fastResidentMaterialOnlyUpdate && hasResidentChunk)
 	{
-		// Descriptor-only refreshes cannot publish panning UVs or clear their
-		// per-primitive rejection signal after motion stops.
+		const auto& residentChunk = mStaticMapScene.chunks[resolvedChunkListIndex];
+		if (residentChunk.blasSplitOpaquePrimitiveCount != 0u)
+		{
+			const auto& existingMaterials = residentChunk.materialBridge.materials;
+			const auto& replacementMaterials = replacement.materialBridge.materials;
+			if (existingMaterials.size() != replacementMaterials.size())
+			{
+				splitAlphaClassificationChanged = true;
+			}
+			else
+			{
+				for (size_t i = 0; i < existingMaterials.size(); ++i)
+				{
+					if (nri_static_scene_geometry::IsAlphaChunkMaterial(existingMaterials[i]) !=
+						nri_static_scene_geometry::IsAlphaChunkMaterial(replacementMaterials[i]))
+					{
+						splitAlphaClassificationChanged = true;
+						break;
+					}
+				}
+			}
+		}
+	}
+	if (requiresMaterialUvUpload || splitAlphaClassificationChanged)
+	{
+		// Descriptor-only refreshes cannot publish panning UVs, clear their
+		// per-primitive rejection signal after motion stops, or repartition a
+		// split opaque/alpha BLAS when alpha classification changes.
 		applyMode.fastResidentMaterialOnlyUpdate = false;
 		applyMode.certifiedResidentMaterialOnlyUpdate = false;
 	}
@@ -264,9 +291,11 @@ bool NRIRenderer::TryApplyRuntimeMutationChunkToResidentScene(
 	InvocationProduct<nri_scene::GeometryData> residentGeometryProduct;
 	InvocationProduct<nri_scene::MaterialBridgeData> residentMaterialProduct;
 	InvocationProduct<nri_scene::PTMapChunkMutationBaseline> residentBaselineProduct;
+	uint32_t residentOpaquePrimitiveCount = 0u;
 
 	if (fastResidentMaterialOnlyUpdate)
 	{
+		residentOpaquePrimitiveCount = hasResidentChunk ? mStaticMapScene.chunks[resolvedChunkListIndex].opaquePrimitiveCount : 0u;
 		const bool mergedSectorMaterialOnlyFastPath =
 			IsPureSectorRuntimeMutationMaterialOnlyReasonMask(replacement.reasonMask) &&
 			hasResidentChunk &&
@@ -285,7 +314,7 @@ bool NRIRenderer::TryApplyRuntimeMutationChunkToResidentScene(
 		residentBaselineProduct.Borrow(replacement.replacementBaseline);
 		followup::Add(followup::Counter::MutationTransactionBaselineBorrows);
 	}
-	else if (materialOnlyReplacement && (!exclusiveMaterialOnlyReplacement || requiresMaterialUvUpload))
+	else if (materialOnlyReplacement && (!exclusiveMaterialOnlyReplacement || requiresMaterialUvUpload || splitAlphaClassificationChanged))
 	{
 		auto& residentSceneView = residentViewProduct.BuildOwned();
 		auto& residentGeometry = residentGeometryProduct.BuildOwned();
@@ -328,6 +357,8 @@ bool NRIRenderer::TryApplyRuntimeMutationChunkToResidentScene(
 			nri_scene::mutation_audit::Scope materialAudit(nri_scene::mutation_audit::Category::Material);
 			BuildMaterialsWithActorOverrides(residentSceneView, residentMaterials, "resident_runtime_mutation_chunk");
 		}
+		residentOpaquePrimitiveCount =
+			nri_static_scene_geometry::PartitionMixedAlphaChunkGeometry(residentGeometry, residentMaterials);
 		{
 			ScopedPtPerfTimer perfTimer(mLastPerfShellTraceStats.runtimeMutationResidentApplyBaselineCaptureMs);
 			if (!nri_scene::CaptureMapChunkMutationBaseline(mapChunk, appliedBaseline))
@@ -340,8 +371,23 @@ bool NRIRenderer::TryApplyRuntimeMutationChunkToResidentScene(
 	{
 		residentViewProduct.Borrow(replacement.sceneView);
 		followup::Add(followup::Counter::MutationTransactionViewBorrows);
-		residentGeometryProduct.Borrow(replacement.geometry);
-		followup::Add(followup::Counter::MutationTransactionGeometryBorrows);
+		if (!replacement.fixedLayoutDeformer &&
+			nri_static_scene_geometry::CountMixedAlphaChunkOpaquePrimitives(
+				replacement.geometry,
+				replacement.materialBridge) != 0u)
+		{
+			auto& residentGeometry = residentGeometryProduct.BuildOwned();
+			residentGeometry = replacement.geometry;
+			residentOpaquePrimitiveCount =
+				nri_static_scene_geometry::PartitionMixedAlphaChunkGeometry(
+					residentGeometry,
+					replacement.materialBridge);
+		}
+		else
+		{
+			residentGeometryProduct.Borrow(replacement.geometry);
+			followup::Add(followup::Counter::MutationTransactionGeometryBorrows);
+		}
 		residentMaterialProduct.Borrow(replacement.materialBridge);
 		followup::Add(followup::Counter::MutationTransactionMaterialBorrows);
 		residentBaselineProduct.Borrow(replacement.replacementBaseline);
@@ -499,6 +545,8 @@ bool NRIRenderer::TryApplyRuntimeMutationChunkToResidentScene(
 				(uint32_t)fullLiveMaterials.materials.size());
 		}
 
+		residentOpaquePrimitiveCount =
+			nri_static_scene_geometry::PartitionMixedAlphaChunkGeometry(fullLiveGeometry, fullLiveMaterials);
 		residentViewProduct.ReplaceOwned(std::move(fullLiveSceneView));
 		residentGeometryProduct.ReplaceOwned(std::move(fullLiveGeometry));
 		residentMaterialProduct.ReplaceOwned(std::move(fullLiveMaterials));
@@ -606,6 +654,7 @@ bool NRIRenderer::TryApplyRuntimeMutationChunkToResidentScene(
 			mutableChunk.residentBlasVertexNum = 0;
 			mutableChunk.residentBlasIndexOffset = 0;
 			mutableChunk.residentBlasIndexNum = 0;
+			mutableChunk.opaquePrimitiveCount = 0;
 			mutableChunk.blasSplitOpaquePrimitiveCount = 0;
 			mutableChunk.fixedLayoutDeformerKey = 0;
 			mutableChunk.fixedLayoutVertexSpanCount = 0;
@@ -869,6 +918,11 @@ bool NRIRenderer::TryApplyRuntimeMutationChunkToResidentScene(
 					mLastPerfShellTraceStats.runtimeMutationResidentApplyMaterialPayloadHashRejectCount++;
 				}
 			}
+			const bool residentSplitBlasPartitionMismatch =
+				!preserveResidentGeometryForMaterialOnlyUpdate &&
+				hasResidentChunk &&
+				mStaticMapScene.chunks[chunkListIndex].blasSplitOpaquePrimitiveCount != 0u &&
+				mStaticMapScene.chunks[chunkListIndex].blasSplitOpaquePrimitiveCount != residentOpaquePrimitiveCount;
 			if (!fastResidentMaterialOnlyUpdate &&
 				!preserveResidentGeometryForMaterialOnlyUpdate &&
 				hasResidentChunk &&
@@ -891,7 +945,8 @@ bool NRIRenderer::TryApplyRuntimeMutationChunkToResidentScene(
 						sourceChunk.materialOffset,
 						sourceChunk.materialCount);
 					if (residentGeometryPayloadHash != 0 &&
-						entry.geometryPayloadHash == residentGeometryPayloadHash)
+						entry.geometryPayloadHash == residentGeometryPayloadHash &&
+						!residentSplitBlasPartitionMismatch)
 					{
 						residentGeometryPayloadHashSkip = true;
 						mLastPerfShellTraceStats.runtimeMutationResidentApplyGeometryPayloadHashSkipCount++;
@@ -1262,6 +1317,10 @@ bool NRIRenderer::TryApplyRuntimeMutationChunkToResidentScene(
 		mutableChunk.primitiveCount = nextAtlasChunk.primitiveCount;
 		mutableChunk.materialOffset = nextAtlasChunk.materialOffset;
 		mutableChunk.materialCount = nextAtlasChunk.materialCount;
+		if (!fastResidentMaterialOnlyUpdate && !preserveResidentGeometryForMaterialOnlyUpdate)
+		{
+			mutableChunk.opaquePrimitiveCount = residentOpaquePrimitiveCount;
+		}
 		mutableChunk.active = true;
 		if (!fastResidentMaterialOnlyUpdate)
 		{
@@ -1351,14 +1410,24 @@ bool NRIRenderer::TryApplyRuntimeMutationChunkToResidentScene(
 			residentGeometryPayloadHashSkip ||
 			fastResidentMaterialOnlyUpdate ||
 			preserveResidentGeometryForMaterialOnlyUpdate;
+		const bool residentGeometryTopologyChanged =
+			hasResidentChunk &&
+			previousGeometryTopologySignature != residentGeometryTopologySignature;
+		const bool residentSplitBlasPartitionChanged =
+			!preserveResidentGeometryForMaterialOnlyUpdate &&
+			hasResidentChunk &&
+			mutableChunk.blasSplitOpaquePrimitiveCount != 0u &&
+			mutableChunk.blasSplitOpaquePrimitiveCount != residentOpaquePrimitiveCount;
 		outResult.geometryDirty =
-			!residentGeometryPayloadHashSkip &&
-			((!preserveResidentGeometryForMaterialOnlyUpdate && !keptGeometrySlices) ||
-			(appliedReasonMask & (
-				nri_scene::PTMapChunkMutationReason_SectorGeometry |
-				nri_scene::PTMapChunkMutationReason_WallGeometry |
-				nri_scene::PTMapChunkMutationReason_SectorDirty |
-				nri_scene::PTMapChunkMutationReason_SectionDirty)) != 0);
+			(!residentGeometryPayloadHashSkip &&
+				((!preserveResidentGeometryForMaterialOnlyUpdate &&
+					(!keptGeometrySlices || residentGeometryTopologyChanged)) ||
+				(appliedReasonMask & (
+					nri_scene::PTMapChunkMutationReason_SectorGeometry |
+					nri_scene::PTMapChunkMutationReason_WallGeometry |
+					nri_scene::PTMapChunkMutationReason_SectorDirty |
+					nri_scene::PTMapChunkMutationReason_SectionDirty)) != 0)) ||
+			residentSplitBlasPartitionChanged;
 	}
 
 	mRuntimeMutation.PublishAppliedBaseline(replacement, appliedBaseline, RuntimeMutationBaselinePublication::ResidentApply);

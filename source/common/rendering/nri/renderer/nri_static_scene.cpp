@@ -1862,47 +1862,8 @@ void nri_static_scene::AppendStaticMapSceneCacheChunk(
 		return;
 	}
 
-	uint32_t opaquePrimitiveCount = 0;
-	if (chunkGeometry.indices.size() == chunkGeometry.primitives.size() * 3u)
-	{
-		const auto isAlphaPrimitive = [&](const nri_scene::PrimitiveData& prim)
-		{
-			if (prim.materialIndex >= chunkMaterials.materials.size()) return false;
-			const auto& mat = chunkMaterials.materials[prim.materialIndex];
-			return (mat.flags & nri_scene::MaterialFlag_AlphaClip) != 0u || mat.alpha < 0.999f;
-		};
-		uint32_t alphaCount = 0;
-		for (const auto& prim : chunkGeometry.primitives)
-			if (isAlphaPrimitive(prim)) ++alphaCount;
-		const uint32_t totalPrims = (uint32_t)chunkGeometry.primitives.size();
-		if (alphaCount > 0u && alphaCount < totalPrims)
-		{
-			opaquePrimitiveCount = totalPrims - alphaCount;
-			std::vector<nri_scene::PrimitiveData> reorderedPrims;
-			std::vector<uint32_t> reorderedIndices;
-			std::vector<nri_scene::SurfaceProvenance> reorderedProv;
-			reorderedPrims.reserve(totalPrims);
-			reorderedIndices.reserve(chunkGeometry.indices.size());
-			const bool hasProv = chunkGeometry.primitiveProvenance.size() == totalPrims;
-			if (hasProv) reorderedProv.reserve(totalPrims);
-			for (int pass = 0; pass < 2; ++pass)
-			{
-				const bool wantAlpha = pass == 1;
-				for (uint32_t p = 0; p < totalPrims; ++p)
-				{
-					if (isAlphaPrimitive(chunkGeometry.primitives[p]) != wantAlpha) continue;
-					reorderedPrims.push_back(chunkGeometry.primitives[p]);
-					reorderedIndices.push_back(chunkGeometry.indices[p * 3u + 0u]);
-					reorderedIndices.push_back(chunkGeometry.indices[p * 3u + 1u]);
-					reorderedIndices.push_back(chunkGeometry.indices[p * 3u + 2u]);
-					if (hasProv) reorderedProv.push_back(chunkGeometry.primitiveProvenance[p]);
-				}
-			}
-			chunkGeometry.primitives = std::move(reorderedPrims);
-			chunkGeometry.indices = std::move(reorderedIndices);
-			if (hasProv) chunkGeometry.primitiveProvenance = std::move(reorderedProv);
-		}
-	}
+	const uint32_t opaquePrimitiveCount =
+		nri_static_scene_geometry::PartitionMixedAlphaChunkGeometry(chunkGeometry, chunkMaterials);
 
 	StaticMapSceneCache::ChunkCache chunkCache = {};
 	chunkCache.chunkIndex = chunk.chunkIndex;
