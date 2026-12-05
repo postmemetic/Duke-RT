@@ -467,6 +467,28 @@ bool HWSprite::PrepareFacingSprite(HWDrawInfo* di, tspritetype* spr, sectortype*
 //
 //==========================================================================
 
+static bool ProjectSwitchOntoWall(const DVector2 (&ends)[2], const walltype& wall, double texelWidth,
+	DVector2 (&onWall)[2])
+{
+	constexpr double edgeTolerance = 3 * maptoworld;
+	// Mappers can leave a gap of one scaled art texel in front of the wall.
+	// Measure that gap separately from any overhang beyond the wall ends.
+	const double maxGap = std::max(edgeTolerance, texelWidth);
+	auto tangent = wall.delta();
+	const double length = tangent.MakeUnit();
+	if (length == 0) return false;
+	const auto normal = tangent.Rotated90CCW();
+	for (int i = 0; i < 2; ++i)
+	{
+		const auto offset = ends[i] - wall.pos;
+		const double along = offset.dot(tangent);
+		if (std::abs(offset.dot(normal)) > maxGap || along < -edgeTolerance || along > length + edgeTolerance)
+			return false;
+		onWall[i] = wall.pos + tangent * std::clamp(along, 0.0, length);
+	}
+	return true;
+}
+
 static bool SwitchFacesIntoWall(tspritetype* sprite, sectortype* sector, float actorAlpha)
 {
 	if ((sprite->cstat & (CSTAT_SPRITE_ALIGNMENT_MASK | CSTAT_SPRITE_ONE_SIDE)) !=
@@ -477,13 +499,11 @@ static bool SwitchFacesIntoWall(tspritetype* sprite, sectortype* sector, float a
 	// A voxel has a visible back, so keep the one-sided artwork for that placement.
 	DVector2 ends[2];
 	GetWallSpritePosition(sprite, sprite->pos.XY(), ends, true);
-	constexpr double attachmentDistance = 3 * maptoworld;
 	const auto switchBack = sprite->Angles.Yaw + DAngle180;
 	for (const auto& wall : sector->walls)
 	{
 		DVector2 onWall[2];
-		if (SquareDistToWall(ends[0].X, ends[0].Y, &wall, &onWall[0]) > attachmentDistance * attachmentDistance ||
-			SquareDistToWall(ends[1].X, ends[1].Y, &wall, &onWall[1]) > attachmentDistance * attachmentDistance ||
+		if (!ProjectSwitchOntoWall(ends, wall, sprite->scale.X, onWall) ||
 			absangle(wall.normalAngle(), switchBack) > DAngle360 / 1024)
 			continue;
 
