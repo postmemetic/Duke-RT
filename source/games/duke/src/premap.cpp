@@ -1091,6 +1091,11 @@ static int LoadTheMap(MapRecord *mi, DDukePlayer*p, int gamemode)
 	allignwarpelevators();
 	resetpspritevars(gamemode, pos, mapangle(lbang));
 
+	// The renderer can interpolate actors before the first game tick. Both
+	// ends of that first rotation must reflect the completed map setup.
+	DukeSpriteIterator it;
+	while (auto actor = it.Next()) actor->backupang();
+
 	// Duke applies additional authoritative wall/sector startup state after
 	// loadMap() returns. Publish PT readiness from the settled state so the
 	// first gameplay frame does not treat those startup changes as runtime
