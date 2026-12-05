@@ -727,6 +727,8 @@ namespace
 		}
 
 		const uint8_t policyFlags = policy->compiled[paletteIndex];
+		if (material.flags & MaterialFlag_TranslucentEffect)
+			material.flags |= MaterialFlag_TranslucentVoxelPaletteRows;
 		constexpr uint32_t inheritedLightingMask =
 			MaterialLightingFlag_MaterialFullbright |
 			MaterialLightingFlag_TextureFullbright |

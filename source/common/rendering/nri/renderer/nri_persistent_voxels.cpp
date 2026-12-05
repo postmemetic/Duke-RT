@@ -3531,7 +3531,13 @@ bool NRIPersistentVoxelResidency::AppendTlasInstances(
 		representationFacts.resolvedVoxelIndex = actor.resolvedVoxelIndex;
 		representationFacts.primitiveCount = actor.primitiveCount;
 		representationFacts.retainedFrameAge = actorRetainedFrameAge;
-		representationFacts.workloadMask = (uint8_t)persistentVoxelInstance.mask;
+		// Translucency belongs to this occurrence. The same mesh can be used
+		// by an opaque actor. Only a main-visible hologram enters composition.
+		const bool translucent = !materialResourceIt->second.materialBridge.materials.empty() &&
+			(materialResourceIt->second.materialBridge.materials.front().flags & nri_scene::MaterialFlag_TranslucentEffect) != 0;
+		representationFacts.workloadMask = translucent
+			? ((persistentVoxelInstance.mask & NRI_TLAS_MASK_MAIN) ? NRI_TLAS_MASK_TRANSLUCENT_EFFECT : 0u)
+			: (uint8_t)persistentVoxelInstance.mask;
 		representationFacts.capturedThisFrame = actor.capturedThisFrame;
 		representationFacts.routedThroughSharedBlas = routedThroughSharedBlas;
 		representationFacts.boundsValid = meshResourceIt->second.boundsValid;

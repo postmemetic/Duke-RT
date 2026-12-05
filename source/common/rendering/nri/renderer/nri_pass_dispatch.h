@@ -308,6 +308,7 @@ public:
 
 	struct SceneStatsSnapshot
 	{
+		bool hasTranslucentEffects = false;
 		uint32_t sceneInstanceCount = 0;
 		uint32_t staticPrimitiveCount = 0;
 		uint32_t dynamicPrimitiveCount = 0;

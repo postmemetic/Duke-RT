@@ -991,7 +991,7 @@ bool NRIPassDispatcher::DispatchComposition(NRIPassDispatchContext& context, NRI
 
 	NRITraceSceneConstants constants = {};
 	const NRIDenoiserSettings denoiserSettings = BuildNRIDenoiserSettingsFromCVars();
-	// A frame without luminous translucent sprites does no extra ray queries.
+	// Only trace the effect layer if an instance is visible to its rays.
 	if (hasTranslucentEffects)
 	{
 		constants.SceneInstanceCount = context.mSceneStats.sceneInstanceCount;

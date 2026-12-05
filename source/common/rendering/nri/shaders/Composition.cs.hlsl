@@ -1,3 +1,5 @@
+#define NRI_ENABLE_PERSISTENT_VOXEL_SCENE 1
+#define NRI_ENABLE_PERSISTENT_VOXEL_PAGE 1
 #include "Include/Shared.hlsli"
 #include "Include/TranslucentEffects.hlsli"
 
@@ -34,21 +36,6 @@ bool UseDirectionalPlaceholderShadow()
 float3 UnpackDenoisedRadiance(float4 packed)
 {
 	return UseRelaxDenoiser() ? RELAX_BackEnd_UnpackRadiance(packed).rgb : REBLUR_BackEnd_UnpackRadianceAndNormHitDist(packed).rgb;
-}
-
-float3 GeneratePrimaryRay(uint2 pixelPos)
-{
-	float2 resolution = float2(gTraceConstants.RenderWidth, gTraceConstants.RenderHeight);
-	float2 uv = ((float2)pixelPos + 0.5) / resolution;
-	float2 ndc = uv * 2.0 - 1.0;
-	ndc.y = -ndc.y;
-
-	float3 ray =
-		gTraceConstants.CameraForward +
-		ndc.x * gTraceConstants.TanHalfFovX * gTraceConstants.CameraRight +
-		ndc.y * gTraceConstants.TanHalfFovY * gTraceConstants.CameraUp;
-
-	return normalize(ray);
 }
 
 float GetMaterialID(uint2 pixelPos)

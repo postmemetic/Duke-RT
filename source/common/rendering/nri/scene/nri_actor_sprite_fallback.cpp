@@ -164,7 +164,8 @@ namespace
 		if (!supportedBlend) return reject("unsupported-blend");
 		if (alpha <= (1.0f / 255.0f)) return reject("transparent");
 		if (sprite.statnum == 99) return reject("temporary-shadow");
-		if (alpha < 0.999f && (luminous || shade <= -127)) flags |= MaterialFlag_TranslucentEffect;
+		if (alpha < 0.999f && ((flags & MaterialFlag_FacingBillboard) || luminous || shade <= -127))
+			flags |= MaterialFlag_TranslucentEffect;
 		surface.material = MakeMaterialRef(texture, palette, shade, alpha, flags);
 		surface.provenance.sourceType = SurfaceSourceType::FacingSprite;
 		surface.provenance.actorIndex = actor.actorIndex;

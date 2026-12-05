@@ -1363,18 +1363,14 @@ namespace
 
 	bool IsTranslucentEffect(const tspritetype* sprite, const FRenderStyle& style, float alpha, int shade)
 	{
-		// Preserve the game's luminous effect sprites (force ripples, transporter
-		// stars/beams). Ordinary wall markings remain receiver-owned decals and
-		// raster shadow copies must not duplicate the path tracer's shadows.
-		// Duke replaces facing sprites' temporary shade with sector lighting
-		// during animation, including transporter stars. Their owning actor
-		// retains the authored fullbright shade used to identify these effects.
-		const bool luminous = shade <= -127 || (sprite != nullptr && sprite->ownerActor != nullptr &&
-			sprite->ownerActor->spr.shade <= -127);
-		return sprite != nullptr && sprite->statnum != 99 && luminous &&
-			alpha > 0.0f && alpha < 0.999f &&
-			style.BlendOp == STYLEOP_Add && style.SrcAlpha == STYLEALPHA_Src &&
-			style.DestAlpha == STYLEALPHA_InvSrc && style.Flags == 0;
+		if (!sprite || sprite->statnum == 99 || !(alpha > 0.0f && alpha < 0.999f))
+			return false;
+		// Facing sprites can be translucent at any shade. Wall markings belong
+		// to their receiver unless the game authored a luminous effect.
+		const bool facing = (sprite->cstat & CSTAT_SPRITE_ALIGNMENT_MASK) == CSTAT_SPRITE_ALIGNMENT_FACING;
+		const bool luminous = shade <= -127 || (sprite->ownerActor && sprite->ownerActor->spr.shade <= -127);
+		return (facing || luminous) && style.BlendOp == STYLEOP_Add &&
+			style.SrcAlpha == STYLEALPHA_Src && style.DestAlpha == STYLEALPHA_InvSrc && style.Flags == 0;
 	}
 
 	bool IsOpaqueSurface(const HWWall& wall)
@@ -1382,6 +1378,12 @@ namespace
 		return wall.texture != nullptr &&
 			wall.vertcount >= 3 &&
 			IsEffectivelyOpaque(wall.RenderStyle, wall.alpha);
+	}
+
+	bool IsTranslucentVoxelModel(const HWSprite& sprite)
+	{
+		return sprite.modelframe < 0 && sprite.voxel &&
+			IsTranslucentEffect(sprite.Sprite, sprite.RenderStyle, sprite.alpha, sprite.shade);
 	}
 
 	bool IsSkyWall(const HWWall& wall)
@@ -1798,6 +1800,8 @@ namespace
 			}
 
 			uint32_t extraFlags = MaterialFlag_Sprite | MaterialFlag_AlphaClip;
+			if (IsTranslucentEffect(sprite->Sprite, sprite->RenderStyle, sprite->alpha, sprite->shade))
+				extraFlags |= MaterialFlag_TranslucentEffect;
 			if (sprite->Sprite != nullptr && sprite->Sprite->ownerActor != nullptr)
 			{
 				extraFlags |= MaterialFlag_FacingBillboard;
@@ -2021,6 +2025,9 @@ namespace
 
 	void CaptureVoxelProxySprite(const HWSprite& sprite, uint32_t drawListType, FGameTexture* voxelTexture, std::vector<SurfaceRef>& outSprites)
 	{
+		// An opaque placeholder box would cover the sprite fallback while
+		// the translucent model is waiting for its mesh.
+		if (sprite.alpha < 0.999f) return;
 		static const int faces[6][4] = {
 			{ 0, 1, 2, 3 },
 			{ 4, 5, 6, 7 },
@@ -2064,6 +2071,7 @@ namespace
 		uint32_t extraFlags)
 	{
 		MaterialRef material = MakeMaterialRef(voxelTexture, palette, shade, alpha, extraFlags | MaterialFlag_PointSampled);
+		if (alpha < 0.999f) material.flags |= MaterialFlag_TranslucentEffect;
 		material.emissiveSourceTexture = emissiveSourceTexture;
 		material.flags |= MaterialFlag_Indexed;
 		VoxelPalettePolicyRequest request;
@@ -6340,19 +6348,15 @@ namespace
 		return budget;
 	}
 
-	void CaptureModelSprites(HWDrawInfo& di, HWDrawList& list, uint32_t drawListType, std::vector<SurfaceRef>& outSprites, SceneDebugStats& stats, DynamicVoxelCaptureMode captureMode, bool publishGeometry = true)
+	void CaptureModelSprites(HWDrawInfo& di, std::vector<SurfaceRef>& outSprites, SceneDebugStats& stats, DynamicVoxelCaptureMode captureMode, bool publishGeometry = true)
 	{
+		auto& list = di.drawlists[GLDL_MODELS];
 		const bool rootMeshCapture = BeginVoxelMeshCacheFrame();
 		static thread_local NRIRetainedScratch<std::vector<HWSprite*>> modelScratch;
 		auto scratchLease = modelScratch.Acquire();
 		auto& sprites = scratchLease.Get();
 		sprites.clear();
-		if (sprites.capacity() >= list.sprites.Size())
-			gDynamicCapturePerfStats.modelScratchReuses++;
-		if (sprites.capacity() < list.sprites.Size())
-		{
-			gDynamicCapturePerfStats.modelScratchGrows++;
-		}
+		const auto previousCapacity = sprites.capacity();
 		sprites.reserve(list.sprites.Size());
 		auto finish = [&]()
 		{
@@ -6366,6 +6370,15 @@ namespace
 				sprites.push_back(sprite);
 			}
 		}
+		// Raster groups translucent voxel models with billboards. Give those
+		// models the same capture budget and mesh residency as opaque voxels.
+		for (auto* sprite : di.drawlists[GLDL_TRANSLUCENT].sprites)
+		{
+			if (sprite && IsTranslucentVoxelModel(*sprite))
+				sprites.push_back(sprite);
+		}
+		if (sprites.capacity() > previousCapacity) gDynamicCapturePerfStats.modelScratchGrows++;
+		else gDynamicCapturePerfStats.modelScratchReuses++;
 		gDynamicCapturePerfStats.modelActorCandidates += (uint32_t)sprites.size();
 
 		if (sprites.size() > 1)
@@ -6412,6 +6425,7 @@ namespace
 				continue;
 			}
 
+			const auto drawListType = sprite->alpha < 0.999f ? GLDL_TRANSLUCENT : GLDL_MODELS;
 			if (CaptureVoxelMeshSprite(&di, *sprite, drawListType, budget, outSprites, stats, captureMode, publishGeometry))
 			{
 				stats.voxelProxyDrawItems++;
@@ -6436,7 +6450,8 @@ namespace
 		VoxelCaptureBudget budget = MakeVoxelCaptureBudget();
 		for (auto* sprite : list.sprites)
 		{
-			if (sprite == nullptr || !IsOwnedByActor(*sprite, actorIndex))
+			if (sprite == nullptr || !IsOwnedByActor(*sprite, actorIndex) ||
+				(drawListType == GLDL_TRANSLUCENT && !IsTranslucentVoxelModel(*sprite)))
 			{
 				continue;
 			}
@@ -7177,21 +7192,18 @@ bool CaptureDynamicScene(HWDrawInfo& di, SceneView& outView, DynamicVoxelCapture
 	}
 	{
 		ScopedDynamicCaptureTimer timer(gDynamicCapturePerfStats.modelSpritesMs);
-		CaptureModelSprites(di, di.drawlists[GLDL_MODELS], GLDL_MODELS, outView.opaqueSprites, outView.stats, voxelCaptureMode);
+		CaptureModelSprites(di, outView.opaqueSprites, outView.stats, voxelCaptureMode);
 	}
 	if (voxelCaptureMode == DynamicVoxelCaptureMode::Authoritative && rootVoxelCacheFrame)
 	{
 		ScopedDynamicCaptureTimer timer(gDynamicCapturePerfStats.modelSpritesMs);
 		VisitWallMirrorSceneChildren(di, [](HWDrawInfo& child, void*)
 		{
-			// Reflected child geometry stays out of the root scene. Only model
-			// occurrence authoring survives into the outer voxel-cache frame.
+			// Only voxel occurrences from a reflected child enter the outer cache.
 			SceneDebugStats scratchStats = {};
 			std::vector<SurfaceRef> scratchSurfaces;
 			CaptureModelSprites(
 				child,
-				child.drawlists[GLDL_MODELS],
-				GLDL_MODELS,
 				scratchSurfaces,
 				scratchStats,
 				DynamicVoxelCaptureMode::Authoritative,
@@ -7258,6 +7270,11 @@ ActorSpriteSceneCaptureResult CaptureActorSpriteScene(
 		!residentVoxelReady,
 		modelSprites,
 		outView.stats);
+	if (!result.currentVoxel)
+	{
+		result.currentVoxel = CaptureActorModelSprites(di, di.drawlists[GLDL_TRANSLUCENT], GLDL_TRANSLUCENT,
+			actorIndex, !residentVoxelReady, modelSprites, outView.stats);
+	}
 	if (!result.currentVoxel)
 	{
 		DiscardIndirectOnlyVoxelActorCacheEntry(actorIndex);
@@ -8479,7 +8496,7 @@ bool CaptureScene(HWDrawInfo& di, SceneView& outView)
 	CaptureSpriteFlats(di, di.drawlists[GLDL_MASKEDSLOPEFLATS], GLDL_MASKEDSLOPEFLATS, outView.opaqueFlats);
 
 	CaptureFacingSprites(di, di.drawlists[GLDL_TRANSLUCENT], GLDL_TRANSLUCENT, outView.opaqueSprites);
-	CaptureModelSprites(di, di.drawlists[GLDL_MODELS], GLDL_MODELS, outView.opaqueSprites, outView.stats, DynamicVoxelCaptureMode::Authoritative);
+	CaptureModelSprites(di, outView.opaqueSprites, outView.stats, DynamicVoxelCaptureMode::Authoritative);
 	CapturePortalViews(di, outView);
 	if (rootVoxelCacheFrame)
 	{

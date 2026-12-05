@@ -444,6 +444,8 @@ NRIPassDispatchContext NRIRenderer::BuildPassDispatchContext(bool mainViewEligib
 		routeSpatialCensusAuthority &&
 		(routeSpatialNegativeAuthority || mSpatialAbsenceActorCandidateInstanceCount > 0u);
 	init.sceneStats.sceneInstanceCount = (uint32_t)mBoundSceneInstances.size();
+	const auto* worldTlas = mWorldTlasFrameSlots.Find(GetCurrentQueuedFrameIndex());
+	init.sceneStats.hasTranslucentEffects = worldTlas && worldTlas->hasTranslucentEffects;
 	init.sceneStats.staticPrimitiveCount = mBoundStaticPrimitiveCount;
 	init.sceneStats.dynamicPrimitiveCount = mBoundDynamicPrimitiveCount;
 	init.sceneStats.staticMaterialCount = mBoundStaticMaterialCount;

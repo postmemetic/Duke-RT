@@ -1,4 +1,5 @@
 #include "nri_world_tlas_slots.h"
+#include "nri_tlas_masks.h"
 
 #include <algorithm>
 #include <cstring>
@@ -21,6 +22,8 @@ void NRIWorldTlasFrameSlot::Publish(
 	uint64_t instancePayloadHash)
 {
 	publishedInstances = instances;
+	hasTranslucentEffects = std::any_of(instances.begin(), instances.end(),
+		[](const nri::TopLevelInstance& instance) { return (instance.mask & NRI_TLAS_MASK_TRANSLUCENT_EFFECT) != 0; });
 	publishedMapEpoch = mapEpoch;
 	publishedBuildEpoch = buildEpoch;
 	publishedRecordingFence = recordingFence;
@@ -33,6 +36,7 @@ void NRIWorldTlasFrameSlot::Publish(
 void NRIWorldTlasFrameSlot::InvalidatePublication()
 {
 	publishedInstances.clear();
+	hasTranslucentEffects = false;
 	publishedMapEpoch = 0;
 	publishedBuildEpoch = 0;
 	publishedRecordingFence = 0;

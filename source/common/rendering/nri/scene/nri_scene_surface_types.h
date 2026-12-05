@@ -45,8 +45,10 @@ enum MaterialFlags : uint32_t
 	MaterialFlag_PointSampled = 1u << 10,
 	MaterialFlag_PlainMirror = 1u << 11,
 	MaterialFlag_TintEmission = 1u << 12,
-	// Fullbright alpha-blended effects are composed over the traced world.
+	// Alpha-blended effects are composed over the traced world.
 	MaterialFlag_TranslucentEffect = 1u << 13,
+	// Each color has a row, but composition blends the voxel as one layer.
+	MaterialFlag_TranslucentVoxelPaletteRows = 1u << 14,
 };
 
 enum PrimitiveFlags : uint32_t

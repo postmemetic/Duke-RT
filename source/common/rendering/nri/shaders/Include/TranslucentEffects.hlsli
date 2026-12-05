@@ -1,8 +1,7 @@
 #ifndef RAZE_NRI_TRANSLUCENT_EFFECTS_HLSLI
 #define RAZE_NRI_TRANSLUCENT_EFFECTS_HLSLI
 
-#include "Shared.hlsli"
-#include "ActorSpriteWorkloads.hlsli"
+#include "RaytracingShared.hlsli"
 
 // Effect sprites share the live scene's geometry/material uploads, but do not
 // own opaque depth, lighting or denoiser guides. Keep their premultiplied
@@ -20,7 +19,7 @@ float4 SampleTranslucentEffect(MaterialData material, float2 uv)
 	if (indexed)
 	{
 		const uint paletteIndex = (uint)round(saturate(color.r) * 255.0);
-		if (paletteIndex == 0u) return 0.0;
+		if (paletteIndex == 0u && (material.flags & MATERIAL_FLAG_ALPHA_CLIP) != 0u) return 0.0;
 		const float2 paletteUv = float2((paletteIndex + 0.5) / 256.0,
 			(min(material.paletteIndex, 255u) + 0.5) / 256.0);
 		color = gPaletteLookup.SampleLevel(gPointClamp, paletteUv, 0.0);
@@ -67,18 +66,30 @@ float4 ResolveTranslucentEffects(uint2 pixelPos)
 			const uint instanceId = query.CandidateInstanceID();
 			if (instanceId >= gTraceConstants.SceneInstanceCount) continue;
 			const SceneInstanceData instance = gSceneInstances[instanceId];
-			// Captured effects are dynamic geometry; persistent voxels and static
-			// map surfaces remain entirely owned by the opaque trace.
-			if (GetSceneInstanceDataSource(instance) != 1u) continue;
-			const uint primitiveIndex = instance.primitiveBase + query.CandidatePrimitiveIndex();
-			if (primitiveIndex >= gTraceConstants.DynamicPrimitiveCount) continue;
-			const PrimitiveData primitive = gDynamicPrimitives[primitiveIndex];
+			const uint dataSource = GetSceneInstanceDataSource(instance);
+			const bool voxel = dataSource == SCENE_DATA_SOURCE_PERSISTENT_VOXEL;
+			const uint primitiveIndex = ResolvePrimitiveIndex(instance, query.CandidatePrimitiveIndex());
+			if (voxel)
+			{
+				if (!VoxelPrimitiveRangeFits(gPersistentVoxelPrimitives, gVoxelPagePrimitives, primitiveIndex, 1u)) continue;
+			}
+			else if (dataSource != SCENE_DATA_SOURCE_DYNAMIC || primitiveIndex >= gTraceConstants.DynamicPrimitiveCount) continue;
+			const PrimitiveData primitive = GetPrimitiveData(dataSource, primitiveIndex);
 			if (RejectScenePrimitiveWorkload(primitive.flags, NRI_TLAS_MASK_MAIN, false)) continue;
-			const uint materialIndex = instance.materialBase + primitive.materialIndex;
-			if (materialIndex >= gTraceConstants.DynamicMaterialCount) continue;
-			const MaterialData material = gDynamicMaterials[materialIndex];
+			const uint materialIndex = ResolvePrimitiveMaterialIndex(instance, primitive);
+			if (materialIndex >= GetMaterialCount(dataSource)) continue;
+			const MaterialData material = GetMaterialData(materialIndex, dataSource);
 			if ((material.flags & MATERIAL_FLAG_TRANSLUCENT_EFFECT) == 0u) continue;
-			const uint2 surface = uint2(instanceId, materialIndex);
+			// A voxel's palette can span many material rows. Blend its nearest
+			// visible face once, just as the sprite contributes one layer.
+			uint surfaceMaterial = materialIndex;
+			if (voxel) surfaceMaterial = instance.materialBase;
+			else if ((material.flags & MATERIAL_FLAG_TRANSLUCENT_VOXEL_PALETTE_ROWS) != 0u)
+			{
+				const uint2 texel = uint2(primitive.uv0 * 16.0);
+				surfaceMaterial -= texel.y * 16u + texel.x;
+			}
+			const uint2 surface = uint2(instanceId, surfaceMaterial);
 			bool alreadyBlended = false;
 			[loop]
 			for (uint previous = 0u; previous < layer; ++previous)
