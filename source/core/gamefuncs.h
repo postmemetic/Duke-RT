@@ -8,6 +8,8 @@
 #include "geometry.h"
 #include "c_cvars.h"
 
+class FGameTexture;
+
 extern IntRect viewport3d;
 
 EXTERN_CVAR(Bool, hw_hightile)
@@ -226,6 +228,7 @@ void getzrange(const DVector3& pos, sectortype* sect, double* ceilz, CollisionBa
 bool checkOpening(const DVector2& inpos, double z, const sectortype* sec, const sectortype* nextsec, double ceilingdist, double floordist, bool precise = false);
 int pushmove(DVector3& pos, sectortype** pSect, double walldist, double ceildist, double flordist, unsigned cliptype);
 tspritetype* renderAddTsprite(tspriteArray& tsprites, DCoreActor* actor);
+uint16_t GetRenderSpriteFlags2(const spritetype& sprite);
 
 inline int pushmove(DVector3& pos, double z, sectortype** pSect, double walldist, double ceildist, double flordist, unsigned cliptype)
 {
@@ -244,6 +247,7 @@ int FindBestSector(const DVector3& pos);
 
 void setWallSectors();
 void GetWallSpritePosition(const spritetypebase* spr, const DVector2& pos, DVector2* out, bool render = false);
+void GetWallSpriteZBounds(const spritetypebase& sprite, const FGameTexture& texture, float& top, float& bottom);
 void GetFlatSpritePosition(DCoreActor* spr, const DVector2& pos, DVector2* out, double* outz = nullptr, bool render = false);
 void GetFlatSpritePosition(const tspritetype* spr, const DVector2& pos, DVector2* out, double* outz, bool render = false);
 

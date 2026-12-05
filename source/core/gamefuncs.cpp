@@ -226,6 +226,22 @@ void GetWallSpritePosition(const spritetypebase* spr, const DVector2& pos, DVect
 	out[1] = out[0] + p * width;
 }
 
+void GetWallSpriteZBounds(const spritetypebase& sprite, const FGameTexture& texture, float& top, float& bottom)
+{
+	const auto* offsets = hw_hightile ? GetHiresOffset(sprite.spritetexture()) : nullptr;
+	const int height = offsets ? offsets->ysize : int(texture.GetDisplayHeight());
+	int topOffset = (offsets ? offsets->yoffs : int(texture.GetDisplayTopOffset())) + sprite.yoffset;
+	if (sprite.cstat & CSTAT_SPRITE_YFLIP) topOffset = -topOffset;
+	const float scale = sprite.scale.Y;
+	bottom = sprite.pos.Z - topOffset * scale;
+	if (sprite.cstat & CSTAT_SPRITE_YCENTER)
+	{
+		bottom += height * scale * 0.5f;
+		if (height & 1) bottom += scale * 0.5f;
+	}
+	top = bottom - height * scale;
+}
+
 
 //==========================================================================
 //
@@ -1307,6 +1323,50 @@ int isAwayFromWall(DCoreActor* ac, double delta)
 //
 //==========================================================================
 
+uint16_t GetRenderSpriteFlags2(const spritetype& sprite)
+{
+	constexpr auto alignment = CSTAT_SPRITE_ALIGNMENT_MASK | CSTAT_SPRITE_ONE_SIDE | CSTAT_SPRITE_INVISIBLE;
+	if ((sprite.cstat & alignment) != (CSTAT_SPRITE_ALIGNMENT_WALL | CSTAT_SPRITE_ONE_SIDE) ||
+		!sprite.sectp || sprite.scale.X <= 0 || sprite.scale.Y <= 0 ||
+		(sprite.cstat2 & CSTAT2_SPRITE_NOMODEL) || !GetExtInfo(sprite.spritetexture()).switchindex)
+		return sprite.cstat2;
+
+	// A mapper can layer a one-sided use target against separate wall artwork.
+	// Keep the switch's original sidedness when its face points into that art.
+	constexpr double maxGap = 3 * maptoworld;
+	const auto normal = sprite.Angles.Yaw.ToVector();
+	const auto tangent = normal.Rotated90CW();
+	TSectIterator<DCoreActor> sectorActors(sprite.sectp);
+	while (auto* actor = sectorActors.Next())
+	{
+		const auto& art = actor->spr;
+		if ((art.cstat & (CSTAT_SPRITE_ALIGNMENT_MASK | CSTAT_SPRITE_INVISIBLE)) != CSTAT_SPRITE_ALIGNMENT_WALL ||
+			(actor->sprext.renderflags & SPREXT_TEMPINVISIBLE) || actor->sprext.alpha >= 1 ||
+			art.scale.X <= 0 || art.scale.Y <= 0 || GetExtInfo(art.spritetexture()).switchindex)
+			continue;
+		const auto offset = art.pos.XY() - sprite.pos.XY();
+		if (offset.LengthSquared() > maxGap * maxGap || offset.dot(normal) < 0 ||
+			absangle(art.Angles.Yaw, sprite.Angles.Yaw + DAngle180) > DAngle360 / 1024)
+			continue;
+
+		auto* switchTexture = TexMan.GetGameTexture(sprite.spritetexture());
+		auto* artTexture = TexMan.GetGameTexture(art.spritetexture());
+		if (!switchTexture || !switchTexture->isValid() || !artTexture || !artTexture->isValid()) continue;
+		float switchTop, switchBottom, artTop, artBottom;
+		GetWallSpriteZBounds(sprite, *switchTexture, switchTop, switchBottom);
+		GetWallSpriteZBounds(art, *artTexture, artTop, artBottom);
+		if (switchTop < artTop || switchBottom > artBottom) continue;
+
+		DVector2 switchEnds[2], artEnds[2];
+		GetWallSpritePosition(&sprite, sprite.pos.XY(), switchEnds, true);
+		GetWallSpritePosition(&art, art.pos.XY(), artEnds, true);
+		// The two spans run in opposite directions.
+		if ((switchEnds[0] - artEnds[1]).dot(tangent) >= 0 && (artEnds[0] - switchEnds[1]).dot(tangent) >= 0)
+			return sprite.cstat2 | CSTAT2_SPRITE_NOMODEL;
+	}
+	return sprite.cstat2;
+}
+
 tspritetype* renderAddTsprite(tspriteArray& tsprites, DCoreActor* actor)
 {
 	auto tspr = tsprites.newTSprite();
@@ -1331,7 +1391,7 @@ tspritetype* renderAddTsprite(tspriteArray& tsprites, DCoreActor* actor)
 	tspr->hitag = actor->spr.hitag;
 	tspr->extra = actor->spr.extra;
 	tspr->time = actor->time;
-	tspr->cstat2 = actor->spr.cstat2;
+	tspr->cstat2 = GetRenderSpriteFlags2(actor->spr);
 	tspr->ownerActor = actor;
 
 	// need to copy the slope sprite flag around because for tsprites the bit combination means 'voxel'.

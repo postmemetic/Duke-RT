@@ -49,7 +49,7 @@ DCoreActor* wall_to_sprite_actors[8]; // gets updated each frame. Todo: Encapsul
 //
 //==========================================================================
 
-static walltype* IsOnWall(tspritetype* tspr, int height, DVector2& outpos)
+static walltype* IsOnWall(tspritetype* tspr, DVector2& outpos)
 {
 	double maxorthdist = 3 * maptoworld; // maximum orthogonal distance to be considered an attached sprite.
 	double maxdistsq = maxorthdist * maxorthdist;
@@ -1171,21 +1171,11 @@ bool HWWall::PrepareWallSprite(HWDrawInfo* di, tspritetype* spr, sectortype* sec
 
 	SetSpriteTranslucency(Sprite, alpha, RenderStyle, actorAlpha);
 
-	const TileOffs* tofs;
-	int height, topofs;
-	if (hw_hightile && (tofs = GetHiresOffset(spr->spritetexture())))
-	{
-		height = tofs->ysize;
-		topofs = tofs->yoffs + spr->yoffset;
-	}
-	else
-	{
-		height = (int)tex->GetDisplayHeight();
-		topofs = ((int)tex->GetDisplayTopOffset() + spr->yoffset);
-	}
+	float top, bottom;
+	GetWallSpriteZBounds(*spr, *tex, top, bottom);
 
 	DVector2 vec{};
-	walldist = IsOnWall(spr, height, vec);
+	walldist = IsOnWall(spr, vec);
 	if (walldist)
 	{
 		// project the sprite right onto the wall.
@@ -1198,18 +1188,6 @@ bool HWWall::PrepareWallSprite(HWDrawInfo* di, tspritetype* spr, sectortype* sec
 
 	}
 
-	if (spr->cstat & CSTAT_SPRITE_YFLIP)
-		topofs = -topofs;
-	
-	float yscale = spr->scale.Y;
-	float sprz = spr->pos.Z - topofs * yscale;
-
-	if (spr->cstat & CSTAT_SPRITE_YCENTER)
-	{
-		sprz += height * yscale * 0.5f;
-		if (height & 1) sprz += yscale * 0.5f;  // Odd yspans
-	}
-
 	glseg.fracleft = 0;
 	glseg.fracright = 1;
 	tcs[LOLFT].u = tcs[UPLFT].u = (spr->cstat & CSTAT_SPRITE_XFLIP) ? 1.f : 0.f;
@@ -1217,8 +1195,8 @@ bool HWWall::PrepareWallSprite(HWDrawInfo* di, tspritetype* spr, sectortype* sec
 	tcs[UPLFT].v = tcs[UPRGT].v = (spr->cstat & CSTAT_SPRITE_YFLIP) ? 1.f : 0.f;
 	tcs[LOLFT].v = tcs[LORGT].v = (spr->cstat & CSTAT_SPRITE_YFLIP) ? 0.f : 1.f;
 
-	zbottom[0] = zbottom[1] = -sprz;
-	ztop[0] = ztop[1] = -sprz + height * yscale;
+	zbottom[0] = zbottom[1] = -bottom;
+	ztop[0] = ztop[1] = -top;
 	if (zbottom[0] > ztop[0])
 	{
 		// reorder coordinates to make the clipping code below behave.

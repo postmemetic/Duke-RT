@@ -7,6 +7,7 @@
 #include "build.h"
 #include "c_dispatch.h"
 #include "coreactor.h"
+#include "gamefuncs.h"
 #include "gamestruct.h"
 #include "printf.h"
 #include "textures/buildtiles.h"
@@ -109,7 +110,7 @@ namespace
 			actor.sprext.position_offset.Z
 		};
 		state.cstat = (uint32_t)actor.spr.cstat;
-		state.cstat2 = actor.spr.cstat2;
+		state.cstat2 = GetRenderSpriteFlags2(actor.spr);
 		state.renderFlags = actor.sprext.renderflags;
 		state.alpha = actor.sprext.alpha;
 		state.spriteShade = actor.spr.shade;
