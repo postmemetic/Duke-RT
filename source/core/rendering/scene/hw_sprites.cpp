@@ -47,7 +47,10 @@
 #include "hw_viewpointbuffer.h"
 #include "hw_voxels.h"
 #include "buildtiles.h"
+#include "gamefuncs.h"
 #include "gi.h"
+
+#include <algorithm>
 
 //==========================================================================
 //
@@ -464,6 +467,43 @@ bool HWSprite::PrepareFacingSprite(HWDrawInfo* di, tspritetype* spr, sectortype*
 //
 //==========================================================================
 
+static bool SwitchFacesIntoWall(tspritetype* sprite, sectortype* sector, float actorAlpha)
+{
+	if ((sprite->cstat & (CSTAT_SPRITE_ALIGNMENT_MASK | CSTAT_SPRITE_ONE_SIDE)) !=
+		(CSTAT_SPRITE_ALIGNMENT_WALL | CSTAT_SPRITE_ONE_SIDE) || !GetExtInfo(sprite->spritetexture()).switchindex)
+		return false;
+
+	// A switch can face into the wall to give the wall art a use target.
+	// A voxel has a visible back, so keep the one-sided artwork for that placement.
+	DVector2 ends[2];
+	GetWallSpritePosition(sprite, sprite->pos.XY(), ends, true);
+	constexpr double attachmentDistance = 3 * maptoworld;
+	const auto switchBack = sprite->Angles.Yaw + DAngle180;
+	for (const auto& wall : sector->walls)
+	{
+		DVector2 onWall[2];
+		if (SquareDistToWall(ends[0].X, ends[0].Y, &wall, &onWall[0]) > attachmentDistance * attachmentDistance ||
+			SquareDistToWall(ends[1].X, ends[1].Y, &wall, &onWall[1]) > attachmentDistance * attachmentDistance ||
+			absangle(wall.normalAngle(), switchBack) > DAngle360 / 1024)
+			continue;
+
+		const auto* next = wall.nextSector();
+		if (!next) return true;
+
+		// A two-sided map wall can have solid upper and lower sections. Test the
+		// full height at both ends so a switch exposed by an opening keeps its voxel.
+		HWWall quad = {};
+		if (!quad.PrepareWallSprite(nullptr, sprite, sector, &actorAlpha)) continue;
+		double ceiling[2], floor[2];
+		for (int i = 0; i < 2; ++i)
+			calcSlope(next, onWall[i], &ceiling[i], &floor[i]);
+		if (-quad.zbottom[0] <= std::min(ceiling[0], ceiling[1]) ||
+			-quad.ztop[0] >= std::max(floor[0], floor[1]))
+			return true;
+	}
+	return false;
+}
+
 bool HWSprite::PrepareVoxel(HWDrawInfo* di, voxmodel_t* vox, tspritetype* spr, sectortype* sector, bool rotate)
 {
 	if (spr == nullptr || spr->ownerActor == nullptr) return false;
@@ -478,6 +518,7 @@ bool HWSprite::PrepareVoxel(HWDrawInfo* di, voxmodel_t* vox, tspritetype* spr, s
 {
 	if (di == nullptr || vox == nullptr || spr == nullptr || sector == nullptr ||
 		(spr->cstat & CSTAT_SPRITE_ALIGNMENT_MASK) == CSTAT_SPRITE_ALIGNMENT_FLOOR) return false;
+	if (SwitchFacesIntoWall(spr, sector, actorInputs.alpha)) return false;
 	Sprite = spr;
 
 	texture = nullptr;
