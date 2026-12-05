@@ -180,7 +180,6 @@ void NRIWallDecals::Capture(HWDrawInfo& drawInfo)
 		projection.paletteIndex = material.paletteIndex;
 		projection.flags = material.flags;
 		projection.alpha = material.alpha;
-		projection.lightLevel = material.lightLevel;
 		auto& header = mHeaders[projection.wallIndex];
 		if (header.count == 0) header.first = (uint32_t)mRecords.size();
 		++header.count;

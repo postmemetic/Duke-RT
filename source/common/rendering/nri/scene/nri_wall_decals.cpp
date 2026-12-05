@@ -1,6 +1,7 @@
 #include "nri_wall_decals.h"
 
 #include "nri_scene_bridge.h"
+#include "nri_material_palette.h"
 #include "nri_wall_decal_projection.h"
 #include "hw_wall_sprite_backing.h"
 #include "coreactor.h"
@@ -24,6 +25,19 @@ bool IsCandidate(const spritetypebase& sprite)
 		(sprite.cstat & CSTAT_SPRITE_INVISIBLE) == 0 &&
 		(sprite.cstat & CSTAT_SPRITE_TRANSLUCENT) != 0 &&
 		(sprite.cstat & CSTAT_SPRITE_ALIGNMENT_MASK) == CSTAT_SPRITE_ALIGNMENT_WALL;
+}
+
+float RelativeDecalLight(float decalLight, const walltype& receiver)
+{
+	const float wallLight = ComputeBuildLightLevel(receiver.shade, receiver.pal);
+	// A bottom-swapped wall can supply two differently shaded bands to one
+	// projector. Only use a relative shade when the backing is unambiguous.
+	const auto* back = receiver.nextWall();
+	if ((receiver.cstat & CSTAT_WALL_BOTTOM_SWAP) && back &&
+		ComputeBuildLightLevel(back->shade, back->pal) != wallLight)
+		return 1.0f;
+
+	return decalLight == wallLight ? 1.0f : decalLight / std::max(wallLight, 1.0f / 255.0f);
 }
 }
 
@@ -88,8 +102,12 @@ void CaptureWallDecals(HWDrawInfo& view, std::vector<WallDecalCapture>& decals)
 		capture.source.provenance.sourceType = SurfaceSourceType::DrawListWall;
 		// A single mark can span several collinear map walls. Give each exact
 		// receiver the same projector, without painting adjacent corners/planes.
+		const float decalLight = ComputeBuildLightLevel(quad.shade, quad.palette);
 		for (const auto* receiver : receivers)
 		{
+			// The ray tracer lights both layers together. Preserve the authored
+			// contrast between the paint and its backing without baking in room light.
+			data.lightLevel = RelativeDecalLight(decalLight, *receiver);
 			const auto unitNormal = receiver->delta().Rotated90CCW().Unit();
 			data.plane[0] = (float)unitNormal.X;
 			data.plane[2] = (float)-unitNormal.Y;

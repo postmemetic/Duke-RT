@@ -93,7 +93,10 @@ float4 ApplyWallDecalsWithMaterial(HitData hit, MaterialData receiver, float4 re
 			continue;
 		}
 		const float4 decalColor = SampleWallDecalColor(decal, uv);
-		receiverColor.rgb = lerp(receiverColor.rgb, decalColor.rgb, decalColor.a);
+		// The shade ratio can exceed one over a dark backing. Bound the
+		// composite reflectance after blending to preserve translucent contrast.
+		const float3 blended = lerp(receiverColor.rgb, decalColor.rgb, decalColor.a);
+		receiverColor.rgb = blended / max(1.0, max(blended.r, max(blended.g, blended.b)));
 	}
 	return receiverColor;
 }

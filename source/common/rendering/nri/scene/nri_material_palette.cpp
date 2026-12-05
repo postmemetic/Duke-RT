@@ -14,6 +14,16 @@
 
 CVAR(Bool, nri_ptpalettecompare, true, 0)
 
+float nri_scene::ComputeBuildLightLevel(int shade, int paletteIndex)
+{
+	const float shadeDiv = lookups.tables[clamp(paletteIndex, 0, MAXPALOOKUPS - 1)].ShadeFactor;
+	if (shadeDiv < 1.0f / 1000.0f || numshades <= 0 || shade < -numshades)
+		return 1.0f;
+
+	const float inverseLight = (float)shade * 255.0f / (float)numshades / shadeDiv;
+	return clamp(255.0f - inverseLight, 0.0f, 255.0f) / 255.0f;
+}
+
 namespace
 {
 	using namespace nri_scene;

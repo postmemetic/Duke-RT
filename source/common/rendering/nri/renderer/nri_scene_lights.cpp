@@ -12,6 +12,7 @@
 #include "nri_sky_environment.h"
 #include "nri_static_scene.h"
 #include "../scene/nri_hash.h"
+#include "../scene/nri_material_palette.h"
 #include "../system/nri_renderdevice.h"
 #include "../../hwrenderer/data/hw_clock.h"
 #include "c_cvars.h"
@@ -1202,22 +1203,6 @@ namespace
 	float ComputeColorLuminance(const float color[3])
 	{
 		return color[0] * 0.2126f + color[1] * 0.7152f + color[2] * 0.0722f;
-	}
-
-	float ComputeBuildLightLevel(int shade, int paletteIndex)
-	{
-		const int clampedPalette = clamp(paletteIndex, 0, MAXPALOOKUPS - 1);
-		const float shadeDiv = lookups.tables[clampedPalette].ShadeFactor;
-		const bool fullbright = shadeDiv < 1.0f / 1000.0f || shade < -numshades;
-		if (fullbright)
-		{
-			return 1.0f;
-		}
-
-		float inverseLight = (float)shade * 255.0f / (float)numshades;
-		inverseLight /= shadeDiv;
-		const float lightLevel = clamp(255.0f - inverseLight, 0.0f, 255.0f);
-		return lightLevel / 255.0f;
 	}
 
 	float ComputeSectorEmitterResponseScale(float brightness, float neutralBrightness, float intensity, float minScale, float maxScale)
@@ -3760,9 +3745,9 @@ void SceneLightSystem::RebuildSectorLighting(uint32_t frameIndex, uint32_t secto
 		const int averageShade = ((int)sec.floorshade + (int)sec.ceilingshade) / 2;
 		const int rawFloorShade = (int)sec.floorshade;
 		const int rawCeilingShade = (int)sec.ceilingshade;
-		const float rawLightLevel = ComputeBuildLightLevel(averageShade, resolvedPalette);
-		const float rawFloorLight = ComputeBuildLightLevel(rawFloorShade, resolvedPalette);
-		const float rawCeilingLight = ComputeBuildLightLevel(rawCeilingShade, resolvedPalette);
+		const float rawLightLevel = nri_scene::ComputeBuildLightLevel(averageShade, resolvedPalette);
+		const float rawFloorLight = nri_scene::ComputeBuildLightLevel(rawFloorShade, resolvedPalette);
+		const float rawCeilingLight = nri_scene::ComputeBuildLightLevel(rawCeilingShade, resolvedPalette);
 		const float rawHemisphereBias = clamp(rawCeilingLight - rawFloorLight, -1.0f, 1.0f);
 		const int lightingAverageShade = 0;
 		const int lightingFloorShade = 0;
@@ -3831,9 +3816,9 @@ void SceneLightSystem::RebuildSectorLighting(uint32_t frameIndex, uint32_t secto
 			continue;
 		}
 
-		const float lightLevel = ComputeBuildLightLevel(lightingAverageShade, resolvedPalette);
-		const float floorLight = ComputeBuildLightLevel(lightingFloorShade, resolvedPalette);
-		const float ceilingLight = ComputeBuildLightLevel(lightingCeilingShade, resolvedPalette);
+		const float lightLevel = nri_scene::ComputeBuildLightLevel(lightingAverageShade, resolvedPalette);
+		const float floorLight = nri_scene::ComputeBuildLightLevel(lightingFloorShade, resolvedPalette);
+		const float ceilingLight = nri_scene::ComputeBuildLightLevel(lightingCeilingShade, resolvedPalette);
 		const float hemisphereBias = clamp(ceilingLight - floorLight, -1.0f, 1.0f);
 		const float clampedAmbient = std::min(sectorClamp, ambientScale * (0.10f + lightLevel * 0.55f) * pulseScale);
 		const float clampedHemisphere = std::min(sectorClamp, hemisphereScale * (0.08f + (0.5f + 0.5f * std::abs(hemisphereBias)) * 0.45f) * pulseScale);
