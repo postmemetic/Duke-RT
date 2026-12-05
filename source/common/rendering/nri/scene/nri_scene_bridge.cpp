@@ -1554,6 +1554,9 @@ namespace
 			}
 
 			uint32_t extraFlags = wall->Sprite != nullptr ? MaterialFlag_Sprite : MaterialFlag_None;
+			// A captured wall sprite can outlive the view that passed its back-face test.
+			if (wall->Sprite != nullptr && (wall->Sprite->cstat & CSTAT_SPRITE_ONE_SIDE))
+				extraFlags |= MaterialFlag_OneWay;
 			if (translucentEffect) extraFlags |= MaterialFlag_TranslucentEffect;
 			if (wall->Sprite != nullptr || DrawListUsesAlphaClip(drawListType))
 			{
