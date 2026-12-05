@@ -113,6 +113,7 @@ public:
 	DDukeActor() = default;
 	size_t PropagateMark() override;
 	const ActorInfo* conInfo() const;
+	bool IsStandaloneTranslucentEffect() const override;
 
 	// This once was stored in the owner field of the sprite
 	inline DDukeActor* GetOwner()

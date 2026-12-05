@@ -1365,11 +1365,11 @@ namespace
 	{
 		if (!sprite || sprite->statnum == 99 || !(alpha > 0.0f && alpha < 0.999f))
 			return false;
-		// Facing sprites can be translucent at any shade. Wall markings belong
-		// to their receiver unless the game authored a luminous effect.
+		// Facing sprites can be translucent at any shade. Some effects also
+		// use wall alignment to keep their orientation as the camera moves.
 		const bool facing = (sprite->cstat & CSTAT_SPRITE_ALIGNMENT_MASK) == CSTAT_SPRITE_ALIGNMENT_FACING;
-		const bool luminous = shade <= -127 || (sprite->ownerActor && sprite->ownerActor->spr.shade <= -127);
-		return (facing || luminous) && style.BlendOp == STYLEOP_Add &&
+		const bool effect = facing || shade <= -127 || (sprite->ownerActor && sprite->ownerActor->IsStandaloneTranslucentEffect());
+		return effect && style.BlendOp == STYLEOP_Add &&
 			style.SrcAlpha == STYLEALPHA_Src && style.DestAlpha == STYLEALPHA_InvSrc && style.Flags == 0;
 	}
 

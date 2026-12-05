@@ -33,7 +33,7 @@ namespace
 		ActorPresentationState authority;
 		tspritetype sprite = {};
 		bool rootCapture = false;
-		bool luminous = false;
+		bool standaloneEffect = false;
 		bool validatedVoxelTemplate = false;
 	};
 	std::vector<RetainedSprite> gSprites;
@@ -102,7 +102,7 @@ namespace
 	}
 
 	bool BuildSurface(HWDrawInfo& view, tspritetype sprite, const ActorPresentationState& actor,
-		bool luminous, uint32_t drawListType, SurfaceRef& surface, const char** rejection = nullptr, bool* primaryHidden = nullptr)
+		bool standaloneEffect, uint32_t drawListType, SurfaceRef& surface, const char** rejection = nullptr, bool* primaryHidden = nullptr)
 	{
 		if (primaryHidden != nullptr) *primaryHidden = false;
 		const auto reject = [&](const char* reason) { if (rejection != nullptr) *rejection = reason; return false; };
@@ -164,7 +164,7 @@ namespace
 		if (!supportedBlend) return reject("unsupported-blend");
 		if (alpha <= (1.0f / 255.0f)) return reject("transparent");
 		if (sprite.statnum == 99) return reject("temporary-shadow");
-		if (alpha < 0.999f && ((flags & MaterialFlag_FacingBillboard) || luminous || shade <= -127))
+		if (alpha < 0.999f && ((flags & MaterialFlag_FacingBillboard) || standaloneEffect || shade <= -127))
 			flags |= MaterialFlag_TranslucentEffect;
 		surface.material = MakeMaterialRef(texture, palette, shade, alpha, flags);
 		surface.provenance.sourceType = SurfaceSourceType::FacingSprite;
@@ -233,7 +233,7 @@ bool CaptureActorSpriteFallbackCandidate(HWDrawInfo& di, const HWSprite& source,
 	// the pure mounted-voxel recipe reproduces the actual capture before reuse.
 	next.validatedVoxelTemplate = !transientVoxel && !indirectOnly && !gPreviousPublishedVoxels.empty() &&
 		ValidateGenericVoxelTemplate(di, source, next.authority, next.sprite);
-	next.luminous = source.Sprite->ownerActor->spr.shade <= -127;
+	next.standaloneEffect = source.Sprite->ownerActor->IsStandaloneTranslucentEffect();
 	next.sprite.ownerActor = nullptr;
 	next.rootCapture = di.outer == nullptr;
 	next.candidate.identityKey = identityKey;
@@ -248,7 +248,7 @@ bool CaptureActorSpriteFallbackCandidate(HWDrawInfo& di, const HWSprite& source,
 	next.candidate.descriptorTexture = next.sprite.spritetexture().GetIndex();
 	next.candidate.recipeCertified = next.authority.spriteAnimation.recipeCertified;
 	const char* rejection = "capture-prepare";
-	if (!BuildSurface(di, next.sprite, *actor, next.luminous, drawListType, next.candidate.surface, &rejection, &next.candidate.primaryHidden))
+	if (!BuildSurface(di, next.sprite, *actor, next.standaloneEffect, drawListType, next.candidate.surface, &rejection, &next.candidate.primaryHidden))
 	{
 		TraceDescriptorRejection(next.candidate, *actor, next.sprite, di, rejection);
 		return false;
@@ -387,7 +387,7 @@ void RefreshRetainedActorSpriteFallbackCandidates(HWDrawInfo& view,
 		if (sprite.cstat2 & CSTAT2_SPRITE_FULLBRIGHT) sprite.shade = -127;
 		SurfaceRef surface;
 		const char* rejection = "refresh-prepare";
-		if (!BuildSurface(view, sprite, *actor, retained.luminous, candidate.surface.provenance.drawListType, surface, &rejection, &candidate.primaryHidden))
+		if (!BuildSurface(view, sprite, *actor, retained.standaloneEffect, candidate.surface.provenance.drawListType, surface, &rejection, &candidate.primaryHidden))
 		{
 			TraceDescriptorRejection(candidate, *actor, sprite, view, rejection);
 			continue;

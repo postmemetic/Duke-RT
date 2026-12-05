@@ -49,6 +49,12 @@ void tspritetype_setSpritePic(tspritetype* sprite, DCoreActor* actor, unsigned i
 
 BEGIN_DUKE_NS
 
+bool DDukeActor::IsStandaloneTranslucentEffect() const
+{
+	// Pipe steam uses wall alignment to orient the plume in the room.
+	return Super::IsStandaloneTranslucentEffect() || IsKindOf(DukeSteamBaseClass);
+}
+
 void drawshadows(tspriteArray& tsprites, tspritetype* t, DDukeActor* h)
 {
 	if (r_shadows && !(h->flags1 & SFLAG_NOSHADOW) && !(h->spr.cstat2 & CSTAT2_SPRITE_NOSHADOW))
