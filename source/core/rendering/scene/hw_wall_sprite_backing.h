@@ -12,5 +12,5 @@ struct walltype;
 void FindWallDecalReceivers(const tspritetype& sprite, const HWWall& quad,
 	std::vector<walltype*>& receivers);
 
-// A one-sided switch facing solid wall art must retain its flat sprite.
-bool SwitchFacesIntoWall(tspritetype* sprite, sectortype* sector, float actorAlpha);
+// Preserve the flat art of one-sided switches embedded in solid map geometry.
+bool SwitchNeedsFlatSprite(tspritetype* sprite, sectortype* sector, float actorAlpha);

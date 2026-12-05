@@ -482,7 +482,7 @@ bool HWSprite::PrepareVoxel(HWDrawInfo* di, voxmodel_t* vox, tspritetype* spr, s
 {
 	if (di == nullptr || vox == nullptr || spr == nullptr || sector == nullptr ||
 		(spr->cstat & CSTAT_SPRITE_ALIGNMENT_MASK) == CSTAT_SPRITE_ALIGNMENT_FLOOR) return false;
-	if (SwitchFacesIntoWall(spr, sector, actorInputs.alpha)) return false;
+	if (SwitchNeedsFlatSprite(spr, sector, actorInputs.alpha)) return false;
 	Sprite = spr;
 
 	texture = nullptr;

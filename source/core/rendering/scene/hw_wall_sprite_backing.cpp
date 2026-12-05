@@ -3,6 +3,7 @@
 #include "gamefuncs.h"
 #include "hw_drawstructs.h"
 #include "texinfo.h"
+#include "texturemanager.h"
 
 #include <algorithm>
 #include <cmath>
@@ -193,6 +194,21 @@ bool BacksSwitchHeight(const walltype& wall, const DVector2 (&ends)[2], const HW
 	return -quad.zbottom[0] <= std::min(ceiling[0], ceiling[1]) ||
 		-quad.ztop[0] >= std::max(floor[0], floor[1]);
 }
+
+bool BelowSolidFloor(const tspritetype& sprite, const sectortype& sector, const DVector2 (&ends)[2])
+{
+	if ((sector.floorstat & (CSTAT_SECTOR_SKY | CSTAT_SECTOR_METHOD)) ||
+		sector.portalflags == PORTAL_SECTOR_FLOOR || sector.portalflags == PORTAL_SECTOR_FLOOR_REFLECT ||
+		sector.portalflags == PORTAL_SECTOR_GEOMETRY) return false;
+
+	const auto* texture = TexMan.GetGameTexture(sprite.spritetexture());
+	if (!texture || !texture->isValid()) return false;
+	float top, bottom;
+	GetWallSpriteZBounds(sprite, *texture, top, bottom);
+	// Build Z increases downward. The whole flat switch must be buried,
+	// including its higher edge, across the slope of its owning sector.
+	return top >= std::max(getflorzofslopeptr(&sector, ends[0]), getflorzofslopeptr(&sector, ends[1]));
+}
 }
 
 void FindWallDecalReceivers(const tspritetype& sprite, const HWWall& quad,
@@ -216,7 +232,7 @@ void FindWallDecalReceivers(const tspritetype& sprite, const HWWall& quad,
 	CollectConnectedWallSegments(receivers, a, span, quad);
 }
 
-bool SwitchFacesIntoWall(tspritetype* sprite, sectortype* sector, float actorAlpha)
+bool SwitchNeedsFlatSprite(tspritetype* sprite, sectortype* sector, float actorAlpha)
 {
 	if ((sprite->cstat & (CSTAT_SPRITE_ALIGNMENT_MASK | CSTAT_SPRITE_ONE_SIDE)) !=
 		(CSTAT_SPRITE_ALIGNMENT_WALL | CSTAT_SPRITE_ONE_SIDE) || !GetExtInfo(sprite->spritetexture()).switchindex)
@@ -228,6 +244,7 @@ bool SwitchFacesIntoWall(tspritetype* sprite, sectortype* sector, float actorAlp
 	const auto switchBack = sprite->Angles.Yaw + DAngle180;
 	DVector2 ends[2];
 	GetWallSpritePosition(sprite, sprite->pos.XY(), ends, true);
+	if (BelowSolidFloor(*sprite, *sector, ends)) return true;
 	for (auto& wall : sector->walls)
 	{
 		auto tangent = wall.delta();
