@@ -2,7 +2,7 @@
 
 #include "nri_scene_bridge.h"
 #include "nri_wall_decal_projection.h"
-#include "nri_wall_decal_receivers.h"
+#include "hw_wall_sprite_backing.h"
 #include "coreactor.h"
 #include "gamecontrol.h"
 #include "hw_voxels.h"

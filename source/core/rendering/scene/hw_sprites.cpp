@@ -46,6 +46,7 @@
 #include "hw_models.h"
 #include "hw_viewpointbuffer.h"
 #include "hw_voxels.h"
+#include "hw_wall_sprite_backing.h"
 #include "buildtiles.h"
 #include "gamefuncs.h"
 #include "gi.h"
@@ -466,63 +467,6 @@ bool HWSprite::PrepareFacingSprite(HWDrawInfo* di, tspritetype* spr, sectortype*
 // 
 //
 //==========================================================================
-
-static bool ProjectSwitchOntoWall(const DVector2 (&ends)[2], const walltype& wall, double texelWidth,
-	DVector2 (&onWall)[2])
-{
-	constexpr double edgeTolerance = 3 * maptoworld;
-	// Mappers can leave a gap of one scaled art texel in front of the wall.
-	// Measure that gap separately from any overhang beyond the wall ends.
-	const double maxGap = std::max(edgeTolerance, texelWidth);
-	auto tangent = wall.delta();
-	const double length = tangent.MakeUnit();
-	if (length == 0) return false;
-	const auto normal = tangent.Rotated90CCW();
-	for (int i = 0; i < 2; ++i)
-	{
-		const auto offset = ends[i] - wall.pos;
-		const double along = offset.dot(tangent);
-		if (std::abs(offset.dot(normal)) > maxGap || along < -edgeTolerance || along > length + edgeTolerance)
-			return false;
-		onWall[i] = wall.pos + tangent * std::clamp(along, 0.0, length);
-	}
-	return true;
-}
-
-static bool SwitchFacesIntoWall(tspritetype* sprite, sectortype* sector, float actorAlpha)
-{
-	if ((sprite->cstat & (CSTAT_SPRITE_ALIGNMENT_MASK | CSTAT_SPRITE_ONE_SIDE)) !=
-		(CSTAT_SPRITE_ALIGNMENT_WALL | CSTAT_SPRITE_ONE_SIDE) || !GetExtInfo(sprite->spritetexture()).switchindex)
-		return false;
-
-	// A switch can face into the wall to give the wall art a use target.
-	// A voxel has a visible back, so keep the one-sided artwork for that placement.
-	DVector2 ends[2];
-	GetWallSpritePosition(sprite, sprite->pos.XY(), ends, true);
-	const auto switchBack = sprite->Angles.Yaw + DAngle180;
-	for (const auto& wall : sector->walls)
-	{
-		DVector2 onWall[2];
-		if (!ProjectSwitchOntoWall(ends, wall, sprite->scale.X, onWall) ||
-			absangle(wall.normalAngle(), switchBack) > DAngle360 / 1024)
-			continue;
-
-		const auto* next = wall.nextSector();
-		if (!next) return true;
-
-		// A two-sided map wall can have solid upper and lower sections. Test the
-		// full height at both ends so a switch exposed by an opening keeps its voxel.
-		HWWall quad = {};
-		if (!quad.PrepareWallSprite(nullptr, sprite, sector, &actorAlpha)) continue;
-		double ceiling[2], floor[2];
-		for (int i = 0; i < 2; ++i)
-			calcSlope(next, onWall[i], &ceiling[i], &floor[i]);
-		if (-quad.zbottom[0] <= std::min(ceiling[0], ceiling[1]) ||
-			-quad.ztop[0] >= std::max(floor[0], floor[1]))
-			return true;
-	}
-	return false;
-}
 
 bool HWSprite::PrepareVoxel(HWDrawInfo* di, voxmodel_t* vox, tspritetype* spr, sectortype* sector, bool rotate)
 {

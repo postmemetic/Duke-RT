@@ -1203,7 +1203,6 @@ set (NRI_SOURCES
 	common/rendering/nri/scene/nri_material_bridge_ranges.cpp
 	common/rendering/nri/scene/nri_material_payload_semantics.cpp
 	common/rendering/nri/scene/nri_wall_decals.cpp
-	common/rendering/nri/scene/nri_wall_decal_receivers.cpp
 	../libraries/ShaderMake/ShaderMake/ShaderBlob.cpp
 	../libraries/NRD/Source/Wrapper.cpp
 	../libraries/NRD/Source/InstanceImpl.cpp
@@ -1318,6 +1317,7 @@ set (PCH_SOURCES
 	core/rendering/hw_sections.cpp
 	core/rendering/hw_vertexmap.cpp
 	core/rendering/scene/hw_clipper.cpp
+	core/rendering/scene/hw_wall_sprite_backing.cpp
 	core/rendering/scene/hw_walls.cpp
 	core/rendering/scene/hw_walls_vertex.cpp
 	core/rendering/scene/hw_flats.cpp

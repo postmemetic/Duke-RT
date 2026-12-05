@@ -1,13 +1,12 @@
-#include "nri_wall_decal_receivers.h"
+#include "hw_wall_sprite_backing.h"
 
 #include "gamefuncs.h"
 #include "hw_drawstructs.h"
+#include "texinfo.h"
 
 #include <algorithm>
 #include <cmath>
 
-namespace nri_scene
-{
 namespace
 {
 constexpr double kPlaneTolerance = 1.e-4;
@@ -154,6 +153,46 @@ walltype* FindContinuation(const walltype& receiver, bool atEnd, const walltype&
 	}
 	return nullptr;
 }
+
+void CollectConnectedWallSegments(std::vector<walltype*>& receivers, const DVector2& a,
+	const DVector2& span, const HWWall& quad)
+{
+	const size_t seedCount = receivers.size();
+	for (size_t seed = 0; seed < seedCount; ++seed)
+	{
+		const auto* anchor = receivers[seed];
+		const auto normal = anchor->delta().Rotated90CCW().Unit();
+		std::vector<walltype*> pending = { receivers[seed] };
+		for (size_t index = 0; index < pending.size(); ++index)
+		{
+			for (bool atEnd : { false, true })
+			{
+				auto* next = FindContinuation(*pending[index], atEnd, *anchor, normal, a, span, quad);
+				if (next == nullptr || std::find(receivers.begin(), receivers.end(), next) != receivers.end())
+					continue;
+				receivers.push_back(next);
+				pending.push_back(next);
+			}
+		}
+	}
+}
+
+bool BacksSwitchHeight(const walltype& wall, const DVector2 (&ends)[2], const HWWall& quad)
+{
+	const auto* next = wall.nextSector();
+	if (!next) return true;
+
+	// On a two-sided wall, the entire overlapping portion must face solid
+	// upper or lower wall, including at both ends of a sloping opening.
+	double ceiling[2], floor[2];
+	for (int i = 0; i < 2; ++i)
+	{
+		auto point = NearestPointOnWall(ends[i].X, ends[i].Y, &wall);
+		calcSlope(next, point, &ceiling[i], &floor[i]);
+	}
+	return -quad.zbottom[0] <= std::min(ceiling[0], ceiling[1]) ||
+		-quad.ztop[0] >= std::max(floor[0], floor[1]);
+}
 }
 
 void FindWallDecalReceivers(const tspritetype& sprite, const HWWall& quad,
@@ -174,23 +213,52 @@ void FindWallDecalReceivers(const tspritetype& sprite, const HWWall& quad,
 	// Relax only initial attachment; continuation must still share one plane.
 	if (receivers.empty()) FindInitialReceivers(sprite, a, span, true, receivers);
 
-	const size_t seedCount = receivers.size();
-	for (size_t seed = 0; seed < seedCount; ++seed)
+	CollectConnectedWallSegments(receivers, a, span, quad);
+}
+
+bool SwitchFacesIntoWall(tspritetype* sprite, sectortype* sector, float actorAlpha)
+{
+	if ((sprite->cstat & (CSTAT_SPRITE_ALIGNMENT_MASK | CSTAT_SPRITE_ONE_SIDE)) !=
+		(CSTAT_SPRITE_ALIGNMENT_WALL | CSTAT_SPRITE_ONE_SIDE) || !GetExtInfo(sprite->spritetexture()).switchindex)
+		return false;
+
+	constexpr double edgeTolerance = 3 * maptoworld;
+	// Allow one scaled art texel between the switch and its backing plane.
+	const double maxGap = std::max(edgeTolerance, sprite->scale.X);
+	const auto switchBack = sprite->Angles.Yaw + DAngle180;
+	DVector2 ends[2];
+	GetWallSpritePosition(sprite, sprite->pos.XY(), ends, true);
+	for (auto& wall : sector->walls)
 	{
-		const auto* anchor = receivers[seed];
-		const auto normal = anchor->delta().Rotated90CCW().Unit();
-		std::vector<walltype*> pending = { receivers[seed] };
-		for (size_t index = 0; index < pending.size(); ++index)
+		auto tangent = wall.delta();
+		const double length = tangent.MakeUnit();
+		if (length == 0) continue;
+		const auto normal = tangent.Rotated90CCW();
+		const auto a = ends[0] - wall.pos, b = ends[1] - wall.pos;
+		if (std::abs(a.dot(normal)) > maxGap || std::abs(b.dot(normal)) > maxGap) continue;
+		const auto [left, right] = std::minmax({ a.dot(tangent), b.dot(tangent) });
+		if (right < -edgeTolerance || left > length + edgeTolerance ||
+			absangle(wall.normalAngle(), switchBack) > DAngle360 / 1024) continue;
+		const bool fits = left >= -edgeTolerance && right <= length + edgeTolerance;
+		if (fits && !wall.nextSector()) return true;
+
+		HWWall quad = {};
+		if (!quad.PrepareWallSprite(nullptr, sprite, sector, &actorAlpha) || !BacksSwitchHeight(wall, ends, quad)) continue;
+		if (fits) return true;
+
+		// A switch can straddle a seam in a continuous backing wall. Follow
+		// connected segments only as far as the switch extends along the wall.
+		std::vector<walltype*> segments = { &wall };
+		CollectConnectedWallSegments(segments, wall.pos + tangent * left, tangent * (right - left), quad);
+		double coveredLeft = 0, coveredRight = length;
+		for (size_t i = 1; i < segments.size(); ++i)
 		{
-			for (bool atEnd : { false, true })
-			{
-				auto* next = FindContinuation(*pending[index], atEnd, *anchor, normal, a, span, quad);
-				if (next == nullptr || std::find(receivers.begin(), receivers.end(), next) != receivers.end())
-					continue;
-				receivers.push_back(next);
-				pending.push_back(next);
-			}
+			const auto& segment = *segments[i];
+			if (!BacksSwitchHeight(segment, ends, quad)) break;
+			coveredLeft = std::min(coveredLeft, (segment.pos - wall.pos).dot(tangent));
+			coveredRight = std::max(coveredRight, (segment.point2Wall()->pos - wall.pos).dot(tangent));
+			if (left >= coveredLeft - edgeTolerance && right <= coveredRight + edgeTolerance) return true;
 		}
 	}
-}
+	return false;
 }
