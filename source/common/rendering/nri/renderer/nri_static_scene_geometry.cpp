@@ -315,7 +315,9 @@ uint64_t ComputePrimitiveLayoutSignature(const nri_scene::GeometryData& geometry
 
 bool IsAlphaChunkMaterial(const nri_scene::MaterialData& material)
 {
-	return (material.flags & nri_scene::MaterialFlag_AlphaClip) != 0u || material.alpha < 0.999f;
+	return (material.flags & (nri_scene::MaterialFlag_AlphaClip | nri_scene::MaterialFlag_OneWay | nri_scene::MaterialFlag_TranslucentEffect)) != 0u ||
+		(material.lightingFlags & nri_scene::MaterialLightingFlag_NoShadowCast) != 0u ||
+		material.alpha < 0.999f;
 }
 
 uint32_t CountMixedAlphaChunkOpaquePrimitives(

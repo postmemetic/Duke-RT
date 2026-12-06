@@ -26,7 +26,7 @@ namespace
 		// AlphaClip is the producer's exact declaration that raw texels can
 		// reject an intersection. A fractional constant alpha is independently
 		// sufficient for the non-indexed alpha test.
-		if ((material.flags & nri_scene::MaterialFlag_AlphaClip) != 0u || material.alpha < 0.999f)
+		if ((material.flags & (nri_scene::MaterialFlag_AlphaClip | nri_scene::MaterialFlag_TranslucentEffect)) != 0u || material.alpha < 0.999f)
 		{
 			policy |= NRIFilterCandidatePolicy_Alpha;
 		}

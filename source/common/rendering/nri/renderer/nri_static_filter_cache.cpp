@@ -17,7 +17,7 @@ uint32_t MaterialPolicy(const nri_scene::MaterialData& material)
 		mask |= NRIFilterCandidatePolicy_OneWay;
 	if ((material.lightingFlags & nri_scene::MaterialLightingFlag_NoShadowCast) != 0u)
 		mask |= NRIFilterCandidatePolicy_NoShadow;
-	if ((material.flags & nri_scene::MaterialFlag_AlphaClip) != 0u || material.alpha < 0.999f)
+	if ((material.flags & (nri_scene::MaterialFlag_AlphaClip | nri_scene::MaterialFlag_TranslucentEffect)) != 0u || material.alpha < 0.999f)
 		mask |= NRIFilterCandidatePolicy_Alpha;
 	return mask;
 }
