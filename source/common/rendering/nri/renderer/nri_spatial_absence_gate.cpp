@@ -2624,6 +2624,16 @@ const NRISpatialAbsenceSnapshot& NRISpatialAbsenceGate::Build(
 			topologyCacheHit = false;
 			cached.flatClosed = HasFlatClosedVolume(mapWorld, mapWorld.chunks[chunkIndex]);
 			cached.footprint = CollectChunkFootprintTriangles(mapWorld, mapWorld.chunks[chunkIndex]);
+			// Order footprint triangles by descending 2D area before grid insertion so
+			// cell reference lists stay strictly sorted by triangle index while testing
+			// the largest covering triangles first on the GPU.
+			std::stable_sort(cached.footprint.begin(), cached.footprint.end(),
+				[](const Triangle2D& lhs, const Triangle2D& rhs)
+				{
+					const float lhsArea = std::fabs(Cross2(lhs.point[0], lhs.point[1], lhs.point[2]));
+					const float rhsArea = std::fabs(Cross2(rhs.point[0], rhs.point[1], rhs.point[2]));
+					return lhsArea > rhsArea;
+				});
 			cached.gridValid = !cached.footprint.empty() &&
 				BuildFootprintGrid(cached.footprint, cached.grid) &&
 				ValidateFootprintGrid(cached.footprint, cached.grid);

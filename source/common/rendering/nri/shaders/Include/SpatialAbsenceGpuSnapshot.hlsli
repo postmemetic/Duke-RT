@@ -259,15 +259,16 @@ bool PointInSpatialAbsenceGpuFootprint(
 	bool inside = false;
 	if (interiorCell)
 	{
+		if (!collectProbeDetails)
+		{
+			return true;
+		}
 		SpatialAbsenceGpuStatAdd(recordStats, TRACE_STAT_SPATIAL_WITNESS_TESTS, 1u);
 		float certificateMargin = -3.402823466e+38;
 		inside = PointInSpatialAbsenceGpuTriangleHalfSpace(
 			view, footprint.triangleFirst + cell.z, localPoint, collectProbeDetails, certificateMargin);
-		if (collectProbeDetails)
-		{
-			probeDetails.bestMargin = certificateMargin;
-			probeDetails.bestTriangle = cell.z;
-		}
+		probeDetails.bestMargin = certificateMargin;
+		probeDetails.bestTriangle = cell.z;
 	}
 	if (cell.y == 0u)
 	{
