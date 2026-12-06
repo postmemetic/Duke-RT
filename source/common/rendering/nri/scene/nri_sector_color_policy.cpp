@@ -105,7 +105,7 @@ uint64_t SectorColorMaterialPolicySignature()
 
 uint32_t ResolveSectorRenderPalette(uint32_t palette, SurfaceSourceType source, int sectorIndex, uint32_t flags)
 {
-	if ((flags & (MaterialFlag_Sprite | MaterialFlag_Sky | MaterialFlag_Mirror | MaterialFlag_Portal)) != 0) return palette;
+	if ((flags & (MaterialFlag_Sprite | MaterialFlag_Sky | MaterialFlag_Mirror | MaterialFlag_Portal | MaterialFlag_TranslucentEffect)) != 0) return palette;
 	const bool mapSurface = source == SurfaceSourceType::DrawListWall || source == SurfaceSourceType::FloorFlat ||
 		source == SurfaceSourceType::CeilingFlat || source == SurfaceSourceType::MapWallBand ||
 		source == SurfaceSourceType::MapFloorSection || source == SurfaceSourceType::MapCeilingSection;

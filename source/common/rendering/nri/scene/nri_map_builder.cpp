@@ -13,6 +13,7 @@
 #include "hw_portal.h"
 #include "hw_sections.h"
 #include "mapinfo.h"
+#include "palette.h"
 #include "render.h"
 #include "sectorgeometry.h"
 #include "texturemanager.h"
@@ -798,10 +799,16 @@ namespace
 					desc.authoredTextureId = wal->overtexture.isValid() ? wal->overtexture.GetIndex() : -1;
 					desc.shade = wal->shade;
 					desc.palette = wal->pal;
-					desc.materialFlags = MaterialFlag_AlphaClip;
-					if ((wal->cstat & CSTAT_WALL_1WAY) != 0)
+					desc.materialFlags = MaterialFlag_AlphaClip | MaterialFlag_OneWay;
+					if ((wal->cstat & CSTAT_WALL_1WAY) == 0 && (wal->cstat & CSTAT_WALL_TRANSLUCENT) != 0)
 					{
-						desc.materialFlags |= MaterialFlag_OneWay;
+						const float wallAlpha = GetAlphaFromBlend(
+							(wal->cstat & CSTAT_WALL_TRANS_FLIP) != 0 ? DAMETH_TRANS2 : DAMETH_TRANS1, 0);
+						desc.alpha = wallAlpha;
+						if (wallAlpha > 0.0f && wallAlpha < 0.999f)
+						{
+							desc.materialFlags |= MaterialFlag_TranslucentEffect;
+						}
 					}
 					desc.topLeft = topLeft;
 					desc.topRight = topRight;

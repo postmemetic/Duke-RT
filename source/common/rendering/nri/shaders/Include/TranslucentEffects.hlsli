@@ -11,10 +11,15 @@ float4 SampleTranslucentEffect(MaterialData material, float2 uv)
 {
 	if (material.textureIndex >= MAX_SCENE_TEXTURES) return 0.0;
 	const bool indexed = (material.flags & MATERIAL_FLAG_INDEXED) != 0u;
+	const bool clampUv = (material.flags & MATERIAL_FLAG_SPRITE) != 0u;
 	const uint textureIndex = NonUniformResourceIndex(material.textureIndex);
 	float4 color = indexed
-		? gSceneTextures[textureIndex].SampleLevel(gPointClamp, uv, 0.0)
-		: gSceneTextures[textureIndex].SampleLevel(gLinearClamp, uv, 0.0);
+		? (clampUv
+			? gSceneTextures[textureIndex].SampleLevel(gPointClamp, uv, 0.0)
+			: gSceneTextures[textureIndex].SampleLevel(gPointWrap, uv, 0.0))
+		: (clampUv
+			? gSceneTextures[textureIndex].SampleLevel(gLinearClamp, uv, 0.0)
+			: gSceneTextures[textureIndex].SampleLevel(gLinearWrap, uv, 0.0));
 	float coverage = saturate(color.a);
 	if (indexed)
 	{
@@ -73,13 +78,29 @@ float4 ResolveTranslucentEffects(uint2 pixelPos)
 			{
 				if (!VoxelPrimitiveRangeFits(gPersistentVoxelPrimitives, gVoxelPagePrimitives, primitiveIndex, 1u)) continue;
 			}
-			else if (dataSource != SCENE_DATA_SOURCE_DYNAMIC || primitiveIndex >= gTraceConstants.DynamicPrimitiveCount) continue;
+			else if (dataSource == SCENE_DATA_SOURCE_STATIC)
+			{
+				if (primitiveIndex >= gTraceConstants.StaticPrimitiveCount) continue;
+			}
+			else if (dataSource == SCENE_DATA_SOURCE_DYNAMIC)
+			{
+				if (primitiveIndex >= gTraceConstants.DynamicPrimitiveCount) continue;
+			}
+			else continue;
 			const PrimitiveData primitive = GetPrimitiveData(dataSource, primitiveIndex);
 			if (RejectScenePrimitiveWorkload(primitive.flags, NRI_TLAS_MASK_MAIN, false)) continue;
+			if (ShouldGatePrimaryVisibleChunks() &&
+				dataSource == SCENE_DATA_SOURCE_STATIC &&
+				!IsVisibleChunk(ResolveVisibilityChunk(instance, primitive))) continue;
 			const uint materialIndex = ResolvePrimitiveMaterialIndex(instance, primitive);
 			if (materialIndex >= GetMaterialCount(dataSource)) continue;
 			const MaterialData material = GetMaterialData(materialIndex, dataSource);
 			if ((material.flags & MATERIAL_FLAG_TRANSLUCENT_EFFECT) == 0u) continue;
+			if ((material.flags & MATERIAL_FLAG_ONE_WAY) != 0u)
+			{
+				const float3 geometricNormal = TransformSceneInstanceNormal(instance, primitive.normal, false);
+				if (dot(normalize(geometricNormal), direction) > 0.0) continue;
+			}
 			// A voxel's palette can span many material rows. Blend its nearest
 			// visible face once, just as the sprite contributes one layer.
 			uint surfaceMaterial = materialIndex;

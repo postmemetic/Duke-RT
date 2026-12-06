@@ -1497,14 +1497,22 @@ namespace
 		}
 	}
 
-	void CaptureWalls(HWDrawInfo& di, HWDrawList& list, uint32_t drawListType, std::vector<SurfaceRef>& outWalls, SceneDebugStats& stats, SceneView& outView)
+	void CaptureWalls(HWDrawInfo& di, HWDrawList& list, uint32_t drawListType, std::vector<SurfaceRef>& outWalls, SceneDebugStats& stats, SceneView& outView, bool includeMapWalls = true)
 	{
 		for (auto* wall : list.walls)
 		{
-			const bool translucentEffect = wall != nullptr && wall->texture != nullptr &&
-				IsTranslucentEffect(wall->Sprite, wall->RenderStyle, wall->alpha, wall->shade);
-			// This new draw-list route is only for effect sprites; texture-alpha
-			// walls can also enter it with alpha == 1 and have other scene owners.
+			const bool translucentMapWall = includeMapWalls && wall != nullptr && wall->texture != nullptr &&
+				wall->Sprite == nullptr && wall->seg != nullptr &&
+				wall->type == RENDERWALL_M2S &&
+				(wall->seg->cstat & CSTAT_WALL_TRANSLUCENT) != 0 &&
+				wall->alpha > 0.0f && wall->alpha < 0.999f &&
+				wall->RenderStyle.BlendOp == STYLEOP_Add &&
+				wall->RenderStyle.SrcAlpha == STYLEALPHA_Src &&
+				wall->RenderStyle.DestAlpha == STYLEALPHA_InvSrc &&
+				wall->RenderStyle.Flags == 0;
+			const bool translucentEffect = translucentMapWall || (wall != nullptr && wall->texture != nullptr &&
+				IsTranslucentEffect(wall->Sprite, wall->RenderStyle, wall->alpha, wall->shade));
+			// Texture-alpha walls can also enter GLDL_TRANSLUCENT with alpha == 1.
 			if (drawListType == GLDL_TRANSLUCENT && !translucentEffect) continue;
 			if (wall == nullptr || (!IsOpaqueSurface(*wall) && !translucentEffect))
 			{
@@ -1532,6 +1540,9 @@ namespace
 			uint32_t extraFlags = wall->Sprite != nullptr ? MaterialFlag_Sprite : MaterialFlag_None;
 			// A captured wall sprite can outlive the view that passed its back-face test.
 			if (wall->Sprite != nullptr && (wall->Sprite->cstat & CSTAT_SPRITE_ONE_SIDE))
+				extraFlags |= MaterialFlag_OneWay;
+			else if (wall->Sprite == nullptr && wall->seg != nullptr &&
+				(wall->type == RENDERWALL_M2S || (wall->seg->cstat & CSTAT_WALL_1WAY) != 0))
 				extraFlags |= MaterialFlag_OneWay;
 			if (translucentEffect) extraFlags |= MaterialFlag_TranslucentEffect;
 			if (wall->Sprite != nullptr || DrawListUsesAlphaClip(drawListType))
@@ -7194,11 +7205,11 @@ bool CaptureDynamicScene(HWDrawInfo& di, SceneView& outView, DynamicVoxelCapture
 
 	{
 		ScopedDynamicCaptureTimer timer(gDynamicCapturePerfStats.wallsMs);
-		CaptureWalls(di, di.drawlists[GLDL_MASKEDWALLSS], GLDL_MASKEDWALLSS, outView.opaqueWalls, outView.stats, outView);
-		CaptureWalls(di, di.drawlists[GLDL_MASKEDWALLSD], GLDL_MASKEDWALLSD, outView.opaqueWalls, outView.stats, outView);
-		CaptureWalls(di, di.drawlists[GLDL_MASKEDWALLSV], GLDL_MASKEDWALLSV, outView.opaqueWalls, outView.stats, outView);
-		CaptureWalls(di, di.drawlists[GLDL_MASKEDWALLSH], GLDL_MASKEDWALLSH, outView.opaqueWalls, outView.stats, outView);
-		CaptureWalls(di, di.drawlists[GLDL_TRANSLUCENT], GLDL_TRANSLUCENT, outView.opaqueWalls, outView.stats, outView);
+		CaptureWalls(di, di.drawlists[GLDL_MASKEDWALLSS], GLDL_MASKEDWALLSS, outView.opaqueWalls, outView.stats, outView, false);
+		CaptureWalls(di, di.drawlists[GLDL_MASKEDWALLSD], GLDL_MASKEDWALLSD, outView.opaqueWalls, outView.stats, outView, false);
+		CaptureWalls(di, di.drawlists[GLDL_MASKEDWALLSV], GLDL_MASKEDWALLSV, outView.opaqueWalls, outView.stats, outView, false);
+		CaptureWalls(di, di.drawlists[GLDL_MASKEDWALLSH], GLDL_MASKEDWALLSH, outView.opaqueWalls, outView.stats, outView, false);
+		CaptureWalls(di, di.drawlists[GLDL_TRANSLUCENT], GLDL_TRANSLUCENT, outView.opaqueWalls, outView.stats, outView, false);
 	}
 	{
 		ScopedDynamicCaptureTimer timer(gDynamicCapturePerfStats.flatsMs);

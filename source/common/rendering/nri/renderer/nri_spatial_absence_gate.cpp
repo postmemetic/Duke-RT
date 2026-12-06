@@ -3427,7 +3427,8 @@ uint32_t ApplyNRISpatialAbsenceRayQueryCandidateFlags(
 				NRI_TLAS_MASK_UNGATED_MAIN |
 				NRI_TLAS_MASK_SHADOW |
 				NRI_TLAS_MASK_GI |
-				NRI_TLAS_MASK_REFLECTION);
+				NRI_TLAS_MASK_REFLECTION |
+				NRI_TLAS_MASK_TRANSLUCENT_EFFECT);
 			tlasInstances[instanceIndex].mask = (uint8_t)(tlasInstances[instanceIndex].mask & ~kCulledRayMasks);
 			markedInstanceCount++;
 			continue;

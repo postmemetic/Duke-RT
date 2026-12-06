@@ -10,6 +10,8 @@
 
 namespace
 {
+constexpr uint32_t kStaticFilterTranslucentEffectBit = 1u << 31u;
+
 uint32_t MaterialPolicy(const nri_scene::MaterialData& material)
 {
 	uint32_t mask = NRIFilterCandidatePolicy_None;
@@ -19,6 +21,8 @@ uint32_t MaterialPolicy(const nri_scene::MaterialData& material)
 		mask |= NRIFilterCandidatePolicy_NoShadow;
 	if ((material.flags & (nri_scene::MaterialFlag_AlphaClip | nri_scene::MaterialFlag_TranslucentEffect)) != 0u || material.alpha < 0.999f)
 		mask |= NRIFilterCandidatePolicy_Alpha;
+	if ((material.flags & nri_scene::MaterialFlag_TranslucentEffect) != 0u)
+		mask |= kStaticFilterTranslucentEffectBit;
 	return mask;
 }
 
@@ -123,6 +127,7 @@ struct RawStaticFilterClassification
 {
 	bool requiresCandidate = false;
 	bool pureChunkProvenance = false;
+	bool hasTranslucentEffect = false;
 };
 
 // Deliberately independent of MaterialPolicy and cached classification.
@@ -132,6 +137,7 @@ RawStaticFilterClassification ClassifyRawStaticChunk(const StaticMapSceneCache& 
 {
 	const uint32_t intrinsicPolicyMask = enabledPolicyMask & ~NRIFilterCandidatePolicy_Visibility;
 	bool hasIntrinsicCandidate = false;
+	bool hasTranslucentEffect = false;
 	bool pureChunkProvenance = instance.visibilityChunk == UINT32_MAX || instance.visibilityChunk == instance.metadata0;
 	for (uint32_t local = 0; local < count; ++local)
 	{
@@ -144,9 +150,13 @@ RawStaticFilterClassification ClassifyRawStaticChunk(const StaticMapSceneCache& 
 			if (countWork) ++invalidMaterials;
 			continue;
 		}
+		const auto& material = scene.gpuMaterials[primitive.materialIndex];
+		if ((material.flags & nri_scene::MaterialFlag_TranslucentEffect) != 0u)
+		{
+			hasTranslucentEffect = true;
+		}
 		if (!hasIntrinsicCandidate)
 		{
-			const auto& material = scene.gpuMaterials[primitive.materialIndex];
 			if (((intrinsicPolicyMask & NRIFilterCandidatePolicy_ReflectionOnly) != 0u &&
 					(primitive.flags & nri_scene::PrimitiveFlag_ReflectionOnly) != 0u) ||
 				((intrinsicPolicyMask & NRIFilterCandidatePolicy_OneWay) != 0u &&
@@ -154,7 +164,7 @@ RawStaticFilterClassification ClassifyRawStaticChunk(const StaticMapSceneCache& 
 				((intrinsicPolicyMask & NRIFilterCandidatePolicy_NoShadow) != 0u &&
 					(material.lightingFlags & nri_scene::MaterialLightingFlag_NoShadowCast) != 0u) ||
 				((intrinsicPolicyMask & NRIFilterCandidatePolicy_Alpha) != 0u &&
-					((material.flags & nri_scene::MaterialFlag_AlphaClip) != 0u || material.alpha < 0.999f)))
+					((material.flags & (nri_scene::MaterialFlag_AlphaClip | nri_scene::MaterialFlag_TranslucentEffect)) != 0u || material.alpha < 0.999f)))
 			{
 				hasIntrinsicCandidate = true;
 			}
@@ -163,6 +173,7 @@ RawStaticFilterClassification ClassifyRawStaticChunk(const StaticMapSceneCache& 
 	RawStaticFilterClassification result;
 	result.pureChunkProvenance = pureChunkProvenance;
 	result.requiresCandidate = hasIntrinsicCandidate || (hiddenDetermines && !pureChunkProvenance);
+	result.hasTranslucentEffect = hasTranslucentEffect;
 	return result;
 }
 }
@@ -318,7 +329,7 @@ void ApplyNRIStaticFilterCandidateFlags(StaticMapSceneCache& scene,
 	{
 		outPureChunkProvenance->assign(instances.size(), 0u);
 	}
-	if (!options.queryEnabled || instances.size() != sceneInstances.size()) return;
+	if (instances.size() != sceneInstances.size()) return;
 	auto& cache = scene.filterCandidateCache;
 	for (size_t index = 0; index < sceneInstances.size(); ++index)
 	{
@@ -334,12 +345,14 @@ void ApplyNRIStaticFilterCandidateFlags(StaticMapSceneCache& scene,
 		const uint32_t word = instance.metadata0 >> 5u;
 		const bool visible = word < visibleChunkWords.size() &&
 			(visibleChunkWords[word] & (1u << (instance.metadata0 & 31u))) != 0u;
-		const bool hiddenDetermines = (options.enabledPolicyMask & NRIFilterCandidatePolicy_Visibility) != 0u &&
+		const bool hiddenDetermines = options.queryEnabled &&
+			(options.enabledPolicyMask & NRIFilterCandidatePolicy_Visibility) != 0u &&
 			options.visibleChunkGate && !visible;
 		if (audit.enabled && hiddenDetermines) ++audit.hiddenDetermined;
 		const uint32_t intrinsicPolicyMask = options.enabledPolicyMask & ~NRIFilterCandidatePolicy_Visibility;
 		bool requiresCandidate = false;
 		bool pureChunkProvenance = false;
+		bool hasTranslucentEffect = false;
 		bool usedCacheHit = false, usedCacheBuild = false;
 		uint32_t intrinsic = 0;
 		bool hit = false;
@@ -348,6 +361,7 @@ void ApplyNRIStaticFilterCandidateFlags(StaticMapSceneCache& scene,
 		{
 			requiresCandidate = (intrinsic & intrinsicPolicyMask) != 0u ||
 				(hiddenDetermines && !pureChunkProvenance);
+			hasTranslucentEffect = (intrinsic & kStaticFilterTranslucentEffectBit) != 0u;
 			usedCacheHit = hit;
 			usedCacheBuild = !hit;
 			if (audit.enabled) { if (hit) ++audit.hits; else ++audit.builds; }
@@ -359,6 +373,7 @@ void ApplyNRIStaticFilterCandidateFlags(StaticMapSceneCache& scene,
 				hiddenDetermines, audit.primitiveRows, audit.invalidMaterials, audit.enabled);
 			requiresCandidate = raw.requiresCandidate;
 			pureChunkProvenance = raw.pureChunkProvenance;
+			hasTranslucentEffect = raw.hasTranslucentEffect;
 		}
 		if (options.validate)
 		{
@@ -372,7 +387,9 @@ void ApplyNRIStaticFilterCandidateFlags(StaticMapSceneCache& scene,
 				if (usedCacheHit) PerfAuditAdd(PerfAuditMetric::StaticFilterCacheHitValidationChecks);
 				if (usedCacheBuild) PerfAuditAdd(PerfAuditMetric::StaticFilterCacheBuildValidationChecks);
 			}
-			if (reference.requiresCandidate != requiresCandidate || reference.pureChunkProvenance != pureChunkProvenance)
+			if (reference.requiresCandidate != requiresCandidate ||
+				reference.pureChunkProvenance != pureChunkProvenance ||
+				reference.hasTranslucentEffect != hasTranslucentEffect)
 			{
 				++audit.mismatches;
 				if (!cache.IsQuarantined())
@@ -384,9 +401,10 @@ void ApplyNRIStaticFilterCandidateFlags(StaticMapSceneCache& scene,
 				cache.Quarantine();
 				requiresCandidate = reference.requiresCandidate;
 				pureChunkProvenance = reference.pureChunkProvenance;
+				hasTranslucentEffect = reference.hasTranslucentEffect;
 			}
 		}
-		if (outPureChunkProvenance != nullptr && pureChunkProvenance)
+		if (options.queryEnabled && outPureChunkProvenance != nullptr && pureChunkProvenance)
 		{
 			(*outPureChunkProvenance)[index] = 1u;
 		}
@@ -394,7 +412,11 @@ void ApplyNRIStaticFilterCandidateFlags(StaticMapSceneCache& scene,
 		{
 			instances[index].mask = (uint8_t)(instances[index].mask & ~(uint8_t)NRI_TLAS_MASK_MAIN);
 		}
-		if (requiresCandidate)
+		if ((instances[index].mask & NRI_TLAS_MASK_MAIN) != 0u && hasTranslucentEffect)
+		{
+			instances[index].mask = (uint8_t)(instances[index].mask | NRI_TLAS_MASK_TRANSLUCENT_EFFECT);
+		}
+		if (options.queryEnabled && requiresCandidate)
 		{
 			if (audit.enabled) ++audit.forced;
 			instances[index].flags = (nri::TopLevelInstanceBits)((uint32_t)instances[index].flags |

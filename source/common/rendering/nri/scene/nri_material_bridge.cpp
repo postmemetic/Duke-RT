@@ -35,8 +35,13 @@ namespace
 		MaterialClass_SpecularSpecial = 3,
 	};
 
-	float ComputeLightLevel(const MaterialRef&)
+	float ComputeLightLevel(const MaterialRef& materialRef)
 	{
+		if ((materialRef.flags & MaterialFlag_TranslucentEffect) != 0 &&
+			(materialRef.flags & MaterialFlag_Sprite) == 0)
+		{
+			return ComputeBuildLightLevel(materialRef.shade, materialRef.palette);
+		}
 		return 1.0f;
 	}
 

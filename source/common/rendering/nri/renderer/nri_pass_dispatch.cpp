@@ -995,6 +995,8 @@ bool NRIPassDispatcher::DispatchComposition(NRIPassDispatchContext& context, NRI
 	if (hasTranslucentEffects)
 	{
 		constants.SceneInstanceCount = context.mSceneStats.sceneInstanceCount;
+		constants.StaticPrimitiveCount = context.mSceneStats.staticPrimitiveCount;
+		constants.StaticMaterialCount = context.mSceneStats.staticMaterialCount;
 		constants.DynamicPrimitiveCount = context.mSceneStats.dynamicPrimitiveCount;
 		constants.DynamicMaterialCount = context.mSceneStats.dynamicMaterialCount;
 	}
@@ -1019,7 +1021,8 @@ bool NRIPassDispatcher::DispatchComposition(NRIPassDispatchContext& context, NRI
 		(context.mFrame.resetHistory ? NRI_FLAG_RESET_HISTORY : 0u) |
 		(context.mUseSplitShadowDenoiser ? NRI_FLAG_SPLIT_SHADOW_DENOISER : 0u) |
 		(context.mDirectionalLightState.enabled ? NRI_FLAG_DIRECTIONAL_LIGHT : 0u) |
-		(context.mDirectionalLightState.enabled && context.mDirectionalLightState.shadow ? NRI_FLAG_DIRECTIONAL_LIGHT_SHADOW : 0u);
+		(context.mDirectionalLightState.enabled && context.mDirectionalLightState.shadow ? NRI_FLAG_DIRECTIONAL_LIGHT_SHADOW : 0u) |
+		(nri_ptvisiblechunkgate ? NRI_FLAG_GATE_PRIMARY_VISIBLE_CHUNKS : 0u);
 	constants.DebugMode = GetEffectivePtDebugMode();
 	constants.BootstrapMode = nri_ptbootstrap ? GetBootstrapMode() : 0u;
 	constants.BounceCounts = PackTraceBounceCounts(0u, 0u, context.mDirectionalLightState.color);
