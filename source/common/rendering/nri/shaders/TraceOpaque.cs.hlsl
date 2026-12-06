@@ -1404,8 +1404,11 @@ float3 TraceIndirectDiffuse(HitData surfaceHit, float3 surfaceAlbedo, uint2 pixe
 		{
 			const float3 bounceLightDir = SampleSunDirection(normalize(gTraceConstants.LightDirection), pixelPos + uint2(bounce + 1u, bounce * 3u + 1u), frameIndex + bounce + 1u);
 			const float3 bounceDirectionalNormal = ResolveLightFacingShadingNormal(bounceMaterial, bounceShadingNormal, bounceLightDir);
-			const float bounceShadow = (bounceReceivesShadow && UseDirectionalPlaceholderShadow()) ? ComputeSunShadow(bounceHit.position, bounceDirectionalNormal, bounceLightDir) : 1.0;
-			indirectRadiance += throughput * bounceDiffuseColor * EvaluateSunDiffuseLighting(bounceDirectionalNormal, bounceLightDir, bounceShadow) * GetDirectionalPlaceholderColor();
+			if (dot(bounceDirectionalNormal, bounceLightDir) > 0.0)
+			{
+				const float bounceShadow = (bounceReceivesShadow && UseDirectionalPlaceholderShadow()) ? ComputeSunShadow(bounceHit.position, bounceDirectionalNormal, bounceLightDir) : 1.0;
+				indirectRadiance += throughput * bounceDiffuseColor * EvaluateSunDiffuseLighting(bounceDirectionalNormal, bounceLightDir, bounceShadow) * GetDirectionalPlaceholderColor();
+			}
 		}
 		throughput *= bounceDiffuseColor * 0.65;
 		if (max(throughput.r, max(throughput.g, throughput.b)) < 0.01)
@@ -1574,10 +1577,13 @@ float3 TraceIndirectSpecular(
 		{
 			const float3 bounceLightDir = SampleSunDirection(normalize(gTraceConstants.LightDirection), pixelPos + uint2(bounce * 5u + 1u, bounce * 7u + 3u), frameIndex + bounce + 1u);
 			const float3 bounceDirectionalNormal = ResolveLightFacingShadingNormal(bounceMaterial, bounceShadingNormal, bounceLightDir);
-			const float bounceShadow = (bounceReceivesShadow && UseDirectionalPlaceholderShadow()) ? ComputeSunShadow(bounceHit.position, bounceDirectionalNormal, bounceLightDir) : 1.0;
-			indirectRadiance += throughput * (
-				(bounceDiffuseColor * EvaluateSunDiffuseLighting(bounceDirectionalNormal, bounceLightDir, bounceShadow) +
-				EvaluateSunSpecular(bounceAlbedo.rgb, bounceMetalness, bounceDirectionalNormal, bounceViewDir, bounceLightDir, bounceShadow)) * GetDirectionalPlaceholderColor());
+			if (dot(bounceDirectionalNormal, bounceLightDir) > 0.0)
+			{
+				const float bounceShadow = (bounceReceivesShadow && UseDirectionalPlaceholderShadow()) ? ComputeSunShadow(bounceHit.position, bounceDirectionalNormal, bounceLightDir) : 1.0;
+				indirectRadiance += throughput * (
+					(bounceDiffuseColor * EvaluateSunDiffuseLighting(bounceDirectionalNormal, bounceLightDir, bounceShadow) +
+					EvaluateSunSpecular(bounceAlbedo.rgb, bounceMetalness, bounceDirectionalNormal, bounceViewDir, bounceLightDir, bounceShadow)) * GetDirectionalPlaceholderColor());
+			}
 		}
 
 		throughput *= GetSurfaceSpecularColor(bounceAlbedo.rgb, bounceMetalness) * (0.9 - bounceRoughness * 0.35);
@@ -2113,28 +2119,53 @@ void main(uint3 dispatchThreadId : SV_DispatchThreadID)
 					indirectSpecularSelected = !indirectDiffuseSelected;
 				}
 				const float3 centerLightDir = normalize(gTraceConstants.LightDirection);
-				const float3 shadowSampleDir = directSceneTrace ? centerLightDir : SampleSunDirection(centerLightDir, pixelPos, gTraceConstants.FrameIndex);
-				const float3 shadowShadingNormal = ResolveLightFacingShadingNormal(material, shadingNormal, shadowSampleDir);
-				const float3 shadowBiasNormal = fluidSurface.active != 0u ?
-					FluidFaceCarrierNormalToDirection(fluidSurface.carrierNormal, shadowSampleDir) : shadowShadingNormal;
 				const float3 directionalShadingNormal = ResolveLightFacingShadingNormal(material, shadingNormal, centerLightDir);
+				const bool sunFrontFacing = !plainMirrorMaterial && dot(directionalShadingNormal, centerLightDir) > 0.0;
+				const bool needsShadowPenumbra =
+					UseSplitShadowDenoiser() ||
+					gTraceConstants.DebugMode == 21u ||
+					gTraceConstants.DebugMode == 22u ||
+					spatialProbeTargetPixel;
 				float shadowHitDistance = 0.0;
-				if (useDirectionalLight && useDirectionalShadow && !directSceneTrace)
+				float shadow = 0.0;
+				if (useDirectionalLight)
 				{
-					TraceShaderStatAdd(TRACE_STAT_DIRECTIONAL_SHADOW_TESTS, 1u);
-				}
-				const float shadow = useDirectionalLight ? ((directSceneTrace || !useDirectionalShadow) ? 1.0 : ComputeSunShadow(hit.position, shadowBiasNormal, shadowSampleDir, shadowHitDistance, spatialProbeTargetPixel)) : 0.0;
-				if (useDirectionalLight && useDirectionalShadow && !directSceneTrace)
-				{
-					shadowPenumbra = SIGMA_FrontEnd_PackPenumbra(shadowHitDistance, GetDirectionalPlaceholderTanAngularSize());
+					if (directSceneTrace || !useDirectionalShadow)
+					{
+						shadow = 1.0;
+					}
+					else if (!sunFrontFacing && !needsShadowPenumbra)
+					{
+						shadow = 0.0;
+					}
+					else
+					{
+						const float3 shadowSampleDir = SampleSunDirection(centerLightDir, pixelPos, gTraceConstants.FrameIndex);
+						const float3 shadowShadingNormal = ResolveLightFacingShadingNormal(material, shadingNormal, shadowSampleDir);
+						const float3 shadowBiasNormal = fluidSurface.active != 0u ?
+							FluidFaceCarrierNormalToDirection(fluidSurface.carrierNormal, shadowSampleDir) : shadowShadingNormal;
+						TraceShaderStatAdd(TRACE_STAT_DIRECTIONAL_SHADOW_TESTS, 1u);
+						if (needsShadowPenumbra)
+						{
+							shadow = ComputeSunShadow(hit.position, shadowBiasNormal, shadowSampleDir, shadowHitDistance, spatialProbeTargetPixel);
+							shadowPenumbra = SIGMA_FrontEnd_PackPenumbra(shadowHitDistance, GetDirectionalPlaceholderTanAngularSize());
+						}
+						else
+						{
+							shadow = ComputeSunShadow(hit.position, shadowBiasNormal, shadowSampleDir);
+						}
+					}
 				}
 				if (!plainMirrorMaterial)
 				{
 					sectorSourceLighting = EvaluateSectorLightingSource(material, shadingNormal);
 					sectorAmbientLighting = EvaluateSectorLighting(material, shadingNormal, diffuseAlbedo);
 					ambientDirectLighting = EvaluateAmbientSurface(albedo.rgb, diffuseAlbedo, metalness) + sectorAmbientLighting;
-					sunTransportDiffuse = useDirectionalLight ? EvaluateDirectSunDiffuse(diffuseAlbedo, directionalShadingNormal, centerLightDir) * directionalLightColor : 0.0;
-					sunTransportSpecular = useDirectionalLight ? EvaluateSunSpecular(albedo.rgb, metalness, directionalShadingNormal, viewDir, centerLightDir, 1.0) * directionalLightColor : 0.0;
+					if (useDirectionalLight && (sunFrontFacing || needsShadowPenumbra))
+					{
+						sunTransportDiffuse = EvaluateDirectSunDiffuse(diffuseAlbedo, directionalShadingNormal, centerLightDir) * directionalLightColor;
+						sunTransportSpecular = EvaluateSunSpecular(albedo.rgb, metalness, directionalShadingNormal, viewDir, centerLightDir, 1.0) * directionalLightColor;
+					}
 				}
 
 				const RuntimeLightTileHeaderData runtimeLightTile = GetRuntimeLightTileHeader(pixelPos);
