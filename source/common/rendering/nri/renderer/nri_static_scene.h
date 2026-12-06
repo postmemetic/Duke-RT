@@ -186,6 +186,7 @@ struct StaticMapSceneCache
 	uint64_t buildSerial = 0;
 	uint64_t materialGeneration = 0;
 	uint64_t geometryGeneration = 0;
+	uint64_t geometryRangesGeneration = 0;
 	uint64_t contentBuildSerial = 0;
 	uint64_t lightBindingGeneration = 0;
 	uint64_t sectorColorMaterialSignature = 0;

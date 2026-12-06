@@ -687,20 +687,21 @@ uint64_t SceneLightSystem::BuildEmissiveSamplingPayloadHash(const EmissiveSampli
 		}
 	}
 	const auto geometryIdentity = [&](NRIEmissiveGeometryDomain domain,
-		const nri_scene::GeometryData* geometry, uint64_t identity)
+		const nri_scene::GeometryData* geometry, uint64_t identity, uint64_t rangesIdentity = 0)
 	{
 		// Nonemissive actor capture cannot affect this distribution. Conservative
 		// producer stamps must not force static sampling uploads for that domain.
 		return contributing[(size_t)domain] || !(bool)nri_ptemissivecache ?
 			mEmissiveGeometryCache.ResolveIdentity(domain, geometry,
-				(bool)nri_ptemissivecache ? identity : 0, (bool)nri_ptemissivecachevalidate) : 0ull;
+				(bool)nri_ptemissivecache ? identity : 0, (bool)nri_ptemissivecachevalidate,
+				(bool)nri_ptemissivecache ? rangesIdentity : 0) : 0ull;
 	};
 	uint64_t hash = 1469598103934665603ull;
 	// Lookup policy changes the uploaded order/header even when scene content is
 	// unchanged. Include it in shared and frame-slot payload reuse identity.
 	hash = nri_scene::HashCombine64(hash, ResolveNRIEmissiveResponseLookupMode((int)nri_ptemissiveresponselookup));
 	hash = nri_scene::HashCombine64(hash, geometryIdentity(NRIEmissiveGeometryDomain::Static,
-		context.staticGeometry, context.staticGeometryIdentity));
+		context.staticGeometry, context.staticGeometryIdentity, context.staticGeometryRangesIdentity));
 	hash = nri_scene::HashCombine64(hash, geometryIdentity(NRIEmissiveGeometryDomain::Captured,
 		context.capturedGeometry, context.capturedGeometryIdentity));
 	hash = nri_scene::HashCombine64(hash, geometryIdentity(NRIEmissiveGeometryDomain::RuntimeMutation,

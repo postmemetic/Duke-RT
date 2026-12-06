@@ -220,7 +220,8 @@ uint64_t NRIEmissiveGeometryCache::ResolveSnapshot(DomainState& state,
 }
 
 uint64_t NRIEmissiveGeometryCache::ResolveIdentity(NRIEmissiveGeometryDomain domain,
-	const nri_scene::GeometryData* geometry, uint64_t producerIdentity, bool validate)
+	const nri_scene::GeometryData* geometry, uint64_t producerIdentity, bool validate,
+	uint64_t producerRangesIdentity)
 {
 	const auto start = mCollectTiming ? Clock::now() : Clock::time_point{};
 	const double previousHashMs = mStats.validationHashMs;
@@ -269,7 +270,17 @@ uint64_t NRIEmissiveGeometryCache::ResolveIdentity(NRIEmissiveGeometryDomain dom
 	state.identity = identity;
 	if (!useSnapshot || state.quarantined)
 	{
-		state.rangesIdentity = identity;
+		if (producerRangesIdentity != 0 && producerIdentity != 0 && !state.quarantined)
+		{
+			uint64_t rangesId = nri_scene::HashCombine64(0x454d495352414e47ull, producerRangesIdentity);
+			rangesId = nri_scene::HashCombine64(rangesId, geometry != nullptr ? geometry->primitives.size() : 0);
+			rangesId = nri_scene::HashCombine64(rangesId, geometry != nullptr ? 1u : 0u);
+			state.rangesIdentity = rangesId;
+		}
+		else
+		{
+			state.rangesIdentity = identity;
+		}
 		state.primitiveIdentity = identity;
 	}
 	if (mCollectTiming) mStats.identityMs += ElapsedMs(start) - (mStats.validationHashMs - previousHashMs);

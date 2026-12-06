@@ -86,7 +86,8 @@ public:
 	void Reset();
 	void BeginUpdate(bool collectTiming);
 	uint64_t ResolveIdentity(NRIEmissiveGeometryDomain domain,
-		const nri_scene::GeometryData* geometry, uint64_t producerIdentity, bool validate);
+		const nri_scene::GeometryData* geometry, uint64_t producerIdentity, bool validate,
+		uint64_t producerRangesIdentity = 0);
 	const std::vector<NRIEmissiveMaterialPrimitiveRange>& Ranges(
 		NRIEmissiveGeometryDomain domain, const nri_scene::GeometryData* geometry);
 	const NRIEmissivePrimitiveGeometry& Primitive(NRIEmissiveGeometryDomain domain,

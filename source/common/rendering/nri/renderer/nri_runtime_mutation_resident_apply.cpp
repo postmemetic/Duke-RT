@@ -1116,6 +1116,10 @@ bool NRIRenderer::TryApplyRuntimeMutationChunkToResidentScene(
 				mStaticMapChunkAtlas.primitiveCount > mStaticMapScene.geometry.primitives.size())
 			{
 				++mStaticMapScene.geometryGeneration;
+				if (mStaticMapChunkAtlas.primitiveCount > mStaticMapScene.geometry.primitives.size())
+				{
+					++mStaticMapScene.geometryRangesGeneration;
+				}
 			}
 			mStaticMapScene.geometry.vertices.resize(std::max<size_t>(mStaticMapScene.geometry.vertices.size(), mStaticMapChunkAtlas.vertexCount));
 			mStaticMapScene.geometry.indices.resize(std::max<size_t>(mStaticMapScene.geometry.indices.size(), mStaticMapChunkAtlas.indexCount));
@@ -1140,7 +1144,13 @@ bool NRIRenderer::TryApplyRuntimeMutationChunkToResidentScene(
 					mStaticMapScene.geometry,
 					{ nextAtlasChunk.vertexOffset, nextAtlasChunk.vertexCount, nextAtlasChunk.primitiveOffset, nextAtlasChunk.primitiveCount, nextAtlasChunk.materialOffset },
 					!preserveResidentPrimitiveSlice))
+				{
 					++mStaticMapScene.geometryGeneration;
+					if (!preserveResidentPrimitiveSlice)
+					{
+						++mStaticMapScene.geometryRangesGeneration;
+					}
+				}
 				ScopedPtPerfTimer detailPerfTimer(mLastPerfShellTraceStats.runtimeMutationResidentApplyVertexIndexCopyMs);
 				if (preserveResidentIndexSlice)
 				{

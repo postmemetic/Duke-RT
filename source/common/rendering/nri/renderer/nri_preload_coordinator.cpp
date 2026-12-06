@@ -597,6 +597,8 @@ NRIPreloadCoordinator::StepResult NRIPreloadCoordinator::PreloadResidentSceneRes
 	emissiveSamplingContext.staticGeometry = &renderer.mStaticMapScene.geometry;
 	emissiveSamplingContext.staticGeometryIdentity = nri_scene::HashCombine64(
 		renderer.mStaticMapScene.contentBuildSerial, renderer.mStaticMapScene.geometryGeneration);
+	emissiveSamplingContext.staticGeometryRangesIdentity = nri_scene::HashCombine64(
+		renderer.mStaticMapScene.contentBuildSerial, renderer.mStaticMapScene.geometryRangesGeneration);
 	const NRIPersistentVoxelOverlayStats persistentVoxelStats = renderer.mPersistentVoxels.BuildOverlayStats();
 	auto deferStandaloneEmissiveTlas = [&](const char* reason) -> StepResult
 	{

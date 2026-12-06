@@ -2542,6 +2542,8 @@ bool NRIRenderer::BuildRenderSceneFrame(HWDrawInfo& di, const RenderSceneFrameBu
 	{
 		emissiveSamplingContext.staticGeometryIdentity = nri_scene::HashCombine64(
 			mStaticMapScene.contentBuildSerial, mStaticMapScene.geometryGeneration);
+		emissiveSamplingContext.staticGeometryRangesIdentity = nri_scene::HashCombine64(
+			mStaticMapScene.contentBuildSerial, mStaticMapScene.geometryRangesGeneration);
 	}
 	if (emissiveSamplingContext.capturedGeometry != nullptr)
 		emissiveSamplingContext.capturedGeometryIdentity = NRIEmissiveGeometryCache::PublishTransientIdentity();
