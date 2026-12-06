@@ -1,5 +1,6 @@
 #include "hw_wall_sprite_backing.h"
 
+#include "buildtiles.h"
 #include "gamefuncs.h"
 #include "hw_drawstructs.h"
 #include "texinfo.h"
