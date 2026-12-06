@@ -1333,7 +1333,7 @@ uint16_t GetRenderSpriteFlags2(const spritetype& sprite)
 
 	// A mapper can layer a one-sided use target against separate wall artwork.
 	// Keep the switch's original sidedness when its face points into that art.
-	constexpr double maxGap = 3 * maptoworld;
+	constexpr double maxGap = 2.0; // Nearby layers can be offset in map coordinates.
 	const auto normal = sprite.Angles.Yaw.ToVector();
 	const auto tangent = normal.Rotated90CW();
 	TSectIterator<DCoreActor> sectorActors(sprite.sectp);
@@ -1355,13 +1355,18 @@ uint16_t GetRenderSpriteFlags2(const spritetype& sprite)
 		float switchTop, switchBottom, artTop, artBottom;
 		GetWallSpriteZBounds(sprite, *switchTexture, switchTop, switchBottom);
 		GetWallSpriteZBounds(art, *artTexture, artTop, artBottom);
-		if (switchTop < artTop || switchBottom > artBottom) continue;
+		// Allow a narrow overhang around the artwork, but keep the middle of
+		// even a small switch on the artwork in both dimensions.
+		const double verticalMargin = std::min(maxGap, (switchBottom - switchTop) * 0.5);
+		if (switchTop < artTop - verticalMargin || switchBottom > artBottom + verticalMargin) continue;
 
 		DVector2 switchEnds[2], artEnds[2];
 		GetWallSpritePosition(&sprite, sprite.pos.XY(), switchEnds, true);
 		GetWallSpritePosition(&art, art.pos.XY(), artEnds, true);
 		// The two spans run in opposite directions.
-		if ((switchEnds[0] - artEnds[1]).dot(tangent) >= 0 && (artEnds[0] - switchEnds[1]).dot(tangent) >= 0)
+		const double horizontalMargin = std::min(maxGap, (switchEnds[1] - switchEnds[0]).dot(tangent) * 0.5);
+		if ((switchEnds[0] - artEnds[1]).dot(tangent) >= -horizontalMargin &&
+			(artEnds[0] - switchEnds[1]).dot(tangent) >= -horizontalMargin)
 			return sprite.cstat2 | CSTAT2_SPRITE_NOMODEL;
 	}
 	return sprite.cstat2;

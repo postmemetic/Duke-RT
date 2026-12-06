@@ -1328,30 +1328,6 @@ namespace
 		return true;
 	}
 
-	void NudgeSpriteFlatSurface(const HWFlat& flat, SurfaceRef& surface)
-	{
-		if (flat.Sprite == nullptr || surface.vertices.empty())
-		{
-			return;
-		}
-
-		float normal[3] = {};
-		if (!TryComputeSurfaceNormal(surface, normal))
-		{
-			return;
-		}
-
-		for (CapturedVertex& vertex : surface.vertices)
-		{
-			vertex.position[0] += normal[0] * kAttachedWallSpriteDepthNudge;
-			vertex.position[1] += normal[1] * kAttachedWallSpriteDepthNudge;
-			vertex.position[2] += normal[2] * kAttachedWallSpriteDepthNudge;
-			vertex.prevPosition[0] += normal[0] * kAttachedWallSpriteDepthNudge;
-			vertex.prevPosition[1] += normal[1] * kAttachedWallSpriteDepthNudge;
-			vertex.prevPosition[2] += normal[2] * kAttachedWallSpriteDepthNudge;
-		}
-	}
-
 	bool IsEffectivelyOpaque(const FRenderStyle& style, float alpha)
 	{
 		return alpha >= 0.999f &&
@@ -1643,6 +1619,46 @@ namespace
 			}
 
 			outFlats.push_back(std::move(surface));
+		}
+	}
+
+	void NudgeSpriteFlatSurface(const HWFlat& flat, SurfaceRef& surface)
+	{
+		if (flat.Sprite == nullptr || surface.vertices.empty())
+		{
+			return;
+		}
+
+		float normal[3] = {};
+		if (!TryComputeSurfaceNormal(surface, normal))
+		{
+			return;
+		}
+
+		// HWFlat emits the same upward winding for both faces. Bias a ceiling
+		// sprite toward the room just as the raster path biases its depth.
+		float nudge = kAttachedWallSpriteDepthNudge;
+		if (flat.plane == plane_ceiling)
+		{
+			// The static ceiling may already be displaced into the room. Carry
+			// coplanar artwork with that surface before adding its own depth bias.
+			if (nri_ptceilingnudge && !IsSkyFlat(flat) && !IsPortalSourceFlat(flat) &&
+				std::all_of(surface.vertices.begin(), surface.vertices.end(), [&](const CapturedVertex& v)
+				{
+					const double ceilingZ = getceilzofslopeptr(flat.sec, v.position[0], -v.position[2]);
+					return std::abs(v.position[1] + ceilingZ) <= zmaptoworld;
+				}))
+				nudge += (float)nri_ptceilingnudgedistance;
+			nudge = -nudge;
+		}
+		for (CapturedVertex& vertex : surface.vertices)
+		{
+			vertex.position[0] += normal[0] * nudge;
+			vertex.position[1] += normal[1] * nudge;
+			vertex.position[2] += normal[2] * nudge;
+			vertex.prevPosition[0] += normal[0] * nudge;
+			vertex.prevPosition[1] += normal[1] * nudge;
+			vertex.prevPosition[2] += normal[2] * nudge;
 		}
 	}
 
