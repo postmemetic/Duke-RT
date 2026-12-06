@@ -1381,37 +1381,67 @@ float3 TraceIndirectDiffuse(HitData surfaceHit, float3 surfaceAlbedo, uint2 pixe
 		const float3 bounceViewDir = normalize(-tracedDirection);
 		const float3 bounceShadingNormal = ResolveViewFacingShadingNormal(bounceMaterial, bounceHit.normal, bounceViewDir);
 		indirectRadiance += throughput * EvaluateSectorLighting(bounceMaterial, bounceShadingNormal, bounceDiffuseColor);
-		float3 bounceEmissiveDiffuse = 0.0;
-		float3 bounceEmissiveSpecular = 0.0;
-		bool bounceEmissiveOccluded = false;
-		EvaluateSampledEmissiveLighting(
-			bounceHit.position,
-			bounceMaterial,
-			bounceShadingNormal,
-			bounceShadingNormal,
-			bounceViewDir,
-			bounceAlbedo.rgb,
-			bounceMetalness,
-			rngState,
-			bounceReceivesShadow,
-			false,
-			bounceEmissiveDiffuse,
-			bounceEmissiveSpecular,
-			bounceEmissiveOccluded);
-		indirectRadiance += throughput * (bounceEmissiveDiffuse + bounceEmissiveSpecular);
 
+		float3 bounceLightDir = 0.0;
+		float3 bounceDirectionalNormal = 0.0;
+		bool bounceSunCandidate = false;
 		if (UseDirectionalPlaceholderLight())
 		{
-			const float3 bounceLightDir = SampleSunDirection(normalize(gTraceConstants.LightDirection), pixelPos + uint2(bounce + 1u, bounce * 3u + 1u), frameIndex + bounce + 1u);
-			const float3 bounceDirectionalNormal = ResolveLightFacingShadingNormal(bounceMaterial, bounceShadingNormal, bounceLightDir);
-			if (dot(bounceDirectionalNormal, bounceLightDir) > 0.0)
-			{
-				const float bounceShadow = (bounceReceivesShadow && UseDirectionalPlaceholderShadow()) ? ComputeSunShadow(bounceHit.position, bounceDirectionalNormal, bounceLightDir) : 1.0;
-				indirectRadiance += throughput * bounceDiffuseColor * EvaluateSunDiffuseLighting(bounceDirectionalNormal, bounceLightDir, bounceShadow) * GetDirectionalPlaceholderColor();
-			}
+			bounceLightDir = SampleSunDirection(normalize(gTraceConstants.LightDirection), pixelPos + uint2(bounce + 1u, bounce * 3u + 1u), frameIndex + bounce + 1u);
+			bounceDirectionalNormal = ResolveLightFacingShadingNormal(bounceMaterial, bounceShadingNormal, bounceLightDir);
+			bounceSunCandidate = dot(bounceDirectionalNormal, bounceLightDir) > 0.0;
 		}
+
+		// On secondary bounces (bounce >= 1), probabilistically select either emissive
+		// NEE or directional sun NEE when both are active so each bounce-2 hit fires at
+		// most one visibility ray while preserving unbiased expected radiance.
+		bool evaluateBounceEmissive = true;
+		bool evaluateBounceSun = bounceSunCandidate;
+		float bounceNeeWeight = 1.0;
+		if (bounce >= 1u && bounceSunCandidate)
+		{
+			const bool pickSun = RandomFloat01(rngState) < 0.5;
+			evaluateBounceSun = pickSun;
+			evaluateBounceEmissive = !pickSun;
+			bounceNeeWeight = 2.0;
+		}
+
+		if (evaluateBounceEmissive)
+		{
+			float3 bounceEmissiveDiffuse = 0.0;
+			float3 bounceEmissiveSpecular = 0.0;
+			bool bounceEmissiveOccluded = false;
+			EvaluateSampledEmissiveLighting(
+				bounceHit.position,
+				bounceMaterial,
+				bounceShadingNormal,
+				bounceShadingNormal,
+				bounceViewDir,
+				bounceAlbedo.rgb,
+				bounceMetalness,
+				rngState,
+				bounceReceivesShadow,
+				false,
+				bounceEmissiveDiffuse,
+				bounceEmissiveSpecular,
+				bounceEmissiveOccluded);
+			indirectRadiance += throughput * bounceNeeWeight * (bounceEmissiveDiffuse + bounceEmissiveSpecular);
+		}
+
+		if (evaluateBounceSun)
+		{
+			const float bounceShadow = (bounceReceivesShadow && UseDirectionalPlaceholderShadow()) ? ComputeSunShadow(bounceHit.position, bounceDirectionalNormal, bounceLightDir) : 1.0;
+			indirectRadiance += throughput * bounceNeeWeight * bounceDiffuseColor * EvaluateSunDiffuseLighting(bounceDirectionalNormal, bounceLightDir, bounceShadow) * GetDirectionalPlaceholderColor();
+		}
+
+		if (bounce + 1u >= bounceCount)
+		{
+			break;
+		}
+
 		throughput *= bounceDiffuseColor * 0.65;
-		if (max(throughput.r, max(throughput.g, throughput.b)) < 0.01)
+		const float maxThroughput = max(throughput.r, max(throughput.g, throughput.b));
+		if (maxThroughput < 0.04)
 		{
 			break;
 		}
@@ -1435,7 +1465,16 @@ float3 TraceIndirectDiffuse(HitData surfaceHit, float3 surfaceAlbedo, uint2 pixe
 			cacheContinuationBaseline = indirectRadiance;
 			cacheWritePending = true;
 		}
+		if (!cacheWritePending)
 #endif
+		{
+			const float rrSurvival = clamp(maxThroughput * 1.5, 0.20, 0.85);
+			if (RandomFloat01(rngState) >= rrSurvival)
+			{
+				break;
+			}
+			throughput /= rrSurvival;
+		}
 
 		origin = bounceHit.position + bounceHit.normal * 0.05;
 		direction = SampleCosineHemisphere(bounceHit.normal, rngState);
@@ -1554,40 +1593,65 @@ float3 TraceIndirectSpecular(
 		const float3 bounceViewDir = normalize(-tracedDirection);
 		const float3 bounceShadingNormal = ResolveViewFacingShadingNormal(bounceMaterial, bounceHit.normal, bounceViewDir);
 		indirectRadiance += throughput * EvaluateSectorLighting(bounceMaterial, bounceShadingNormal, bounceDiffuseColor);
-		float3 bounceEmissiveDiffuse = 0.0;
-		float3 bounceEmissiveSpecular = 0.0;
-		bool bounceEmissiveOccluded = false;
-		EvaluateSampledEmissiveLighting(
-			bounceHit.position,
-			bounceMaterial,
-			bounceShadingNormal,
-			bounceShadingNormal,
-			bounceViewDir,
-			bounceAlbedo.rgb,
-			bounceMetalness,
-			rngState,
-			bounceReceivesShadow,
-			false,
-			bounceEmissiveDiffuse,
-			bounceEmissiveSpecular,
-			bounceEmissiveOccluded);
-		indirectRadiance += throughput * (bounceEmissiveDiffuse + bounceEmissiveSpecular);
 
+		float3 bounceLightDir = 0.0;
+		float3 bounceDirectionalNormal = 0.0;
+		bool bounceSunCandidate = false;
 		if (UseDirectionalPlaceholderLight())
 		{
-			const float3 bounceLightDir = SampleSunDirection(normalize(gTraceConstants.LightDirection), pixelPos + uint2(bounce * 5u + 1u, bounce * 7u + 3u), frameIndex + bounce + 1u);
-			const float3 bounceDirectionalNormal = ResolveLightFacingShadingNormal(bounceMaterial, bounceShadingNormal, bounceLightDir);
-			if (dot(bounceDirectionalNormal, bounceLightDir) > 0.0)
-			{
-				const float bounceShadow = (bounceReceivesShadow && UseDirectionalPlaceholderShadow()) ? ComputeSunShadow(bounceHit.position, bounceDirectionalNormal, bounceLightDir) : 1.0;
-				indirectRadiance += throughput * (
-					(bounceDiffuseColor * EvaluateSunDiffuseLighting(bounceDirectionalNormal, bounceLightDir, bounceShadow) +
-					EvaluateSunSpecular(bounceAlbedo.rgb, bounceMetalness, bounceDirectionalNormal, bounceViewDir, bounceLightDir, bounceShadow)) * GetDirectionalPlaceholderColor());
-			}
+			bounceLightDir = SampleSunDirection(normalize(gTraceConstants.LightDirection), pixelPos + uint2(bounce * 5u + 1u, bounce * 7u + 3u), frameIndex + bounce + 1u);
+			bounceDirectionalNormal = ResolveLightFacingShadingNormal(bounceMaterial, bounceShadingNormal, bounceLightDir);
+			bounceSunCandidate = dot(bounceDirectionalNormal, bounceLightDir) > 0.0;
+		}
+
+		bool evaluateBounceEmissive = true;
+		bool evaluateBounceSun = bounceSunCandidate;
+		float bounceNeeWeight = 1.0;
+		if (bounce >= 1u && bounceSunCandidate)
+		{
+			const bool pickSun = RandomFloat01(rngState) < 0.5;
+			evaluateBounceSun = pickSun;
+			evaluateBounceEmissive = !pickSun;
+			bounceNeeWeight = 2.0;
+		}
+
+		if (evaluateBounceEmissive)
+		{
+			float3 bounceEmissiveDiffuse = 0.0;
+			float3 bounceEmissiveSpecular = 0.0;
+			bool bounceEmissiveOccluded = false;
+			EvaluateSampledEmissiveLighting(
+				bounceHit.position,
+				bounceMaterial,
+				bounceShadingNormal,
+				bounceShadingNormal,
+				bounceViewDir,
+				bounceAlbedo.rgb,
+				bounceMetalness,
+				rngState,
+				bounceReceivesShadow,
+				false,
+				bounceEmissiveDiffuse,
+				bounceEmissiveSpecular,
+				bounceEmissiveOccluded);
+			indirectRadiance += throughput * bounceNeeWeight * (bounceEmissiveDiffuse + bounceEmissiveSpecular);
+		}
+
+		if (evaluateBounceSun)
+		{
+			const float bounceShadow = (bounceReceivesShadow && UseDirectionalPlaceholderShadow()) ? ComputeSunShadow(bounceHit.position, bounceDirectionalNormal, bounceLightDir) : 1.0;
+			indirectRadiance += throughput * bounceNeeWeight * (
+				(bounceDiffuseColor * EvaluateSunDiffuseLighting(bounceDirectionalNormal, bounceLightDir, bounceShadow) +
+				EvaluateSunSpecular(bounceAlbedo.rgb, bounceMetalness, bounceDirectionalNormal, bounceViewDir, bounceLightDir, bounceShadow)) * GetDirectionalPlaceholderColor());
+		}
+
+		if (bounce + 1u >= bounceCount || bounceRoughness >= 0.45)
+		{
+			break;
 		}
 
 		throughput *= GetSurfaceSpecularColor(bounceAlbedo.rgb, bounceMetalness) * (0.9 - bounceRoughness * 0.35);
-		if (max(throughput.r, max(throughput.g, throughput.b)) < 0.01)
+		if (max(throughput.r, max(throughput.g, throughput.b)) < 0.05)
 		{
 			break;
 		}
@@ -2340,25 +2404,51 @@ void main(uint3 dispatchThreadId : SV_DispatchThreadID)
 						}
 					}
 #endif
-					if (!useProbabilisticIndirect || indirectDiffuseSelected)
+					const bool diffuseHasEnergy = max(diffuseAlbedo.r, max(diffuseAlbedo.g, diffuseAlbedo.b)) >= 0.01;
+					const bool traceDiffuseLobe = (!useProbabilisticIndirect || indirectDiffuseSelected) && diffuseHasEnergy;
+					if (traceDiffuseLobe)
 					{
 						indirectTransportDiffuse = TraceIndirectDiffuse(hit, diffuseAlbedo, pixelPos, gTraceConstants.FrameIndex, lightBounceCount, diffuseHitDistance) / nrdDiffuseFactor;
 					}
 					if (!useProbabilisticIndirect || indirectSpecularSelected)
 					{
-						indirectTransportSpecular = TraceIndirectSpecular(
-							hit,
-							albedo,
-							viewDir,
-							shadingNormal,
-							rayOriginNormal,
-							fluidSurface.active != 0u,
-							pixelPos,
-							gTraceConstants.FrameIndex,
-							roughness,
-							metalness,
-							lightBounceCount,
-							specularHitDistance) / nrdSpecularFactor;
+						// In dual-lobe mode (e.g. DLRR), rough non-metallic surfaces (roughness >= 0.65,
+						// metalness < 0.05) have a broad hemisphere specular lobe with ~3% Fresnel weight.
+						// Reuse the already-traced diffuse incident radiance instead of firing a redundant
+						// multi-bounce specular path. Glossy, metallic, mirror, and fluid surfaces still
+						// trace dedicated specular rays.
+						const bool reuseDiffuseForRoughDielectricSpecular =
+							!useProbabilisticIndirect &&
+							traceDiffuseLobe &&
+							fluidSurface.active == 0u &&
+							!plainMirrorPrimaryReplacement &&
+							roughness >= 0.65 &&
+							metalness < 0.05;
+						if (reuseDiffuseForRoughDielectricSpecular)
+						{
+							indirectTransportSpecular = indirectTransportDiffuse;
+							specularHitDistance = diffuseHitDistance;
+						}
+						else
+						{
+							const uint specularBounceCount =
+								(roughness >= 0.45 && metalness < 0.25 && fluidSurface.active == 0u) ?
+								min(lightBounceCount, 1u) :
+								lightBounceCount;
+							indirectTransportSpecular = TraceIndirectSpecular(
+								hit,
+								albedo,
+								viewDir,
+								shadingNormal,
+								rayOriginNormal,
+								fluidSurface.active != 0u,
+								pixelPos,
+								gTraceConstants.FrameIndex,
+								roughness,
+								metalness,
+								specularBounceCount,
+								specularHitDistance) / nrdSpecularFactor;
+						}
 					}
 				}
 
