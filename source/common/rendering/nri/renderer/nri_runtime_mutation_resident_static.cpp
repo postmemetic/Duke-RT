@@ -735,10 +735,11 @@ bool NRIRenderer::RebuildResidentStaticMapChunkBlases(const std::vector<uint32_t
 			const auto& atlasChunk = mStaticMapChunkAtlas.chunks[chunkListIndex];
 			const bool hadAccelerationStructure = chunk.accelerationStructure.accelerationStructure != nullptr;
 			const uint64_t expectedIndexOffset = (uint64_t)atlasChunk.indexOffset * sizeof(uint32_t);
+			const uint32_t expectedVertexNum = atlasChunk.vertexOffset + atlasChunk.vertexCount;
 			const bool geometryDescMatches =
 				chunk.residentBlasVertexBuffer == mStaticVertexBuffer.buffer &&
 				chunk.residentBlasIndexBuffer == mStaticIndexBuffer.buffer &&
-				chunk.residentBlasVertexNum == mStaticMapChunkAtlas.vertexCount &&
+				chunk.residentBlasVertexNum == expectedVertexNum &&
 				chunk.residentBlasIndexOffset == expectedIndexOffset &&
 				chunk.residentBlasIndexNum == atlasChunk.indexCount &&
 				chunk.blasSplitOpaquePrimitiveCount == 0u;
@@ -851,7 +852,7 @@ bool NRIRenderer::RebuildResidentStaticMapChunkBlases(const std::vector<uint32_t
 					geometryDesc.type = nri::BottomLevelGeometryType::TRIANGLES;
 					geometryDesc.triangles.vertexBuffer = mStaticVertexBuffer.buffer;
 					geometryDesc.triangles.vertexOffset = 0;
-					geometryDesc.triangles.vertexNum = mStaticMapChunkAtlas.vertexCount;
+					geometryDesc.triangles.vertexNum = expectedVertexNum;
 					geometryDesc.triangles.vertexStride = sizeof(nri_scene::SceneVertex);
 					geometryDesc.triangles.vertexFormat = nri::Format::RGB32_SFLOAT;
 					geometryDesc.triangles.indexBuffer = mStaticIndexBuffer.buffer;
@@ -892,7 +893,7 @@ bool NRIRenderer::RebuildResidentStaticMapChunkBlases(const std::vector<uint32_t
 					chunk.residentBlasUpdateScratchSize = 0;
 					chunk.residentBlasVertexBuffer = mStaticVertexBuffer.buffer;
 					chunk.residentBlasIndexBuffer = mStaticIndexBuffer.buffer;
-					chunk.residentBlasVertexNum = mStaticMapChunkAtlas.vertexCount;
+					chunk.residentBlasVertexNum = expectedVertexNum;
 					chunk.residentBlasIndexOffset = (uint64_t)atlasChunk.indexOffset * sizeof(uint32_t);
 					chunk.residentBlasIndexNum = atlasChunk.indexCount;
 					maxScratchSize = std::max(maxScratchSize, scratchSize);
@@ -1040,7 +1041,7 @@ bool NRIRenderer::RebuildResidentStaticMapChunkBlases(const std::vector<uint32_t
 			geometryDesc.type = nri::BottomLevelGeometryType::TRIANGLES;
 			geometryDesc.triangles.vertexBuffer = mStaticVertexBuffer.buffer;
 			geometryDesc.triangles.vertexOffset = 0;
-			geometryDesc.triangles.vertexNum = mStaticMapChunkAtlas.vertexCount;
+			geometryDesc.triangles.vertexNum = atlasChunk.vertexOffset + atlasChunk.vertexCount;
 			geometryDesc.triangles.vertexStride = sizeof(nri_scene::SceneVertex);
 			geometryDesc.triangles.vertexFormat = nri::Format::RGB32_SFLOAT;
 			geometryDesc.triangles.indexBuffer = mStaticIndexBuffer.buffer;

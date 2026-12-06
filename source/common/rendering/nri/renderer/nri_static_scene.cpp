@@ -966,7 +966,9 @@ bool nri_static_scene::BuildStaticMapBlasBuildInputs(
 		const auto& atlasChunk = atlas.chunks[chunkListIndex];
 		NRIStaticMapBlasBuildInput buildInput = {};
 		buildInput.chunkListIndex = chunkListIndex;
-		buildInput.vertexCount = atlas.vertexCount;
+		// Bind each chunk BLAS to its own slice upper bound rather than the global
+		// atlas vertex count so unrelated chunk appends do not invalidate in-place refits.
+		buildInput.vertexCount = atlasChunk.vertexOffset + atlasChunk.vertexCount;
 		buildInput.indexOffsetBytes = (uint64_t)atlasChunk.indexOffset * sizeof(uint32_t);
 		buildInput.indexCount = atlasChunk.indexCount;
 		buildInput.opaquePrimitiveCount = staticScene.chunks[chunkListIndex].opaquePrimitiveCount;

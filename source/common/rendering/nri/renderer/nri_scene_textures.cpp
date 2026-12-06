@@ -385,17 +385,26 @@ bool NRISceneTextureResidency::EnsureCacheEntry(NRIRenderDevice& device, const n
 	cacheEntry.key = upload.key;
 	const nri::Format format = upload.indexed ? nri::Format::R8_UNORM : nri::Format::BGRA8_UNORM;
 	std::vector<nri::TextureSubresourceUploadDesc> subresources;
+	const bool inlineUpload = device.GetRecordingCommandFenceValue() != 0;
+	uint64_t inlineUploadFence = 0;
 	if (!BuildSceneTextureSubresources(
 			pixelData, pixelBytes, realizedWidth, realizedHeight, mipCount, upload.indexed, subresources) ||
 		!device.CreateOwnedTexture(
 			cacheEntry.resource, realizedWidth, realizedHeight, format,
 			nri::TextureUsageBits::SHADER_RESOURCE, nri::TextureType::TEXTURE_2D, 1,
 			nri::TextureView::TEXTURE, mipCount) ||
-		!device.UploadTextureSubresources(
-			cacheEntry.resource, subresources.data(), (uint32_t)subresources.size(),
-			realizedWidth, realizedHeight))
+		!(inlineUpload ?
+			device.UploadTextureSubresourcesAsync(
+				cacheEntry.resource, subresources.data(), (uint32_t)subresources.size(),
+				realizedWidth, realizedHeight, inlineUploadFence) :
+			device.UploadTextureSubresources(
+				cacheEntry.resource, subresources.data(), (uint32_t)subresources.size(),
+				realizedWidth, realizedHeight)))
 	{
-		device.DestroyTextureResource(cacheEntry.resource);
+		if (inlineUpload)
+			device.RetireTextureResource(cacheEntry.resource);
+		else
+			device.DestroyTextureResource(cacheEntry.resource);
 		return false;
 	}
 
@@ -561,17 +570,26 @@ bool NRISceneTextureResidency::EnsurePreloadClosure(
 	cacheEntry.key = upload.key;
 	const nri::Format format = upload.indexed ? nri::Format::R8_UNORM : nri::Format::BGRA8_UNORM;
 	std::vector<nri::TextureSubresourceUploadDesc> subresources;
+	const bool inlineUpload = device.GetRecordingCommandFenceValue() != 0;
+	uint64_t inlineUploadFence = 0;
 	if (!BuildSceneTextureSubresources(
 			pixelData, pixelBytes, realizedWidth, realizedHeight, mipCount, upload.indexed, subresources) ||
 		!device.CreateOwnedTexture(
 			cacheEntry.resource, realizedWidth, realizedHeight, format,
 			nri::TextureUsageBits::SHADER_RESOURCE, nri::TextureType::TEXTURE_2D, 1,
 			nri::TextureView::TEXTURE, mipCount) ||
-		!device.UploadTextureSubresources(
-			cacheEntry.resource, subresources.data(), (uint32_t)subresources.size(),
-			realizedWidth, realizedHeight))
+		!(inlineUpload ?
+			device.UploadTextureSubresourcesAsync(
+				cacheEntry.resource, subresources.data(), (uint32_t)subresources.size(),
+				realizedWidth, realizedHeight, inlineUploadFence) :
+			device.UploadTextureSubresources(
+				cacheEntry.resource, subresources.data(), (uint32_t)subresources.size(),
+				realizedWidth, realizedHeight)))
 	{
-		device.DestroyTextureResource(cacheEntry.resource);
+		if (inlineUpload)
+			device.RetireTextureResource(cacheEntry.resource);
+		else
+			device.DestroyTextureResource(cacheEntry.resource);
 		outResult = {};
 		outResult.key = upload.key;
 		outResult.estimatedBytes = EstimateSceneTextureUploadBytes(upload);

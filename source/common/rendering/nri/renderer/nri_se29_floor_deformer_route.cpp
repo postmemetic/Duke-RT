@@ -416,7 +416,7 @@ NRISE29FloorDeformerRouteResult NRISE29FloorDeformerRoute::TryCanonicalize(
 			(uint32_t)nri::AccelerationStructureBits::ALLOW_UPDATE) == 0 ||
 		residentChunk.accelerationStructure.compacted ||
 		residentChunk.residentBlasVertexBuffer == nullptr || residentChunk.residentBlasIndexBuffer == nullptr ||
-		residentChunk.residentBlasVertexNum != input.atlas->vertexCount ||
+		residentChunk.residentBlasVertexNum != atlasChunk.vertexOffset + atlasChunk.vertexCount ||
 		residentChunk.residentBlasIndexOffset != (uint64_t)atlasChunk.indexOffset * sizeof(uint32_t) ||
 		residentChunk.residentBlasIndexNum != atlasChunk.indexCount ||
 		residentChunk.blasSplitOpaquePrimitiveCount != 0u ||
