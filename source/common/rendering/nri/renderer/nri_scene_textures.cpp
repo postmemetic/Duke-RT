@@ -385,7 +385,13 @@ bool NRISceneTextureResidency::EnsureCacheEntry(NRIRenderDevice& device, const n
 	cacheEntry.key = upload.key;
 	const nri::Format format = upload.indexed ? nri::Format::R8_UNORM : nri::Format::BGRA8_UNORM;
 	std::vector<nri::TextureSubresourceUploadDesc> subresources;
-	const bool inlineUpload = device.GetRecordingCommandFenceValue() != 0;
+	const bool inlineUpload =
+		device.mFrameBegun &&
+		device.mCommandBufferOpen &&
+		device.mCommandBuffer != nullptr &&
+		device.mStreamerInstance != nullptr &&
+		device.GetRecordingCommandFenceValue() != 0 &&
+		!device.IsPathTracingLevelPreloadPending();
 	uint64_t inlineUploadFence = 0;
 	if (!BuildSceneTextureSubresources(
 			pixelData, pixelBytes, realizedWidth, realizedHeight, mipCount, upload.indexed, subresources) ||
@@ -570,7 +576,13 @@ bool NRISceneTextureResidency::EnsurePreloadClosure(
 	cacheEntry.key = upload.key;
 	const nri::Format format = upload.indexed ? nri::Format::R8_UNORM : nri::Format::BGRA8_UNORM;
 	std::vector<nri::TextureSubresourceUploadDesc> subresources;
-	const bool inlineUpload = device.GetRecordingCommandFenceValue() != 0;
+	const bool inlineUpload =
+		device.mFrameBegun &&
+		device.mCommandBufferOpen &&
+		device.mCommandBuffer != nullptr &&
+		device.mStreamerInstance != nullptr &&
+		device.GetRecordingCommandFenceValue() != 0 &&
+		!device.IsPathTracingLevelPreloadPending();
 	uint64_t inlineUploadFence = 0;
 	if (!BuildSceneTextureSubresources(
 			pixelData, pixelBytes, realizedWidth, realizedHeight, mipCount, upload.indexed, subresources) ||
