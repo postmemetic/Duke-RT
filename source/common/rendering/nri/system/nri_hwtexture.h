@@ -27,7 +27,7 @@ public:
 	const NRITextureResource& GetResource() const { return mResource; }
 
 private:
-	void CreateTextureResource(uint32_t width, uint32_t height, nri::Format format, nri::TextureUsageBits usage);
+	void CreateTextureResource(uint32_t width, uint32_t height, nri::Format format, nri::TextureUsageBits usage, bool forceRecreate = false);
 	bool UploadTextureData(const void* data, uint32_t width, uint32_t height, nri::Format format, uint32_t rowPitch);
 
 	NRIRenderDevice* mFrameBuffer = nullptr;

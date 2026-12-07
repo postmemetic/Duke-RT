@@ -11148,6 +11148,40 @@ bool NRIRenderDevice::CreateOwnedTexture(NRITextureResource& resource, uint32_t 
 	return false;
 }
 
+bool NRIRenderDevice::CanUploadTextureAsync() const
+{
+	return mFrameBegun &&
+		mCommandBufferOpen &&
+		mCommandBuffer != nullptr &&
+		mStreamerInstance != nullptr &&
+		GetRecordingCommandFenceValue() != 0 &&
+		!mPathTracingLevelPreloadPending;
+}
+
+bool NRIRenderDevice::Upload2DTextureData(NRITextureResource& resource, const void* data, uint32_t width, uint32_t height, uint32_t rowPitch)
+{
+	if (data == nullptr || width == 0 || height == 0 || rowPitch == 0)
+	{
+		return false;
+	}
+
+	if (CanUploadTextureAsync())
+	{
+		if (mRenderState != nullptr)
+		{
+			// Copy and barrier commands are invalid inside an active dynamic rendering scope.
+			mRenderState->EndFrame();
+		}
+		uint64_t uploadFence = 0;
+		if (UploadTextureDataAsync(resource, data, width, height, rowPitch, uploadFence))
+		{
+			return true;
+		}
+	}
+
+	return UploadTextureData(resource, data, width, height, rowPitch);
+}
+
 bool NRIRenderDevice::UploadTextureData(NRITextureResource& resource, const void* data, uint32_t width, uint32_t height, uint32_t rowPitch)
 {
 	if (data == nullptr || width == 0 || height == 0 || rowPitch == 0)
