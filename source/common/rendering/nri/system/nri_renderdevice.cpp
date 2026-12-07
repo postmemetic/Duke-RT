@@ -7526,6 +7526,23 @@ void NRIRenderDevice::RefreshNativeFrameGenerationHandles()
 	mNativeD3D12Device = nullptr;
 	mNativeD3D12GraphicsQueue = nullptr;
 
+	if (mDevice != nullptr && mCore.GetDeviceDesc != nullptr)
+	{
+		const nri::Uid_t adapterUid = mCore.GetDeviceDesc(*mDevice).adapterDesc.uid;
+		if (adapterUid.high == 0 && adapterUid.low != 0)
+		{
+			LUID adapterLuid = {};
+			static_assert(sizeof(adapterLuid) == sizeof(adapterUid.low), "LUID must match nri::Uid_t::low size");
+			std::memcpy(&adapterLuid, &adapterUid.low, sizeof(adapterLuid));
+			IDXGIFactory4* factory = nullptr;
+			if (SUCCEEDED(CreateDxgiFactoryForTelemetry(&factory)) && factory)
+			{
+				factory->EnumAdapterByLuid(adapterLuid, IID_PPV_ARGS(&mMemoryTelemetryAdapter));
+				factory->Release();
+			}
+		}
+	}
+
 	if (GetLiveAPI() != nri::GraphicsAPI::D3D12)
 	{
 		return;
@@ -7534,11 +7551,14 @@ void NRIRenderDevice::RefreshNativeFrameGenerationHandles()
 	if (mDevice != nullptr && mCore.GetDeviceNativeObject != nullptr)
 	{
 		mNativeD3D12Device = static_cast<ID3D12Device*>(mCore.GetDeviceNativeObject(mDevice));
-		IDXGIFactory4* factory = nullptr;
-		if (mNativeD3D12Device && SUCCEEDED(CreateDxgiFactoryForTelemetry(&factory)) && factory)
+		if (mMemoryTelemetryAdapter == nullptr && mNativeD3D12Device != nullptr)
 		{
-			factory->EnumAdapterByLuid(mNativeD3D12Device->GetAdapterLuid(), IID_PPV_ARGS(&mMemoryTelemetryAdapter));
-			factory->Release();
+			IDXGIFactory4* factory = nullptr;
+			if (SUCCEEDED(CreateDxgiFactoryForTelemetry(&factory)) && factory)
+			{
+				factory->EnumAdapterByLuid(mNativeD3D12Device->GetAdapterLuid(), IID_PPV_ARGS(&mMemoryTelemetryAdapter));
+				factory->Release();
+			}
 		}
 	}
 
@@ -8578,7 +8598,12 @@ void NRIRenderDevice::PrintVramTelemetryStatus() const
 	else
 	{
 		Printf("NRI PT vram live: unavailable source=%s\n",
-			GetLiveAPI() == nri::GraphicsAPI::D3D12 ? "dxgi-query-failed" : "unsupported-api");
+#ifdef _WIN32
+			"dxgi-query-failed"
+#else
+			"unsupported-api"
+#endif
+		);
 	}
 	Printf("NRI PT vram wrapped: swapchain=%u framegen_present=%u tracked_bytes=unknown\n",
 		(uint32_t)mSwapChainImages.size(),

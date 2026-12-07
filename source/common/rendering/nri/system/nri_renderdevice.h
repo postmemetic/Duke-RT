@@ -80,6 +80,7 @@ public:
 
 	void Update() override;
 	void ToggleFullscreen(bool yes) override;
+	bool SupportsBackgroundPresent() override { return GetClientWidth() > 0 && GetClientHeight() > 0; }
 	void InitializeState() override;
 	bool CompileNextShader() override;
 	int GetShaderCount() override;

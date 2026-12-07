@@ -351,6 +351,7 @@ static bool gPendingPathTracingLevelPreload = false;
 static bool gPathTracingLevelPreloadHeldScreenJobCompletion = false;
 static bool gPathTracingLevelPreloadAwaitingFirstLevelFrame = false;
 static bool gPathTracingLevelPreloadFirstLevelFrameCaptured = false;
+static bool gPathTracingLevelPreloadLoggedFirstLevelCaptureBegin = false;
 static bool gPathTracingLevelPreloadSimulationHoldActive = false;
 static bool gPathTracingLevelPreloadNeeded = false;
 static bool gPathTracingLevelPreloadFinalCheckNeeded = false;
@@ -471,6 +472,7 @@ static void CancelPendingPathTracingLevelPreload()
 	gPathTracingLevelPreloadHeldScreenJobCompletion = false;
 	gPathTracingLevelPreloadAwaitingFirstLevelFrame = false;
 	gPathTracingLevelPreloadFirstLevelFrameCaptured = false;
+	gPathTracingLevelPreloadLoggedFirstLevelCaptureBegin = false;
 	gPathTracingLevelPreloadSimulationHoldActive = false;
 	gPathTracingLevelPreloadNeeded = false;
 	gPathTracingLevelPreloadFinalCheckNeeded = false;
@@ -579,6 +581,7 @@ static bool BeginPathTracingLevelPreloadGate()
 	gPathTracingLevelPreloadHeldScreenJobCompletion = false;
 	gPathTracingLevelPreloadAwaitingFirstLevelFrame = false;
 	gPathTracingLevelPreloadFirstLevelFrameCaptured = false;
+	gPathTracingLevelPreloadLoggedFirstLevelCaptureBegin = false;
 	gPathTracingLevelPreloadSimulationHoldActive = false;
 	ResetPathTracingLevelLoadClockMetrics();
 	nri_scene::SetPersistentVoxelActorStartupTransientMode(true, "begin-level-preload");
@@ -637,6 +640,7 @@ static bool TickPendingPathTracingLevelPreloadGate()
 	nri_scene::SetPersistentVoxelActorStartupTransientMode(true, "await-first-level-frame");
 	gPathTracingLevelPreloadFinalCheckNeeded = true;
 	gPathTracingLevelPreloadFirstLevelFrameCaptured = false;
+	gPathTracingLevelPreloadLoggedFirstLevelCaptureBegin = false;
 	gPathTracingLevelPreloadSimulationHoldActive = false;
 	gPathTracingLevelPreloadAwaitingFirstLevelFrame = true;
 	if ((int)nri_ptloadingtrace >= 1)
@@ -929,8 +933,9 @@ static void GameTicker()
 					return;
 				}
 				gameaction = ga_level;
-				if ((int)nri_ptloadingtrace >= 1)
+				if ((int)nri_ptloadingtrace >= 1 && !gPathTracingLevelPreloadLoggedFirstLevelCaptureBegin)
 				{
+					gPathTracingLevelPreloadLoggedFirstLevelCaptureBegin = true;
 					Printf("NRI PT loading gate: event=first-level-capture-begin gamestate=%s gameaction=%d gametic=%d\n",
 						GetGameStateName(gamestate),
 						(int)gameaction,
@@ -1179,7 +1184,14 @@ void Display()
 		(M_Active() || System_WantGuiCapture());
 	screen->SetPathTracingGuiCaptureState(pathTracingGuiCaptureActive);
 
-	if (!AppActive && (screen->IsFullscreen() || !vid_activeinbackground))
+	const bool completingLevelPreloadHandoff =
+		gPathTracingLevelPreloadAwaitingFirstLevelFrame &&
+		gamestate == GS_LEVEL &&
+		gametic != 0;
+	const bool backgroundDisplayAllowed =
+		screen->SupportsBackgroundPresent() &&
+		(vid_activeinbackground || completingLevelPreloadHandoff);
+	if (!AppActive && !backgroundDisplayAllowed)
 	{
 		perfDisplayTraceStats.skippedInactive = true;
 		return;
@@ -1301,6 +1313,7 @@ void Display()
 			if (!gPathTracingLevelPreloadFirstLevelFrameCaptured)
 			{
 				gPathTracingLevelPreloadFirstLevelFrameCaptured = true;
+				gPathTracingLevelPreloadLoggedFirstLevelCaptureBegin = false;
 				gPathTracingLevelPreloadSimulationHoldActive = true;
 				rebaseLevelLoadCaptureAfterPresent = true;
 				if ((int)nri_ptloadingtrace >= 1)

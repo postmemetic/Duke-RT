@@ -45,6 +45,9 @@
 #include "printf.h"
 #include "gamecontrol.h"
 #include "version.h"
+#ifdef HAVE_NRI
+#include "nri/renderer/nri_settings_profiles.h"
+#endif
 
 #define LASTRUNVERSION "11"
 
@@ -333,6 +336,9 @@ void FGameConfigFile::DoAutoloadSetup (/*FIWadManager *iwad_man*/)
 
 void FGameConfigFile::DoGlobalSetup ()
 {
+#ifdef HAVE_NRI
+	NRISettingsProfileSuppressApplyScope suppressProfileApply;
+#endif
 	if (SetSection ("GlobalSettings.Unknown"))
 	{
 		ReadCVars (CVAR_GLOBALCONFIG);
@@ -809,6 +815,9 @@ void G_ReadConfig(const char* game)
 	exec = C_ParseCmdLineParams(exec);
 
 	// Actually exec command line commands and exec files.
+#ifdef HAVE_NRI
+	NRISnapshotSettingsProfileBeforeStartupExec();
+#endif
 	if (exec != NULL)
 	{
 		exec->ExecCommands();

@@ -2599,9 +2599,10 @@ HitData TraceBootstrapGeometry(float3 origin, float3 direction)
 	return TraceBootstrapGeometry(origin, direction, false);
 }
 
-// Keep one copy of the instrumented traversal across primary and secondary rays.
-// Expanding the loop into every caller exceeds DXC's SPIR-V legalization limits.
-#if NRI_SHADER_DIAGNOSTICS && defined(__spirv__) && defined(NRI_ENABLE_PERSISTENT_VOXEL_PAGE) && !defined(NRI_TRACE_GEOMETRY_DEBUG_ONLY)
+// Keep one copy of the traversal loop across primary and secondary rays in SPIR-V.
+// Expanding all callers into main exceeds DXC's legalization limits on diagnostic
+// builds and causes multi-minute, multi-GB driver pipeline compilation stalls in Vulkan.
+#if defined(__spirv__) && !defined(NRI_TRACE_GEOMETRY_DEBUG_ONLY)
 [noinline]
 #endif
 bool TraceClosestSurfaceRoute(float3 startOrigin, float3 direction, float maxDistance, uint traceMask, bool gateVisibleChunks, bool gateSpatialAbsence, bool ignoreNoShadowCast, bool allowReflectionOnlySurfaces, uint statsKind, bool forceSpatialProbeRay, bool forceLegacyTraversal, bool visibilityOnly, inout uint traversalTemporalFlags, out HitData hitData, out bool skipLimitReached)
