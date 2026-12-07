@@ -2320,11 +2320,17 @@ bool NRISmokeSystem::RecordVolume(NRIRenderer& renderer, const NRISmokeRouteDesc
 	const bool emissiveResourcesReady = filteredResourcesReady && emissiveBuffersReady && renderer.mBoundEmissivePrimitiveCount > 0u;
 	const bool indirectResourcesReady = filteredResourcesReady && shadowReady && sectorLightResourcesReady && skyResourceReady;
 	std::array<const nri::Descriptor*, smokeSceneTextureDescriptorCount> smokeSceneTextures = {};
+	uint64_t smokeSceneTextureHash = UINT64_C(14695981039346656037);
 	if (filteredTexturesReady && skyResourceReady)
 	{
 		smokeSceneTextures[0] = renderer.mCurrentSceneTextureDescriptors[0];
 		smokeSceneTextures[1] = smokeSky[0];
 		std::copy(renderer.mCurrentSceneTextureDescriptors.begin() + 2, renderer.mCurrentSceneTextureDescriptors.begin() + smokeSceneTextureDescriptorCount, smokeSceneTextures.begin() + 2);
+		for (const nri::Descriptor* descriptor : smokeSceneTextures)
+		{
+			smokeSceneTextureHash ^= reinterpret_cast<uintptr_t>(descriptor);
+			smokeSceneTextureHash *= UINT64_C(1099511628211);
+		}
 	}
 	const nri::Descriptor* filteredSamplers[] = {
 		renderer.mFrameBuffer->mSamplers[(size_t)NRISamplerMode::WrapPoint],
@@ -2341,6 +2347,8 @@ bool NRISmokeSystem::RecordVolume(NRIRenderer& renderer, const NRISmokeRouteDesc
 		updates[2].descriptorSet = slot.lightSet; updates[2].rangeIndex = 0; updates[2].descriptors = lightBuffers; updates[2].descriptorNum = 3;
 		updateCount++;
 	}
+	bool updatingFilteredSceneTextures = false;
+	bool updatingFilteredSamplers = false;
 	if (filteredResourcesReady)
 	{
 		updates[updateCount].descriptorSet = slot.filteredSceneSet; updates[updateCount].rangeIndex = 0; updates[updateCount].descriptors = filteredSceneBuffers; updates[updateCount].descriptorNum = kSmokeFilteredSceneBufferCount; updateCount++;
@@ -2348,12 +2356,20 @@ bool NRISmokeSystem::RecordVolume(NRIRenderer& renderer, const NRISmokeRouteDesc
 		{
 			updates[updateCount].descriptorSet = slot.filteredSceneSet; updates[updateCount].rangeIndex = 1; updates[updateCount].descriptors = extendedSceneBuffers.data(); updates[updateCount].descriptorNum = kSmokeExtendedSceneBufferCount; updateCount++;
 		}
-		updates[updateCount].descriptorSet = slot.filteredSceneSet; updates[updateCount].rangeIndex = 2; updates[updateCount].descriptors = smokeSceneTextures.data(); updates[updateCount].descriptorNum = vulkan ? 2u : (uint32_t)smokeSceneTextures.size(); updateCount++;
-		if (vulkan)
+		if (!slot.filteredSceneTextureHashValid || slot.filteredSceneTextureHash != smokeSceneTextureHash)
 		{
-			updates[updateCount].descriptorSet = slot.filteredSceneSet; updates[updateCount].rangeIndex = 3; updates[updateCount].descriptors = smokeSceneTextures.data() + 2; updates[updateCount].descriptorNum = NRI_MAX_SCENE_TEXTURES; updateCount++;
+			updates[updateCount].descriptorSet = slot.filteredSceneSet; updates[updateCount].rangeIndex = 2; updates[updateCount].descriptors = smokeSceneTextures.data(); updates[updateCount].descriptorNum = vulkan ? 2u : (uint32_t)smokeSceneTextures.size(); updateCount++;
+			if (vulkan)
+			{
+				updates[updateCount].descriptorSet = slot.filteredSceneSet; updates[updateCount].rangeIndex = 3; updates[updateCount].descriptors = smokeSceneTextures.data() + 2; updates[updateCount].descriptorNum = NRI_MAX_SCENE_TEXTURES; updateCount++;
+			}
+			updatingFilteredSceneTextures = true;
 		}
-		updates[updateCount].descriptorSet = slot.filteredSceneSet; updates[updateCount].rangeIndex = vulkan ? 4 : 3; updates[updateCount].descriptors = filteredSamplers; updates[updateCount].descriptorNum = 3; updateCount++;
+		if (!slot.filteredSamplersBound)
+		{
+			updates[updateCount].descriptorSet = slot.filteredSceneSet; updates[updateCount].rangeIndex = vulkan ? 4 : 3; updates[updateCount].descriptors = filteredSamplers; updates[updateCount].descriptorNum = 3; updateCount++;
+			updatingFilteredSamplers = true;
+		}
 	}
 	const nri::Descriptor* worldTlas[] = { worldTlasDescriptor };
 	if (shadowReady)
@@ -2361,6 +2377,15 @@ bool NRISmokeSystem::RecordVolume(NRIRenderer& renderer, const NRISmokeRouteDesc
 		updates[updateCount].descriptorSet = slot.filteredSceneSet; updates[updateCount].rangeIndex = vulkan ? 5 : 4; updates[updateCount].descriptors = worldTlas; updates[updateCount].descriptorNum = 1; updateCount++;
 	}
 	renderer.mFrameBuffer->mCore.UpdateDescriptorRanges(updates, updateCount);
+	if (updatingFilteredSceneTextures)
+	{
+		slot.filteredSceneTextureHash = smokeSceneTextureHash;
+		slot.filteredSceneTextureHashValid = true;
+	}
+	if (updatingFilteredSamplers)
+	{
+		slot.filteredSamplersBound = true;
+	}
 
 	NRISmokeConstants constants = {};
 	constants.frameIndex = renderer.mFrameIndex;
@@ -3461,6 +3486,9 @@ void NRISmokeSystem::DestroyResources(NRIRenderer& renderer)
 		slot.readbackPending = false;
 		slot.initialized = false;
 		slot.readbackInitialized = false;
+		slot.filteredSceneTextureHash = 0;
+		slot.filteredSceneTextureHashValid = false;
+		slot.filteredSamplersBound = false;
 	}
 	mControlCopyPending = false;
 	mResourcesInitialized = false;

@@ -332,6 +332,9 @@ private:
 		bool readbackPending = false;
 		bool initialized = false;
 		bool readbackInitialized = false;
+		uint64_t filteredSceneTextureHash = 0;
+		bool filteredSceneTextureHashValid = false;
+		bool filteredSamplersBound = false;
 		uint64_t readbackFrame = UINT64_MAX;
 		uint32_t readbackEpoch = 0;
 		uint32_t analyticProfile = 0u;
