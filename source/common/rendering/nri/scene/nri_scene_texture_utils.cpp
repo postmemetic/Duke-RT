@@ -27,6 +27,11 @@ bool IsUsableGameTexturePointer(FGameTexture* texture)
 		return false;
 	}
 
+	if (TexMan.OwnsTexture(texture))
+	{
+		return true;
+	}
+
 	MEMORY_BASIC_INFORMATION pointerInfo = {};
 	if (VirtualQuery(texture, &pointerInfo, sizeof(pointerInfo)) != sizeof(pointerInfo) ||
 		pointerInfo.State != MEM_COMMIT ||
