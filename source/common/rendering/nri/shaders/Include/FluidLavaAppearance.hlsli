@@ -1,7 +1,7 @@
 #ifndef NRI_FLUID_LAVA_APPEARANCE_HLSLI
 #define NRI_FLUID_LAVA_APPEARANCE_HLSLI
 
-// Appearance only for the D3D convection-lava opt-in. The signed field used by
+// Appearance only for the convection-lava opt-in. The signed field used by
 // the normals and virtual-height predictor also orders the thermal palette:
 // bodycolor is cooled rock, emissioncolor is molten orange, crestcolor is hot.
 // No independent noise mask, geometry, sampled light or secondary-ray policy.

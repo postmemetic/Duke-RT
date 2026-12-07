@@ -3,7 +3,7 @@
 
 // Authored pan owns unbounded travel. Wave water alone also evolves locally
 // in that moving frame; other styles and never-panned planes bypass exactly.
-// Included after FluidHash01/FluidValueNoise in the D3D evaluator.
+// Included after FluidHash01/FluidValueNoise in FluidSurface.hlsli.
 float FluidWaterEvolutionClock(FluidBindingData binding, uint panFlags,
 	uint activeFlag, float gameplaySeconds, float phaseSeconds)
 {

@@ -1,7 +1,7 @@
 #ifndef NRI_FLUID_CONVECTION_HLSLI
 #define NRI_FLUID_CONVECTION_HLSLI
 
-// D3D-only, stateless broad convection. This is a smooth scalar height field,
+// Stateless broad convection shared by DXIL and SPIR-V. This is a smooth scalar height field,
 // not a fluid simulation or nearest-cell/Voronoi boundary effect. The same
 // field supplies virtual relief, analytic normals and current/previous crust.
 struct FluidConvectionEvaluation

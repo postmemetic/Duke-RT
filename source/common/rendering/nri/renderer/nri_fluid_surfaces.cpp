@@ -32,6 +32,18 @@ namespace
 		}
 	}
 
+	const char* ResolveFluidFoamCapabilityName(bool hasDevice, nri::GraphicsAPI api)
+	{
+		if (!hasDevice)
+			return "unsupported-backend-disabled";
+		switch (api)
+		{
+		case nri::GraphicsAPI::D3D12: return "d3d12-procedural";
+		case nri::GraphicsAPI::VK: return "vulkan-procedural";
+		default: return "unsupported-backend-disabled";
+		}
+	}
+
 	float Saturate(float value)
 	{
 		return std::clamp(value, 0.0f, 1.0f);
@@ -187,24 +199,24 @@ void NRIRenderer::SyncFluidSurfaceOverlayState()
 			(int)nri_ptfluidvirtualheightsteps);
 	}
 
+	const char* const foamCapability = ResolveFluidFoamCapabilityName(
+		mFrameBuffer != nullptr,
+		mFrameBuffer != nullptr ? mFrameBuffer->GetSelectedAPI() : nri::GraphicsAPI::NONE);
+
 	const int foamMode = std::clamp((int)nri_ptfluidfoam, 0, 2);
 	if (!mFluidFoamModeStateInitialized)
 	{
 		mFluidFoamModeStateInitialized = true;
 		mLastFluidFoamMode = foamMode;
-		const bool foamSupported = mFrameBuffer != nullptr &&
-			mFrameBuffer->GetSelectedAPI() == nri::GraphicsAPI::D3D12;
 		Printf("NRI PT fluid foam: mode=%d capability=%s\n",
-			foamMode, foamSupported ? "d3d12-procedural" : "unsupported-backend-disabled");
+			foamMode, foamCapability);
 	}
 	else if (foamMode != mLastFluidFoamMode)
 	{
 		mLastFluidFoamMode = foamMode;
 		RequestHistoryReset("fluid-foam-mode");
-		const bool foamSupported = mFrameBuffer != nullptr &&
-			mFrameBuffer->GetSelectedAPI() == nri::GraphicsAPI::D3D12;
 		Printf("NRI PT fluid foam: mode=%d capability=%s (0=off 1=instantaneous 2=analytic-trails)\n",
-			foamMode, foamSupported ? "d3d12-procedural" : "unsupported-backend-disabled");
+			foamMode, foamCapability);
 	}
 
 	const int foamStyleMode = std::clamp((int)nri_ptfluidfoamstyle, 0, 1);
@@ -212,19 +224,15 @@ void NRIRenderer::SyncFluidSurfaceOverlayState()
 	{
 		mFluidFoamStyleModeStateInitialized = true;
 		mLastFluidFoamStyleMode = foamStyleMode;
-		const bool foamStyleSupported = mFrameBuffer != nullptr &&
-			mFrameBuffer->GetSelectedAPI() == nri::GraphicsAPI::D3D12;
 		Printf("NRI PT fluid foam style: mode=%d capability=%s (0=natural 1=graphic-cutouts)\n",
-			foamStyleMode, foamStyleSupported ? "d3d12-procedural" : "unsupported-backend-disabled");
+			foamStyleMode, foamCapability);
 	}
 	else if (foamStyleMode != mLastFluidFoamStyleMode)
 	{
 		mLastFluidFoamStyleMode = foamStyleMode;
 		RequestHistoryReset("fluid-foam-style-mode");
-		const bool foamStyleSupported = mFrameBuffer != nullptr &&
-			mFrameBuffer->GetSelectedAPI() == nri::GraphicsAPI::D3D12;
 		Printf("NRI PT fluid foam style: mode=%d capability=%s (0=natural 1=graphic-cutouts)\n",
-			foamStyleMode, foamStyleSupported ? "d3d12-procedural" : "unsupported-backend-disabled");
+			foamStyleMode, foamCapability);
 	}
 }
 

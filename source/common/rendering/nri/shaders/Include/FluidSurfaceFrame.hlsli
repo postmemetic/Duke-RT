@@ -1,7 +1,7 @@
 #ifndef NRI_FLUID_SURFACE_FRAME_HLSLI
 #define NRI_FLUID_SURFACE_FRAME_HLSLI
 
-// Shared by DXIL and the SPIR-V compatibility field. Horizontal material
+// Shared domain and normal helpers for procedural fluid surfaces. Horizontal material
 // coordinates must not rotate with each independently animated sector plane.
 void FluidBuildDomainAxes(MaterialData material, FluidBindingData binding,
 	float3 carrierNormal, out float3 axisU, out float3 axisV)

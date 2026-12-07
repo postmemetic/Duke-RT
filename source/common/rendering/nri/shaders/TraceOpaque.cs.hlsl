@@ -8,7 +8,7 @@
 #endif
 #include "Include/Shared.hlsli"
 #include "Include/RaytracingShared.hlsli"
-// Selects the SeaScape-style D3D evaluator or the validated SPIR-V compatibility path.
+// Unified Seascape-style procedural fluid evaluator shared by DXIL and SPIR-V.
 #include "Include/FluidSurface.hlsli"
 #include "Include/FluidSurfaceGeometry.hlsli"
 #include "Include/WallDecals.hlsli"
