@@ -50,13 +50,28 @@ function(raze_add_trace_opaque_shaders outputs directory profile)
 					list(APPEND geometry_args -DNRI_ENABLE_PERSISTENT_VOXEL_PAGE=1)
 				endif()
 				set(blob "${directory}/${stem}.cs.${backend}")
-				add_custom_command(OUTPUT "${blob}"
-					COMMAND ${CMAKE_COMMAND} -E make_directory "${directory}"
-					COMMAND "${RAZE_DXC_EXECUTABLE}" ${shader_args} ${backend_args} ${defines} ${geometry_args}
-						-T cs_6_6 -E main -Fo "${blob}" "${source}"
-					DEPENDS "${source}" ${NRI_SHARED_SHADER_FILES}
-					JOB_POOL nri_trace_shaders
-					VERBATIM)
+				if(backend STREQUAL "spirv")
+					# HLSL [noinline] keeps DXC from exhaustively expanding 19 ray-query call sites
+					# into main() (which balloons SPIR-V to >1.5 MB and stalls Vulkan compilation),
+					# while clearing SPIR-V DontInline lets Vulkan driver backends inline selectively
+					# instead of forcing slow GPU ABI calls and local-memory spilling per ray.
+					add_custom_command(OUTPUT "${blob}"
+						COMMAND ${CMAKE_COMMAND} -E make_directory "${directory}"
+						COMMAND "${RAZE_DXC_EXECUTABLE}" ${shader_args} ${backend_args} ${defines} ${geometry_args}
+							-T cs_6_6 -E main -Fo "${blob}" "${source}"
+						COMMAND spirv_clear_dontinline "${blob}"
+						DEPENDS "${source}" ${NRI_SHARED_SHADER_FILES} spirv_clear_dontinline
+						JOB_POOL nri_trace_shaders
+						VERBATIM)
+				else()
+					add_custom_command(OUTPUT "${blob}"
+						COMMAND ${CMAKE_COMMAND} -E make_directory "${directory}"
+						COMMAND "${RAZE_DXC_EXECUTABLE}" ${shader_args} ${backend_args} ${defines} ${geometry_args}
+							-T cs_6_6 -E main -Fo "${blob}" "${source}"
+						DEPENDS "${source}" ${NRI_SHARED_SHADER_FILES}
+						JOB_POOL nri_trace_shaders
+						VERBATIM)
+				endif()
 				list(APPEND blobs "${blob}")
 			endforeach()
 		endforeach()

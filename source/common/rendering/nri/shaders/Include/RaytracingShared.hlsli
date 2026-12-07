@@ -2599,9 +2599,11 @@ HitData TraceBootstrapGeometry(float3 origin, float3 direction)
 	return TraceBootstrapGeometry(origin, direction, false);
 }
 
-// Keep one copy of the traversal loop across primary and secondary rays in SPIR-V.
-// Expanding all callers into main exceeds DXC's legalization limits on diagnostic
-// builds and causes multi-minute, multi-GB driver pipeline compilation stalls in Vulkan.
+// Keep one copy of the traversal loop across primary and secondary rays during
+// DXC's SPIR-V lowering so exhaustive inlining does not expand all 19 call sites
+// into main() (>1.5 MB SPIR-V / multi-minute Vulkan driver stalls). Build-time
+// spirv_clear_dontinline then clears OpFunction DontInline so Vulkan drivers
+// can inline selectively without forcing GPU ABI calls and local-memory spills.
 #if defined(__spirv__) && !defined(NRI_TRACE_GEOMETRY_DEBUG_ONLY)
 [noinline]
 #endif
