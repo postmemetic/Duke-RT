@@ -2534,15 +2534,17 @@ endif()
 target_link_libraries( ${PROJECT_NAME} ${PROJECT_LIBRARIES} ${ZMUSIC_LIBRARIES} lzma )
 
 if(HAVE_NRI AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
-	set(RAZE_NRI_RUNTIME_DIR "" CACHE PATH "Linux NRI runtime directory (libNRI.so and optional DLSS SR/RR libraries).")
+	set(RAZE_NRI_RUNTIME_DIR "" CACHE PATH "Linux NRI runtime directory (libNRI.so and optional FSR/DLSS libraries).")
 	if(RAZE_NRI_RUNTIME_DIR)
 		if(NOT EXISTS "${RAZE_NRI_RUNTIME_DIR}/libNRI.so")
 			message(FATAL_ERROR "RAZE_NRI_RUNTIME_DIR must contain a Linux libNRI.so")
 		endif()
 		file(GLOB _nri_linux_runtime CONFIGURE_DEPENDS
 			"${RAZE_NRI_RUNTIME_DIR}/libNRI.so*"
+			"${RAZE_NRI_RUNTIME_DIR}/libduke_fsr3_vk.so"
 			"${RAZE_NRI_RUNTIME_DIR}/libnvidia-ngx-dlss.so*"
 			"${RAZE_NRI_RUNTIME_DIR}/libnvidia-ngx-dlssd.so*")
+		set_property(TARGET ${PROJECT_NAME} APPEND PROPERTY LINK_DEPENDS ${_nri_linux_runtime})
 		foreach(_library IN LISTS _nri_linux_runtime)
 			add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
 				COMMAND ${CMAKE_COMMAND} -E copy_if_different "${_library}" "$<TARGET_FILE_DIR:${PROJECT_NAME}>"

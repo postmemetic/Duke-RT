@@ -16,6 +16,7 @@
 *.sln		text
 *.bat		text
 *.sh		text eol=lf
+*.patch		text eol=lf
 *.rc		text
 
 *.txt		text

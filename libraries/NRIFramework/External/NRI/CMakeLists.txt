@@ -15,6 +15,9 @@ message("NRI: v${NRI_VERSION}:")
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     find_path(XLIB_HEADERS NAMES "X11/Xlib.h")
     find_path(WAYLAND_HEADERS NAMES "wayland-client.h")
+    if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$" AND CMAKE_SIZEOF_VOID_P EQUAL 8)
+        set(NRI_LINUX_FFX_SUPPORTED TRUE)
+    endif()
 endif()
 
 # Architecture
@@ -57,7 +60,7 @@ cmake_dependent_option(NRI_ENABLE_AGILITY_SDK_SUPPORT "Enable Agility SDK suppor
 cmake_dependent_option(NRI_ENABLE_XLIB_SUPPORT "Enable X11 support" ON "XLIB_HEADERS" OFF)
 cmake_dependent_option(NRI_ENABLE_WAYLAND_SUPPORT "Enable Wayland support" ON "WAYLAND_HEADERS" OFF)
 cmake_dependent_option(NRI_ENABLE_NGX_SDK "Enable NVIDIA NGX (DLSS) SDK" OFF "(NRI_ENABLE_D3D11_SUPPORT OR NRI_ENABLE_D3D12_SUPPORT OR NRI_ENABLE_VK_SUPPORT); NOT IS_ARM64" OFF)
-cmake_dependent_option(NRI_ENABLE_FFX_SDK "Enable AMD FidelityFX SDK" OFF "(NRI_ENABLE_VK_SUPPORT OR NRI_ENABLE_D3D12_SUPPORT); WIN32; NOT IS_ARM64" OFF)
+cmake_dependent_option(NRI_ENABLE_FFX_SDK "Enable AMD FidelityFX SDK" OFF "(NRI_ENABLE_VK_SUPPORT OR NRI_ENABLE_D3D12_SUPPORT); (WIN32 OR NRI_LINUX_FFX_SUPPORTED); NOT IS_ARM64" OFF)
 cmake_dependent_option(NRI_ENABLE_XESS_SDK "Enable INTEL XeSS SDK" OFF "NRI_ENABLE_D3D12_SUPPORT; WIN32; NOT IS_ARM64" OFF)
 
 # ShaderMake required?
@@ -179,13 +182,22 @@ if(NRI_ENABLE_NGX_SDK)
 endif()
 
 if(NRI_ENABLE_FFX_SDK)
-    # AMD FidelityFX SDK
+    # AMD supplies the Windows API DLLs. Build the matching Vulkan port on Linux.
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        find_program(FFX_PATCH patch REQUIRED)
+        set(ffx_download
+            URL https://codeload.github.com/ychwch/FidelityFX-SDK-Linux/tar.gz/2c90b7f4b877b97e5779aa4d09d338c1e29cb75c
+            URL_HASH SHA256=b200292e02fd6598ecf915105e8d74dd9da6a25b2f433464058567b81d3bf27d
+            PATCH_COMMAND "${FFX_PATCH}" -p1 -i "${CMAKE_CURRENT_SOURCE_DIR}/Source/FFX/linux-build.patch")
+    else()
+        set(ffx_download URL https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/releases/download/v1.1.4/FidelityFX-SDK-v1.1.4.zip)
+    endif()
     FetchContent_Declare(
         ffx
         DOWNLOAD_EXTRACT_TIMESTAMP 1
         DOWNLOAD_NO_PROGRESS 1
         SOURCE_SUBDIR "ignore CMakeLists.txt"
-        URL https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/releases/download/v1.1.4/FidelityFX-SDK-v1.1.4.zip
+        ${ffx_download}
     )
     list(APPEND DEPS ffx)
 endif()
@@ -948,6 +960,11 @@ if(NRI_ENABLE_NGX_SDK)
 endif()
 
 if(NRI_ENABLE_FFX_SDK)
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        add_subdirectory(Source/FFX)
+        add_dependencies(NRI ffx_backend_vk_x64)
+    endif()
+
     if(NRI_ENABLE_D3D12_SUPPORT)
         find_file(FFX_DX12_DLL
             NAMES

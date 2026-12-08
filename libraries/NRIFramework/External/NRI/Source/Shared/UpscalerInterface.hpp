@@ -1,5 +1,6 @@
 // © 2025 NVIDIA Corporation
 
+#include <cfloat>
 #include <cmath>
 
 #if NRI_ENABLE_D3D11_SUPPORT
@@ -174,7 +175,7 @@ static PFN_vkVoidFunction VKAPI_PTR FfxVkGetDeviceProcAddr(VkDevice device, cons
 
     // Use corresponding "vkGetDeviceProcAddr"
     PFN_vkVoidFunction func = getDeviceProcAddress(device, pName);
-    NRI_CHECK(func || strstr(pName, "AMD"), "Another non-CORE function name?");
+    NRI_CHECK(func || strstr(pName, "AMD") || strstr(pName, "DebugUtils"), "Another non-CORE function name?");
 
     return func;
 }
@@ -193,6 +194,24 @@ struct Ffx {
     VkDevice registeredVkDevice = VK_NULL_HANDLE;
 #    endif
 };
+
+static bool FfxLoadLibrary(Ffx& ffx, GraphicsAPI api) {
+#    ifdef __linux__
+    MaybeUnused(api);
+    // The loader expands $ORIGIN relative to libNRI.so, including when launched from another directory.
+    const char* name = "$ORIGIN/libduke_fsr3_vk.so";
+#    else
+    const char* name = api == GraphicsAPI::D3D12 ? "amd_fidelityfx_dx12.dll" : "amd_fidelityfx_vk.dll";
+#    endif
+    ffx.library = LoadSharedLibrary(name);
+    if (!ffx.library)
+        return false;
+
+    ffx.CreateContext = (PfnFfxCreateContext)GetSharedLibraryFunction(*ffx.library, "ffxCreateContext");
+    ffx.DestroyContext = (PfnFfxDestroyContext)GetSharedLibraryFunction(*ffx.library, "ffxDestroyContext");
+    ffx.Dispatch = (PfnFfxDispatch)GetSharedLibraryFunction(*ffx.library, "ffxDispatch");
+    return ffx.CreateContext && ffx.DestroyContext && ffx.Dispatch;
+}
 
 static inline Result FfxConvertError(ffxReturnCode_t code) {
     switch (code) {
@@ -489,8 +508,19 @@ bool nri::IsUpscalerSupported(const DeviceDesc& deviceDesc, UpscalerType type) {
 
 #if NRI_ENABLE_FFX_SDK
     if (type == UpscalerType::FSR) {
+#    ifdef __linux__
+        static const bool available = [] {
+            Ffx probe;
+            bool loaded = FfxLoadLibrary(probe, GraphicsAPI::VK);
+            if (probe.library)
+                UnloadSharedLibrary(*probe.library);
+            return loaded;
+        }();
+        return deviceDesc.graphicsAPI == GraphicsAPI::VK && available;
+#    else
         if (deviceDesc.graphicsAPI == GraphicsAPI::D3D12 || deviceDesc.graphicsAPI == GraphicsAPI::VK)
             return true;
+#    endif
     }
 #endif
 
@@ -835,26 +865,7 @@ Result UpscalerImpl::Create(const UpscalerDesc& upscalerDesc) {
         const auto& allocationCallbacks = ((DeviceBase&)m_Device).GetAllocationCallbacks();
         m.ffx = Allocate<Ffx>(allocationCallbacks);
 
-        // Load library
-        const char* libraryName = deviceDesc.graphicsAPI == GraphicsAPI::D3D12 ? "amd_fidelityfx_dx12.dll" : "amd_fidelityfx_vk.dll";
-        Library* ffxLibrary = LoadSharedLibrary(libraryName);
-        if (!ffxLibrary)
-            return Result::FAILURE;
-
-        // Get functions
-        m.ffx->library = ffxLibrary;
-        m.ffx->CreateContext = (PfnFfxCreateContext)GetSharedLibraryFunction(*ffxLibrary, "ffxCreateContext");
-        m.ffx->DestroyContext = (PfnFfxDestroyContext)GetSharedLibraryFunction(*ffxLibrary, "ffxDestroyContext");
-        m.ffx->Dispatch = (PfnFfxDispatch)GetSharedLibraryFunction(*ffxLibrary, "ffxDispatch");
-
-        // Verify
-        const void** functionArray = (const void**)&m.ffx->CreateContext;
-        const size_t functionArraySize = 3;
-        size_t i = 0;
-        for (; i < functionArraySize && functionArray[i] != nullptr; i++)
-            ;
-
-        if (i != functionArraySize)
+        if (!FfxLoadLibrary(*m.ffx, deviceDesc.graphicsAPI))
             return Result::FAILURE;
 
         // Allocation callbacks

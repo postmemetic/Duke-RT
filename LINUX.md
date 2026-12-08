@@ -22,7 +22,7 @@ For Ubuntu 24.04, run these commands in a Linux or WSL terminal:
 ```sh
 sudo apt update
 sudo apt install build-essential ninja-build git pkg-config python3 python3-venv \
-  coreutils util-linux libsdl2-dev libgtk-3-dev libbz2-dev libvpx-dev \
+  coreutils util-linux patch glslang-tools libvulkan-dev libsdl2-dev libgtk-3-dev libbz2-dev libvpx-dev \
   libasound2-dev libx11-dev libwayland-dev libopenal-dev libsndfile1-dev libmpg123-dev
 ```
 
@@ -94,6 +94,25 @@ or absolute Linux paths accessible in that distribution. `-CMake` must select a
 
 Keep the build directory on WSL's Linux filesystem for faster compilation.
 The source checkout and dependency inputs may remain on Windows.
+
+## Vulkan upscaling
+
+Linux x86-64 releases build FSR 3.1.4 Super Resolution from a pinned community
+port of AMD's FidelityFX SDK 1.1.4. The build compiles the upscaling shaders
+with `glslangValidator` and ships them inside `libduke_fsr3_vk.so` beside
+`libNRI.so`. The same build runs under WSL. After updating an older release
+checkout, run the builder once with compilation enabled to replace its NRI
+runtime. [FidelityFX Linux port](https://github.com/ychwch/FidelityFX-SDK-Linux/tree/2c90b7f4b877b97e5779aa4d09d338c1e29cb75c)
+
+Choose FSR in the RT upscaler settings, or enter `nri_upscaler 4` and
+`nri_upscalermode 2` in the console for FSR Quality. Use `nri_ptcaps` to
+check provider availability and `nri_ptstatus` to inspect the active render
+configuration during gameplay. Duke-RT's FSR frame generation requires its
+D3D12 presentation path on Windows.
+
+DLSS Super Resolution and Ray Reconstruction use NVIDIA NGX on Vulkan.
+Linux packages include both versioned NGX feature libraries. These options
+require a supported GeForce RTX adapter and driver. [NVIDIA DLSS SDK](https://github.com/NVIDIA/DLSS/tree/v310.5.3/lib/Linux_x86_64)
 
 ## Environment and build options
 

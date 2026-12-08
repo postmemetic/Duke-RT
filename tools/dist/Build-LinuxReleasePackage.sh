@@ -99,13 +99,13 @@ if (( ! skip_build )); then
     "$cmake" -S "$nri_source" -B "$build_root/nri-build" -G Ninja \
         -DCMAKE_BUILD_TYPE=Release -DNRI_STATIC_LIBRARY=OFF \
         -DNRI_ENABLE_VK_SUPPORT=ON -DNRI_ENABLE_NIS_SDK=ON -DNRI_ENABLE_NGX_SDK=ON \
-        -DNRI_ENABLE_FFX_SDK=OFF -DNRI_ENABLE_XESS_SDK=OFF \
+        -DNRI_ENABLE_FFX_SDK=ON -DNRI_ENABLE_XESS_SDK=OFF \
         -DNRI_ENABLE_XLIB_SUPPORT=ON -DNRI_ENABLE_WAYLAND_SUPPORT=ON \
         "-DCMAKE_LIBRARY_OUTPUT_DIRECTORY=$build_root/nri-runtime" \
         "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY=$build_root/nri-runtime" \
         "-DNRI_SHADERS_PATH=$build_root/nri-shaders"
 fi
-for option in VK_SUPPORT NIS_SDK NGX_SDK XLIB_SUPPORT WAYLAND_SUPPORT; do
+for option in VK_SUPPORT NIS_SDK NGX_SDK FFX_SDK XLIB_SUPPORT WAYLAND_SUPPORT; do
     require_cache "$build_root/nri-build" "NRI_ENABLE_$option" ON
 done
 require_cache "$build_root/nri-build" CMAKE_BUILD_TYPE Release
@@ -151,6 +151,7 @@ for file in raze raze.pk3; do
     copy "$build_root/raze-build/$file" "$stage/$file"
 done
 copy "$build_root/nri-runtime/libNRI.so" "$stage/libNRI.so"
+copy "$build_root/nri-runtime/libduke_fsr3_vk.so" "$stage/libduke_fsr3_vk.so"
 for file in "$build_root/nri-runtime"/libnvidia-ngx-dlss.so.* "$build_root/nri-runtime"/libnvidia-ngx-dlssd.so.*; do
     copy "$file" "$stage/${file##*/}"
 done
@@ -170,7 +171,7 @@ git -C "$product" ls-files -z | while IFS= read -r -d '' relative; do
         *license*|*copying*) copy "$product/$relative" "$stage/licenses/source/$relative" ;;
     esac
 done
-for dependency in ngx vma vulkan_headers nvtx; do
+for dependency in ffx ngx vma vulkan_headers nvtx; do
     source="$build_root/nri-build/_deps/$dependency-src"
     [[ -d "$source" ]] || die "Missing dependency license source: $source"
     found=0

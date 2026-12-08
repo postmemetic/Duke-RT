@@ -1,0 +1,47 @@
+diff --git a/sdk/CMakeLists.txt b/sdk/CMakeLists.txt
+index 0f5c790..e8e045d 100644
+--- a/sdk/CMakeLists.txt
++++ b/sdk/CMakeLists.txt
+@@ -170,5 +170,5 @@ add_compile_definitions(_DISABLE_CONSTEXPR_MUTEX_CONSTRUCTOR)
+ # POSIX compat for all targets on Linux (wcscpy_s, _countof, etc.)
+ if(UNIX)
+-    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -include ${CMAKE_CURRENT_SOURCE_DIR}/src/backends/vk/ffx_posix_compat.h")
++    add_compile_options("-include${CMAKE_CURRENT_SOURCE_DIR}/src/backends/vk/ffx_posix_compat.h")
+ endif()
+
+diff --git a/sdk/src/backends/vk/CMakeLists.txt b/sdk/src/backends/vk/CMakeLists.txt
+index 5000822..5b1b5c2 100644
+--- a/sdk/src/backends/vk/CMakeLists.txt
++++ b/sdk/src/backends/vk/CMakeLists.txt
+@@ -76,9 +76,4 @@ if(UNIX)
+         "${FFX_SHARED_PATH}/ffx_object_management.cpp"
+     )
+-    # Force-include POSIX compat header for component sources (they use _countof, wcscmp, etc.)
+-    # Do NOT use VK_NO_PROTOTYPES here — FFX must call Vulkan functions through libvulkan.so,
+-    # not volk's data symbols. Building as a shared library ensures GOT entries resolve to
+-    # the Vulkan loader at runtime, avoiding the linker GOT relaxation issue with volk.
+-    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -include ${CMAKE_CURRENT_SOURCE_DIR}/ffx_posix_compat.h")
+ endif()
+
+diff --git a/sdk/tools/binary_store/ffx_sc_native.py b/sdk/tools/binary_store/ffx_sc_native.py
+index 83ad7ab..3a58063 100755
+--- a/sdk/tools/binary_store/ffx_sc_native.py
++++ b/sdk/tools/binary_store/ffx_sc_native.py
+@@ -873,7 +873,7 @@ def write_depfile_gcc(output_dir, shader_name, input_file, include_paths):
+
+     with open(depfile_path, 'wb') as f:
+-        line = perm_header + ':'
++        line = perm_header.replace(' ', r'\ ') + ':'
+         for dep in sorted(deps):
+-            line += ' ' + dep
++            line += ' ' + dep.replace(' ', r'\ ')
+         f.write(line.encode('utf-8'))
+
+@@ -967,5 +967,6 @@ def main():
+
+     # Compile all non-duplicate permutations (parallelized).
+-    num_threads = min(os.cpu_count() or 1, max(1, len(to_compile)))
++    # The enclosing native build already parallelizes the shader passes.
++    num_threads = 1
+
+     def do_compile(item):

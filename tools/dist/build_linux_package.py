@@ -19,7 +19,7 @@ def build(runtime, product, output):
     with tempfile.TemporaryDirectory(prefix='duke-package-', dir=output.parent) as temporary:
         stage = Path(temporary) / 'duke-rt-linux-x86_64'
         stage.mkdir()
-        required = ['raze', 'raze.pk3', 'libNRI.so', 'libzmusiclite.so',
+        required = ['raze', 'raze.pk3', 'libNRI.so', 'libduke_fsr3_vk.so', 'libzmusiclite.so',
                     'libzmusiclite.so.1', 'libzmusiclite.so.1.3.0', 'gamecontrollerdb.txt']
         for pattern in ('libnvidia-ngx-dlss.so.*', 'libnvidia-ngx-dlssd.so.*'):
             matches = sorted(runtime.glob(pattern))
