@@ -63,6 +63,7 @@ struct NRIBackendCapabilities
 struct NRIAdapterMemoryTelemetry
 {
 	bool liveUsageAvailable = false;
+	const char* liveSource = "unavailable";
 	uint64_t localBudgetBytes = 0;
 	uint64_t localUsageBytes = 0;
 	uint64_t nonLocalBudgetBytes = 0;

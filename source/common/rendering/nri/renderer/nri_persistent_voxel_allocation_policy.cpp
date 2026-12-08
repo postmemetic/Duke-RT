@@ -28,6 +28,16 @@ NRIPersistentVoxelAllocationBudget BuildNRIPersistentVoxelAllocationBudget(
     return result;
 }
 
+uint64_t ResolveNRIPersistentVoxelEffectiveBudgetBytes(
+    bool liveAvailable, uint64_t liveBudgetBytes, uint64_t adapterLocalMemoryBytes)
+{
+    if (liveAvailable && liveBudgetBytes != 0)
+        return liveBudgetBytes;
+    if (adapterLocalMemoryBytes == 0)
+        return 0;
+    return (adapterLocalMemoryBytes / 4) * 3;
+}
+
 NRIPersistentVoxelAllocationBudget ForecastNRIPartiallyCommittedVoxelBudget(
     uint64_t startingUsage, uint64_t observedUsage, uint64_t committed, uint64_t remaining,
     uint64_t provider, uint64_t reserve, uint64_t budget)

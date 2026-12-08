@@ -20,6 +20,11 @@ struct NRIPersistentVoxelAllocationBudget
 // subtracted until the resource owner has actually retired them.
 NRIPersistentVoxelAllocationBudget BuildNRIPersistentVoxelAllocationBudget(
     uint64_t usageBytes, uint64_t budgetBytes, uint64_t allocationBytes, uint64_t reserveBytes);
+// When live OS VRAM telemetry is unavailable (for example, a Vulkan driver without
+// VK_EXT_memory_budget), fall back to a conservative share of reported adapter VRAM
+// instead of failing closed at zero bytes and deferring every voxel to sprites.
+uint64_t ResolveNRIPersistentVoxelEffectiveBudgetBytes(
+    bool liveAvailable, uint64_t liveBudgetBytes, uint64_t adapterLocalMemoryBytes);
 // Driver usage may already include some or all unpublished physical resources.
 // Both usage inputs include unrelated provider reservations and exclude the owner's old promise.
 NRIPersistentVoxelAllocationBudget ForecastNRIPartiallyCommittedVoxelBudget(

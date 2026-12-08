@@ -8488,6 +8488,17 @@ bool NRIRenderDevice::GetLocalMemoryUsage(uint64_t& usage, uint64_t& budget) con
 		return true;
 	}
 #endif
+	if (mDevice != nullptr && mHelper.QueryVideoMemoryInfo != nullptr)
+	{
+		nri::VideoMemoryInfo localInfo = {};
+		if (mHelper.QueryVideoMemoryInfo(*mDevice, nri::MemoryLocation::DEVICE, localInfo) == nri::Result::SUCCESS &&
+			localInfo.budgetSize != 0)
+		{
+			usage = localInfo.usageSize;
+			budget = localInfo.budgetSize;
+			return true;
+		}
+	}
 	return false;
 }
 
@@ -8499,19 +8510,43 @@ NRIAdapterMemoryTelemetry NRIRenderDevice::GetAdapterMemoryTelemetry() const
 #ifdef _WIN32
 	if (mMemoryTelemetryAdapter)
 	{
+		DXGI_QUERY_VIDEO_MEMORY_INFO local = {};
 		DXGI_QUERY_VIDEO_MEMORY_INFO nonLocal = {};
-		uint64_t usage = 0, budget = 0;
-		if (GetLocalMemoryUsage(usage, budget) &&
+		if (SUCCEEDED(mMemoryTelemetryAdapter->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &local)) &&
+			local.Budget != 0 &&
 			SUCCEEDED(mMemoryTelemetryAdapter->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_NON_LOCAL, &nonLocal)))
 		{
-			telemetry.localBudgetBytes = budget;
-			telemetry.localUsageBytes = usage;
+			telemetry.localBudgetBytes = local.Budget;
+			telemetry.localUsageBytes = local.CurrentUsage;
 			telemetry.nonLocalBudgetBytes = nonLocal.Budget;
 			telemetry.nonLocalUsageBytes = nonLocal.CurrentUsage;
 			telemetry.liveUsageAvailable = true;
+			telemetry.liveSource = "dxgi";
 			return telemetry;
 		}
 	}
+#endif
+	if (mDevice != nullptr && mHelper.QueryVideoMemoryInfo != nullptr)
+	{
+		nri::VideoMemoryInfo localInfo = {};
+		if (mHelper.QueryVideoMemoryInfo(*mDevice, nri::MemoryLocation::DEVICE, localInfo) == nri::Result::SUCCESS &&
+			localInfo.budgetSize != 0)
+		{
+			telemetry.localBudgetBytes = localInfo.budgetSize;
+			telemetry.localUsageBytes = localInfo.usageSize;
+			nri::VideoMemoryInfo nonLocalInfo = {};
+			if (mHelper.QueryVideoMemoryInfo(*mDevice, nri::MemoryLocation::HOST_UPLOAD, nonLocalInfo) == nri::Result::SUCCESS &&
+				nonLocalInfo.budgetSize != 0)
+			{
+				telemetry.nonLocalBudgetBytes = nonLocalInfo.budgetSize;
+				telemetry.nonLocalUsageBytes = nonLocalInfo.usageSize;
+			}
+			telemetry.liveUsageAvailable = true;
+			telemetry.liveSource = GetLiveAPI() == nri::GraphicsAPI::VK ? "vk-memory-budget" : "nri-dxgi";
+			return telemetry;
+		}
+	}
+#ifdef _WIN32
 	if (GetLiveAPI() == nri::GraphicsAPI::D3D12 && mNativeD3D12Device != nullptr)
 	{
 		IDXGIFactory4* factory = nullptr;
@@ -8524,6 +8559,7 @@ NRIAdapterMemoryTelemetry NRIRenderDevice::GetAdapterMemoryTelemetry() const
 				DXGI_QUERY_VIDEO_MEMORY_INFO localInfo = {};
 				DXGI_QUERY_VIDEO_MEMORY_INFO nonLocalInfo = {};
 				if (SUCCEEDED(adapter->QueryVideoMemoryInfo(0u, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &localInfo)) &&
+					localInfo.Budget != 0 &&
 					SUCCEEDED(adapter->QueryVideoMemoryInfo(0u, DXGI_MEMORY_SEGMENT_GROUP_NON_LOCAL, &nonLocalInfo)))
 				{
 					telemetry.localBudgetBytes = localInfo.Budget;
@@ -8531,6 +8567,7 @@ NRIAdapterMemoryTelemetry NRIRenderDevice::GetAdapterMemoryTelemetry() const
 					telemetry.nonLocalBudgetBytes = nonLocalInfo.Budget;
 					telemetry.nonLocalUsageBytes = nonLocalInfo.CurrentUsage;
 					telemetry.liveUsageAvailable = true;
+					telemetry.liveSource = "dxgi";
 				}
 				adapter->Release();
 			}
@@ -8589,7 +8626,8 @@ void NRIRenderDevice::PrintVramTelemetryStatus() const
 		(unsigned long long)trackedLocalUsageBytes);
 	if (hasLiveDxgiTelemetry)
 	{
-		Printf("NRI PT vram live: source=dxgi local_usage=%llu local_budget=%llu nonlocal_usage=%llu nonlocal_budget=%llu\n",
+		Printf("NRI PT vram live: source=%s local_usage=%llu local_budget=%llu nonlocal_usage=%llu nonlocal_budget=%llu\n",
+			adapterMemory.liveSource != nullptr ? adapterMemory.liveSource : "unknown",
 			(unsigned long long)liveLocalUsageBytes,
 			(unsigned long long)liveLocalBudgetBytes,
 			(unsigned long long)liveNonLocalUsageBytes,
@@ -8599,9 +8637,9 @@ void NRIRenderDevice::PrintVramTelemetryStatus() const
 	{
 		Printf("NRI PT vram live: unavailable source=%s\n",
 #ifdef _WIN32
-			"dxgi-query-failed"
+			"dxgi-and-nri-query-failed"
 #else
-			"unsupported-api"
+			"vk-memory-budget-unavailable"
 #endif
 		);
 	}

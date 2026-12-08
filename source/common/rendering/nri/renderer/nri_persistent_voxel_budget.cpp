@@ -19,9 +19,12 @@ NRIPersistentVoxelBudgetSnapshot NRIRenderer::GetPersistentVoxelBudgetSnapshot(b
     {
         const auto live = mFrameBuffer ? mFrameBuffer->GetAdapterMemoryTelemetry() : NRIAdapterMemoryTelemetry{};
         mVoxelBudgetSnapshot.liveAvailable = live.liveUsageAvailable && live.localBudgetBytes != 0;
-        mVoxelBudgetSnapshot.liveUsageBytes = live.localUsageBytes;
+        mVoxelBudgetSnapshot.liveUsageBytes = mVoxelBudgetSnapshot.liveAvailable ? live.localUsageBytes : 0;
         mVoxelBudgetSnapshot.liveBudgetBytes = mVoxelBudgetSnapshot.liveAvailable ? live.localBudgetBytes : 0;
-        mVoxelBudgetSnapshot.budgetBytes = mVoxelBudgetSnapshot.liveBudgetBytes;
+        mVoxelBudgetSnapshot.budgetBytes = ResolveNRIPersistentVoxelEffectiveBudgetBytes(
+            mVoxelBudgetSnapshot.liveAvailable,
+            mVoxelBudgetSnapshot.liveBudgetBytes,
+            live.localBudgetBytes);
         if (testBudget != 0)
             mVoxelBudgetSnapshot.budgetBytes = mVoxelBudgetSnapshot.budgetBytes != 0 ?
                 std::min(mVoxelBudgetSnapshot.budgetBytes, uint64_t(testBudget)) : uint64_t(testBudget);
