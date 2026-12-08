@@ -51,12 +51,23 @@ git clone https://github.com/zdoom/zmusic build/zmusic
 git -C build/zmusic checkout cb15f4ba826ced1f558c202de80c377a913764b6
 ```
 
-Also provide generated NRD shader headers containing the DXBC, DXIL and SPIR-V
-variants. They must match the vendored `libraries/NRD` source and
-`RAZE_NRD_CONFIGURATION` in `source/CMakeLists.txt`. Headers from a matching
-Windows dependency build can be reused. The release scripts do not generate
-these headers; supply their directory with `--nrd-shader-headers` or
-`-NrdShaderHeaderDir`.
+The Linux renderer embeds NRD's SPIR-V denoiser shaders. A matching Windows
+dependency build can supply them through `--nrd-shader-headers` or
+`-NrdShaderHeaderDir`. To generate them on Linux or inside WSL from the
+vendored NRD and MathLib sources, run the following with CMake 3.30+ on `PATH`:
+
+```sh
+cmake -S libraries/NRD -B build/nrd-linux -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DFETCHCONTENT_SOURCE_DIR_MATHLIB="$PWD/libraries/NRIFramework/External/MathLib" \
+  -DNRD_SUPPORTS_CHECKERBOARD=OFF -DNRD_SUPPORTS_HISTORY_CONFIDENCE=OFF \
+  -DNRD_SUPPORTS_DISOCCLUSION_THRESHOLD_MIX=OFF -DNRD_SUPPORTS_ANTIFIREFLY=OFF \
+  -DNRD_SHADERS_PATH="$PWD/build/nrd-linux/headers"
+cmake --build build/nrd-linux --target NRDShaders
+```
+
+Use `build/nrd-linux/headers` as the NRD header directory in the release
+command. The settings above match `RAZE_NRD_CONFIGURATION` in
+`source/CMakeLists.txt`.
 
 ## Build on Linux
 

@@ -19,8 +19,8 @@ Build ZMusic, NRI and Duke-RT, then create the public Linux tarball and checksum
   --help                   Show this help
 
 Run on Linux x86-64 with the development packages listed in LINUX.md.
-NRI downloads its pinned SDKs/DXC on first configure. NRD's generated DXBC,
-DXIL and SPIR-V headers must already match the vendored NRD source/configuration.
+NRI downloads its pinned SDKs/DXC on first configure. NRD's generated
+SPIR-V headers must already match the vendored NRD source/configuration.
 Relative paths resolve from the caller's working directory. No sudo is used.
 EOF
 }
@@ -70,9 +70,7 @@ nrd_headers=$(realpath -m -- "$nrd_headers")
 output=$(realpath -m -- "$output")
 nri_source="$product/libraries/NRIFramework/External/NRI"
 [[ -f "$zmusic_source/CMakeLists.txt" && -f "$zmusic_source/include/zmusic.h" ]] || die "ZMusic source not found: $zmusic_source (see LINUX.md)"
-for backend in dxbc dxil spirv; do
-    [[ -f "$nrd_headers/REFERENCE_Copy.cs.$backend.h" ]] || die "Missing compatible NRD $backend headers in $nrd_headers; see LINUX.md."
-done
+[[ -f "$nrd_headers/REFERENCE_Copy.cs.spirv.h" ]] || die "Missing compatible NRD SPIR-V headers in $nrd_headers; see LINUX.md."
 
 cache_value() { sed -n "s/^$2:[^=]*=//p" "$1/CMakeCache.txt"; }
 require_cache() {

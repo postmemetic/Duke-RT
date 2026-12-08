@@ -1671,12 +1671,16 @@ if (HAVE_NRI)
 		REBLUR_PERFORMANCE_MODE=0
 	)
 	set(RAZE_NRD_SHADER_HEADER_DIR "${RAZE_NRD_DIR}/_Shaders" CACHE PATH "Precompiled NRD shader headers matching the Raze NRD source and RAZE_NRD_CONFIGURATION.")
-	foreach(_nrd_backend IN ITEMS dxbc dxil spirv)
+	set(_nrd_backends spirv)
+	if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+		list(APPEND _nrd_backends dxbc dxil)
+	endif()
+	foreach(_nrd_backend IN LISTS _nrd_backends)
 		if (NOT EXISTS "${RAZE_NRD_SHADER_HEADER_DIR}/REFERENCE_Copy.cs.${_nrd_backend}.h")
 			message(FATAL_ERROR
 				"Missing generated NRD shader headers in ${RAZE_NRD_SHADER_HEADER_DIR}. "
 				"Set RAZE_NRD_SHADER_HEADER_DIR to a compatible precompiled NRD header directory "
-				"containing DXBC, DXIL and SPIR-V headers matching RAZE_NRD_CONFIGURATION.")
+				"containing ${_nrd_backend} headers matching RAZE_NRD_CONFIGURATION.")
 		endif()
 	endforeach()
 	message(STATUS "NRD embedded shader headers: ${RAZE_NRD_SHADER_HEADER_DIR}")
@@ -1701,8 +1705,8 @@ if (HAVE_NRI)
 	file(GENERATE OUTPUT "${RAZE_NRD_SHADER_CONFIG}" CONTENT "${_nrd_shader_config}")
 	add_compile_definitions(
 		${RAZE_NRD_CONFIGURATION}
-		NRD_EMBEDS_DXBC_SHADERS=1
-		NRD_EMBEDS_DXIL_SHADERS=1
+		NRD_EMBEDS_DXBC_SHADERS=$<NOT:$<PLATFORM_ID:Linux>>
+		NRD_EMBEDS_DXIL_SHADERS=$<NOT:$<PLATFORM_ID:Linux>>
 		NRD_EMBEDS_SPIRV_SHADERS=1
 		SPIRV_SREG_OFFSET=0
 		SPIRV_BREG_OFFSET=2
