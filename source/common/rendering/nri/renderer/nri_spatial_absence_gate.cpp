@@ -40,12 +40,12 @@ namespace
 	// (e.g. E1L1 max 3, E2L1 MissingRoofAroundCorner max 4) remain well below
 	// this threshold, while E5L1's overlapped non-Euclidean rings sit at 19-25.
 	constexpr uint32_t kSkyOverlapMinGraphDistance = 8u;
-	// Minimum connected ordinary sector-graph hop distance required before
-	// sloped and/or mixed indoor/sky solid-floor volumes (such as E3L10's
-	// four stacked non-Euclidean tiers at 19-41 hops) can certify. Disconnected
-	// components (e.g. SE7 underwater rooms) are excluded; E1L1/E2L1/E3L6 have
-	// zero connected sloped/mixed-sky exact 2D+3D overlaps at >= 12 hops.
+	// General threshold for sloped or mixed indoor/sky solid-floor volumes.
+	// E3L10's four stacked tiers are 19-41 ordinary sector links apart.
+	// Disconnected components (e.g. SE7 underwater rooms) are excluded.
 	constexpr uint32_t kNonEuclideanVolumeMinGraphDistance = 12u;
+	// Shorter routes need a closed ramp inside a flat room's height range.
+	constexpr uint32_t kIndoorRampMinGraphDistance = 8u;
 	// Minimum connected ordinary sector-graph hop distance (strictly above
 	// E1L1's max overlap of 16, E2L1's 8, and E3L6's 17) and minimum hop
 	// distance from the entire 360-reached sector set required before an
@@ -95,6 +95,22 @@ namespace
 		bool nonEuclideanDistanceEligible = false;
 	};
 
+	struct RoomPlaneHeights
+	{
+		float lowestFloor = std::numeric_limits<float>::infinity();
+		float highestFloor = -std::numeric_limits<float>::infinity();
+		float lowestCeiling = std::numeric_limits<float>::infinity();
+
+		bool HasRampInside(const RoomPlaneHeights& flatRoom) const
+		{
+			// A planar ramp may meet the flat ceiling along its upper edge.
+			return highestFloor - lowestFloor > kBoundsEpsilon &&
+				lowestCeiling > highestFloor + kBoundsEpsilon &&
+				lowestFloor > flatRoom.highestFloor + kBoundsEpsilon &&
+				highestFloor <= flatRoom.lowestCeiling;
+		}
+	};
+
 	struct CachedChunkTopology
 	{
 		bool boundaryResolved = false;
@@ -102,10 +118,16 @@ namespace
 		bool flatClosed = false;
 		bool flatSkyCapped = false;
 		bool solidFloorBounded = false;
+		RoomPlaneHeights planeHeights;
 		bool openBoundary = false;
 		bool gridValid = false;
 		std::vector<Triangle2D> footprint;
 		FootprintGrid grid;
+
+		bool IsIndoorRampInside(const CachedChunkTopology& room) const
+		{
+			return !openBoundary && room.flatClosed && planeHeights.HasRampInside(room.planeHeights);
+		}
 	};
 
 	struct CachedPairTopology
@@ -1218,8 +1240,10 @@ namespace
 		return sawFloor && sawSkyCeiling;
 	}
 
-	bool HasSolidFloorBoundedVolume(const nri_scene::PTMapWorld& mapWorld, const nri_scene::PTMapChunk& chunk)
+	bool GetSolidFloorBoundedVolume(const nri_scene::PTMapWorld& mapWorld, const nri_scene::PTMapChunk& chunk,
+		RoomPlaneHeights& heights)
 	{
+		heights = {};
 		bool sawFloor = false;
 		bool sawCeiling = false;
 		const uint64_t surfaceEnd = std::min<uint64_t>(
@@ -1254,10 +1278,16 @@ namespace
 			}
 			for (const nri_scene::CapturedVertex& vertex : surface.surface.vertices)
 			{
-				if (!std::isfinite(vertex.position[1]))
-				{
+				const float height = vertex.position[1];
+				if (!std::isfinite(height))
 					return false;
+				if (surface.kind == nri_scene::PTMapSurfaceKind::Floor)
+				{
+					heights.lowestFloor = std::min(heights.lowestFloor, height);
+					heights.highestFloor = std::max(heights.highestFloor, height);
 				}
+				else
+					heights.lowestCeiling = std::min(heights.lowestCeiling, height);
 			}
 			sawFloor |= surface.kind == nri_scene::PTMapSurfaceKind::Floor;
 			sawCeiling |= surface.kind == nri_scene::PTMapSurfaceKind::Ceiling;
@@ -2610,7 +2640,7 @@ const NRISpatialAbsenceSnapshot& NRISpatialAbsenceGate::Build(
 			topologyCacheHit = false;
 			cached.openBoundary = HasOpenPlaneBoundary(mapWorld, mapWorld.chunks[chunkIndex]);
 			cached.flatSkyCapped = HasFlatSkyCappedVolume(mapWorld, mapWorld.chunks[chunkIndex]);
-			cached.solidFloorBounded = HasSolidFloorBoundedVolume(mapWorld, mapWorld.chunks[chunkIndex]);
+			cached.solidFloorBounded = GetSolidFloorBoundedVolume(mapWorld, mapWorld.chunks[chunkIndex], cached.planeHeights);
 			cached.boundaryResolved = true;
 		}
 		return cached;
@@ -2901,9 +2931,13 @@ const NRISpatialAbsenceSnapshot& NRISpatialAbsenceGate::Build(
 					else if (firstTopology.solidFloorBounded && secondTopology.solidFloorBounded)
 					{
 						const uint32_t graphDistance = resolveOrdinaryGraphDistance();
-						volumesEligible =
-							graphDistance != UINT32_MAX &&
-							graphDistance >= kNonEuclideanVolumeMinGraphDistance;
+						if (graphDistance != UINT32_MAX)
+						{
+							volumesEligible = graphDistance >= kNonEuclideanVolumeMinGraphDistance ||
+								(graphDistance >= kIndoorRampMinGraphDistance &&
+									(firstTopology.IsIndoorRampInside(secondTopology) ||
+									 secondTopology.IsIndoorRampInside(firstTopology)));
+						}
 					}
 				}
 				if (volumesEligible &&
@@ -3574,7 +3608,8 @@ bool RunNRISpatialAbsenceGateSelfTests(std::string* failureReason)
 	}
 	if (HasFlatSkyCappedVolume(volumeWorld, volumeChunk))
 		return fail("closed non-sky volume was misclassified as sky-capped");
-	if (!HasSolidFloorBoundedVolume(volumeWorld, volumeChunk))
+	RoomPlaneHeights heights;
+	if (!GetSolidFloorBoundedVolume(volumeWorld, volumeChunk, heights))
 		return fail("ordinary closed volume did not satisfy solid-floor bounded volume");
 
 	// Verify solid-floor bounded volume accepts sloped floors/ceilings and sky ceilings,
@@ -3588,27 +3623,35 @@ bool RunNRISpatialAbsenceGateSelfTests(std::string* failureReason)
 		volumeWorld.surfaces[1].surface.vertices.push_back(slopedCeilingVertex);
 		if (HasFlatClosedVolume(volumeWorld, volumeChunk) ||
 			HasFlatSkyCappedVolume(volumeWorld, volumeChunk) ||
-			!HasSolidFloorBoundedVolume(volumeWorld, volumeChunk))
+			!GetSolidFloorBoundedVolume(volumeWorld, volumeChunk, heights))
 		{
 			return fail("sloped solid-floor closed volume was misclassified");
 		}
 		volumeWorld.surfaces[1].surface.material.flags =
 			nri_scene::MaterialFlag_Flat | nri_scene::MaterialFlag_Sky;
-		if (!HasSolidFloorBoundedVolume(volumeWorld, volumeChunk))
+		if (!GetSolidFloorBoundedVolume(volumeWorld, volumeChunk, heights))
 			return fail("sloped solid-floor sky-ceiling volume was rejected");
 		volumeWorld.surfaces[0].surface.material.flags =
 			nri_scene::MaterialFlag_Flat | nri_scene::MaterialFlag_Sky;
-		if (HasSolidFloorBoundedVolume(volumeWorld, volumeChunk))
+		if (GetSolidFloorBoundedVolume(volumeWorld, volumeChunk, heights))
 			return fail("sky-floor volume was accepted as solid-floor bounded");
 		volumeWorld.surfaces[0].surface.material.flags = nri_scene::MaterialFlag_Flat;
 		volumeWorld.surfaces[1].surface.material.flags =
 			nri_scene::MaterialFlag_Flat | nri_scene::MaterialFlag_Portal;
-		if (HasSolidFloorBoundedVolume(volumeWorld, volumeChunk))
+		if (GetSolidFloorBoundedVolume(volumeWorld, volumeChunk, heights))
 			return fail("portal-ceiling volume was accepted as solid-floor bounded");
 		volumeWorld.surfaces[0].surface.vertices.pop_back();
 		volumeWorld.surfaces[1].surface.vertices.pop_back();
 		volumeWorld.surfaces[1].surface.material.flags = nri_scene::MaterialFlag_Flat;
 	}
+
+	// Render-space Y increases upwards. Test an embedded ramp, a touching
+	// floor and a slope that extends above the lower room's ceiling.
+	const RoomPlaneHeights lowerRoom = { -544.0f, -544.0f, -432.0f };
+	if (!RoomPlaneHeights{ -448.0f, -432.0f, -368.0f }.HasRampInside(lowerRoom) ||
+		RoomPlaneHeights{ -432.0f, -432.0f, -368.0f }.HasRampInside(lowerRoom) ||
+		RoomPlaneHeights{ -448.0f, -420.0f, -368.0f }.HasRampInside(lowerRoom))
+		return fail("indoor ramp containment misclassified a slope or touching floor");
 
 	// Verify graph-distant sky-overlap, connected non-Euclidean distance, and multi-source
 	// reached-set isolation (disconnected components return UINT32_MAX).
