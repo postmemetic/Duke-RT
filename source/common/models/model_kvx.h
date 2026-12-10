@@ -131,6 +131,7 @@ public:
 	FTextureID GetPaletteTexture() const { return mPalette; }
 	int GetVoxelSourceLump() const;
 	bool CopyVoxelPalette(uint8_t* outPalette, size_t outSize) const;
+	uint64_t GetVoxelLoadOverrideKey() const;
 	void BuildVertexBuffer(FModelRenderer *renderer) override;
 	float getAspectFactor(float vscale) override;
 };

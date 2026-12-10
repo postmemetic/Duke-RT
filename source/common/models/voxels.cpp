@@ -43,6 +43,9 @@
 #include "v_video.h"
 #include "sc_man.h"
 #include "voxels.h"
+#ifdef HAVE_NRI
+#include "../rendering/nri/scene/nri_voxel_palette_policy.h"
+#endif
 #include "printf.h"
 
 void VOX_AddVoxel(int sprnum, int frame, FVoxelDef *def);
@@ -290,6 +293,9 @@ FVoxel *R_LoadKVX(int lumpnum)
 	voxel->LumpNum = lumpnum;
 	voxel->Palette.Resize(768);
 	memcpy(voxel->Palette.Data(), rawvoxel + voxelsize - 768, 768);
+#ifdef HAVE_NRI
+	nri_scene::ApplyVoxelLoadPolicy(*voxel, rawvoxel, voxelsize);
+#endif
 
 	return voxel;
 }

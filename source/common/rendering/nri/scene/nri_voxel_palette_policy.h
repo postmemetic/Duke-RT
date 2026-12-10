@@ -8,6 +8,7 @@
 #include <vector>
 
 class FVoxelModel;
+struct FVoxel;
 
 namespace nri_scene
 {
@@ -51,6 +52,7 @@ struct VoxelPalettePolicyDocument
 	uint32_t version = 1;
 	std::string source;
 	std::string paletteHash;
+	std::string voxelOverridesJson;
 	double emissionScale = 1.0;
 	std::array<VoxelPalettePolicyEntry, VoxelPalettePolicyEntryCount> entries = {};
 	std::array<uint8_t, VoxelPalettePolicyEntryCount> compiled = {};
@@ -63,6 +65,7 @@ struct VoxelPalettePolicyRequest
 	int tileNumber = -1;
 	std::array<uint8_t, VoxelPalettePolicyPaletteSize> palette = {};
 	bool hasPalette = false;
+	uint64_t loadOverrideKey = 0;
 };
 
 enum class VoxelPalettePolicyScope
@@ -102,6 +105,7 @@ struct VoxelPalettePolicyResolution
 };
 
 std::string ComputeVoxelPalettePolicyPaletteHash(const uint8_t* palette, size_t paletteSize);
+void ApplyVoxelLoadPolicy(FVoxel& voxel, const uint8_t* originalBytes, size_t size);
 bool BuildVoxelPalettePolicyRequest(const FVoxelModel* voxelModel, int tileNumber, VoxelPalettePolicyRequest& outRequest);
 std::vector<VoxelPalettePolicyCandidate> BuildVoxelPalettePolicyCandidates(const std::string& voxelSource, int tileNumber);
 

@@ -184,6 +184,11 @@ int FVoxelModel::GetVoxelSourceLump() const
 	return mVoxel != nullptr ? mVoxel->LumpNum : -1;
 }
 
+uint64_t FVoxelModel::GetVoxelLoadOverrideKey() const
+{
+	return mVoxel ? mVoxel->LoadOverrideKey : 0;
+}
+
 bool FVoxelModel::CopyVoxelPalette(uint8_t* outPalette, size_t outSize) const
 {
 	constexpr size_t VoxelPaletteSize = 256u * 3u;

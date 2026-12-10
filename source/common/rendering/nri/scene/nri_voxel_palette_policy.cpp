@@ -6,12 +6,15 @@
 #include "cmdlib.h"
 #include "filesystem.h"
 #include "model_kvx.h"
+#include "voxels.h"
+#include "printf.h"
 
 #define RAPIDJSON_48BITPOINTER_OPTIMIZATION 0 // Match Raze's serializer translation units.
 #include <rapidjson/document.h>
 #include <rapidjson/error/en.h>
 #include <rapidjson/prettywriter.h>
 #include <rapidjson/stringbuffer.h>
+#include "nri_voxel_load_overrides.h"
 
 #include <algorithm>
 #include <cctype>
@@ -104,6 +107,19 @@ namespace
 			LowerAscii(normalizedLeft) == LowerAscii(normalizedRight);
 	}
 
+	std::string CompactJson(const rapidjson::Value& value)
+	{
+		rapidjson::StringBuffer buffer;
+		rapidjson::Writer<rapidjson::StringBuffer> writer(buffer);
+		value.Accept(writer);
+		return { buffer.GetString(), buffer.GetSize() };
+	}
+
+	uint64_t LoadOverrideKey(const std::string& json)
+	{
+		return json.empty() ? 0 : Fnv1a64(reinterpret_cast<const uint8_t*>(json.data()), json.size());
+	}
+
 	std::string HexHash(uint64_t hash)
 	{
 		char text[32] = {};
@@ -185,6 +201,8 @@ namespace
 		std::memcpy(&emissionScaleBits, &document.emissionScale, sizeof(emissionScaleBits));
 		Fnv1a64Append(hash, &emissionScaleBits, sizeof(emissionScaleBits));
 		Fnv1a64Append(hash, document.compiled.data(), document.compiled.size());
+		if (request.loadOverrideKey)
+			Fnv1a64Append(hash, &request.loadOverrideKey, sizeof(request.loadOverrideKey));
 		return hash;
 	}
 
@@ -336,7 +354,8 @@ namespace
 		std::string source;
 		NormalizeVirtualPath(request.voxelSource, source);
 		return LowerAscii(source) + "\n" + std::to_string(request.tileNumber) + "\n" +
-			ComputeVoxelPalettePolicyPaletteHash(request.palette.data(), request.hasPalette ? request.palette.size() : 0);
+			ComputeVoxelPalettePolicyPaletteHash(request.palette.data(), request.hasPalette ? request.palette.size() : 0) +
+			"\n" + std::to_string(request.loadOverrideKey);
 	}
 }
 
@@ -368,6 +387,7 @@ bool BuildVoxelPalettePolicyRequest(const FVoxelModel* voxelModel, int tileNumbe
 
 	outRequest.voxelSource = sourceName;
 	outRequest.tileNumber = tileNumber;
+	outRequest.loadOverrideKey = voxelModel->GetVoxelLoadOverrideKey();
 	outRequest.hasPalette = voxelModel->CopyVoxelPalette(outRequest.palette.data(), outRequest.palette.size());
 	return outRequest.hasPalette;
 }
@@ -393,6 +413,46 @@ std::vector<VoxelPalettePolicyCandidate> BuildVoxelPalettePolicyCandidates(const
 		result.push_back(std::move(tile));
 	}
 	return result;
+}
+
+void ApplyVoxelLoadPolicy(FVoxel& voxel, const uint8_t* originalBytes, size_t size)
+{
+	const char* name = fileSystem.GetFileFullName(voxel.LumpNum);
+	if (!name) return;
+	const auto candidates = BuildVoxelPalettePolicyCandidates(name, -1);
+	if (candidates.empty()) return;
+	// Load-time geometry is shared by every tile that uses this model.
+	const auto source = ReadCandidate(candidates.front());
+	if (!source.success) return;
+	rapidjson::Document root;
+	root.Parse(source.text.data(), source.text.size());
+	if (root.HasParseError() || !root.IsObject() || !root.HasMember("voxelOverrides")) return;
+
+	const auto& overrides = root["voxelOverrides"];
+	VoxelLoadEdits edits;
+	std::string error;
+	if (!PrepareVoxelLoadEdits(overrides, HexHash(Fnv1a64(originalBytes, size)), voxel, edits, error))
+	{
+		Printf("Voxel load overrides rejected for %s: %s\n", name, error.c_str());
+		return;
+	}
+	VoxelPalettePolicyRequest request;
+	request.voxelSource = name;
+	request.hasPalette = true;
+	request.palette = edits.palette;
+	request.loadOverrideKey = LoadOverrideKey(CompactJson(overrides));
+	VoxelPalettePolicyDocument document;
+	std::vector<VoxelPalettePolicyDiagnostic> diagnostics;
+	if (!ParseVoxelPalettePolicy(source.text.data(), source.text.size(), request, document, diagnostics))
+	{
+		Printf("Voxel load overrides rejected for %s: %s\n", name, diagnostics.back().message.c_str());
+		return;
+	}
+	for (const auto& edit : edits.cells)
+		*edit.first = edit.second;
+	std::copy(edits.palette.begin(), edits.palette.end(), voxel.Palette.Data());
+	voxel.LoadOverrideKey = request.loadOverrideKey;
+	Printf("Voxel load overrides applied: %s (%zu cells, palette %s)\n", name, edits.cells.size(), document.paletteHash.c_str());
 }
 
 bool ParseVoxelPalettePolicy(
@@ -433,7 +493,7 @@ bool ParseVoxelPalettePolicy(
 		AddDiagnostic(outDiagnostics, VoxelPalettePolicyDiagnosticSeverity::Error, "root-type", "Voxel palette policy root must be an object.");
 		return false;
 	}
-	if (!HasUniqueKnownMembers(root, { "version", "source", "paletteHash", "emissionScale", "entries" }, "Policy root", outDiagnostics))
+	if (!HasUniqueKnownMembers(root, { "version", "source", "paletteHash", "emissionScale", "entries", "voxelOverrides" }, "Policy root", outDiagnostics))
 	{
 		return false;
 	}
@@ -486,6 +546,15 @@ bool ParseVoxelPalettePolicy(
 	}
 
 	VoxelPalettePolicyDocument candidate;
+	const auto overrides = root.FindMember("voxelOverrides");
+	if (overrides != root.MemberEnd())
+		candidate.voxelOverridesJson = CompactJson(overrides->value);
+	if (LoadOverrideKey(candidate.voxelOverridesJson) != request.loadOverrideKey)
+	{
+		AddDiagnostic(outDiagnostics, VoxelPalettePolicyDiagnosticSeverity::Error, "voxel-overrides-mismatch",
+			"The loaded model does not match voxelOverrides. Check the stock KVX and restart after changing voxel coordinates.");
+		return false;
+	}
 	candidate.source = normalizedSource;
 	candidate.paletteHash = expectedPaletteHash;
 	candidate.emissionScale = emissionScale->value.GetDouble();
@@ -600,6 +669,11 @@ std::string SerializeVoxelPalettePolicy(const VoxelPalettePolicyDocument& docume
 	writer.String(document.source.c_str(), (rapidjson::SizeType)document.source.size());
 	writer.Key("paletteHash");
 	writer.String(document.paletteHash.c_str(), (rapidjson::SizeType)document.paletteHash.size());
+	if (!document.voxelOverridesJson.empty())
+	{
+		writer.Key("voxelOverrides");
+		writer.RawValue(document.voxelOverridesJson.data(), document.voxelOverridesJson.size(), rapidjson::kObjectType);
+	}
 	writer.Key("emissionScale");
 	writer.Double(document.emissionScale);
 	writer.Key("entries");
@@ -734,6 +808,10 @@ private:
 				{
 					continue;
 				}
+				if (request.loadOverrideKey && requestedCandidate.scope != VoxelPalettePolicyScope::Resource)
+				{
+					break;
+				}
 				if (!source.success)
 				{
 					result.status = VoxelPalettePolicyResolveStatus::Invalid;
@@ -755,6 +833,12 @@ private:
 			}
 		}
 
+		if (result.status == VoxelPalettePolicyResolveStatus::NotFound && request.loadOverrideKey)
+		{
+			result.status = VoxelPalettePolicyResolveStatus::Invalid;
+			AddDiagnostic(result.diagnostics, VoxelPalettePolicyDiagnosticSeverity::Error, "voxel-overrides-missing",
+				"The loaded voxel has model-specific overrides. Restore its resource policy or restart after removing it.");
+		}
 		if (result.status == VoxelPalettePolicyResolveStatus::Invalid && previousPolicy != nullptr)
 		{
 			result.policy = previousPolicy;

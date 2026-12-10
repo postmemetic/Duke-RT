@@ -56,6 +56,7 @@ struct FVoxel
 	int LumpNum;
 	int NumMips;
 	int VoxelIndex;
+	uint64_t LoadOverrideKey = 0;
 	FVoxelMipLevel Mips[MAXVOXMIPS];
 	bool Remapped = false;
 	bool Bgramade = false;

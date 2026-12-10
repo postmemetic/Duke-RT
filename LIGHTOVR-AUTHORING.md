@@ -420,3 +420,20 @@ Enter `nri_ptvoxelpolicyeditmode 1` in the console, close it, and aim at a voxel
 Edits save and apply immediately in separate JSON files, outside `LIGHTOVR`. Loading first checks `materials/voxelpolicies/<voxel path without extension>.policy.json`, then falls back to `materials/voxelpolicies/auto/#<five-digit actor tile>.policy.json`. For example, `voxels/props/lamp.kvx` uses `materials/voxelpolicies/voxels/props/lamp.policy.json`, relative to the overlay root. These rules affect actors using that voxel resource (or actor tile for the fallback), across maps, rather than just the aimed actor.
 
 The editor updates the active loose rule file. If none exists, it creates the resource-based file in the last-loaded loose overlay directory. Rules loaded from an archive must be supplied as a loose overlay file before editing; the editor cannot write into archives. The edit notification shows the saved path.
+
+### Giving selected voxels their own palette rule
+
+A model-specific policy can include an optional `voxelOverrides` object. The loader copies a color into an unused palette slot and assigns that slot to the listed cells in memory. The destination slot can then have its own material settings in `entries`. For example, this fragment assigns one red face voxel on the Cycloid to slot 224. Leaving slot 224 out of `entries` gives that voxel ordinary shading while slot 142 can still glow on the eye.
+
+```json
+"voxelOverrides": {
+  "sourceHash": "fnv1a64:13f0930eca9f2011",
+  "splits": [
+    { "from": 142, "to": 224, "cells": [[0, 101, 160, 20]] }
+  ]
+}
+```
+
+Coordinates are zero-based `[mip, x, y, z]` in the original KVX. Each cell must occur once and contain its declared source color. Each destination must be unique among splits and unused throughout the original model. The loader applies all splits together after validating the material policy. The downloaded KVX stays on disk in its original form.
+
+`sourceHash` covers the entire original KVX, and the top-level `paletteHash` covers the resulting 768 palette bytes. Both use the engine's 64-bit hash with initial value 1469598103934665603 and multiplier 1099511628211. Restart the game after changing the splits. Palette-row edits continue to support live reload.
