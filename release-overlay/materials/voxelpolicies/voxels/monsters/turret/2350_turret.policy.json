@@ -1,0 +1,259 @@
+{
+  "version": 1,
+  "source": "voxels/monsters/turret/2350_turret.kvx",
+  "paletteHash": "fnv1a64:a95ba01813d89e75",
+  "emissionScale": 8.0,
+  "entries": {
+    "131": {
+      "label": "turret muzzle flare",
+      "expectedRgb": "#280400",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "132": {
+      "label": "turret muzzle flare",
+      "expectedRgb": "#340804",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "133": {
+      "label": "turret muzzle flare",
+      "expectedRgb": "#450C04",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "134": {
+      "label": "turret muzzle flare",
+      "expectedRgb": "#551004",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "135": {
+      "label": "turret muzzle flare",
+      "expectedRgb": "#611404",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "136": {
+      "label": "turret muzzle flare",
+      "expectedRgb": "#711808",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "137": {
+      "label": "turret muzzle flare",
+      "expectedRgb": "#821C08",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "138": {
+      "label": "turret muzzle flare",
+      "expectedRgb": "#8E200C",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "139": {
+      "label": "turret muzzle flare",
+      "expectedRgb": "#9E240C",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "140": {
+      "label": "turret muzzle flare",
+      "expectedRgb": "#AE280C",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "141": {
+      "label": "turret muzzle flare",
+      "expectedRgb": "#BA2C10",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "142": {
+      "label": "turret muzzle flare",
+      "expectedRgb": "#CB3010",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "143": {
+      "label": "turret muzzle flare",
+      "expectedRgb": "#DB3414",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "198": {
+      "label": "turret muzzle flare",
+      "expectedRgb": "#A65100",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "208": {
+      "label": "turret muzzle flare",
+      "expectedRgb": "#DB4118",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "209": {
+      "label": "turret muzzle flare",
+      "expectedRgb": "#DB4D1C",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "210": {
+      "label": "turret muzzle flare",
+      "expectedRgb": "#DF5D28",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "212": {
+      "label": "turret muzzle flare",
+      "expectedRgb": "#E77938",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "214": {
+      "label": "turret muzzle flare",
+      "expectedRgb": "#EF9249",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "215": {
+      "label": "turret muzzle flare",
+      "expectedRgb": "#F3A251",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "216": {
+      "label": "turret muzzle flare",
+      "expectedRgb": "#F3AE5D",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "217": {
+      "label": "turret muzzle flare",
+      "expectedRgb": "#F3BA65",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "219": {
+      "label": "turret muzzle flare",
+      "expectedRgb": "#F7D37D",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "221": {
+      "label": "turret muzzle flare",
+      "expectedRgb": "#FBE396",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "223": {
+      "label": "turret muzzle flare",
+      "expectedRgb": "#FFF3AE",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "224": {
+      "label": "turret muzzle flare",
+      "expectedRgb": "#E36930",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "225": {
+      "label": "turret muzzle flare",
+      "expectedRgb": "#EB8641",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "238": {
+      "label": "turret muzzle flare",
+      "expectedRgb": "#CF3018",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    }
+  },
+  "voxelOverrides": {
+    "sourceHash": "fnv1a64:b1b31654b4c1a381",
+    "splits": [
+      {
+        "from": 211,
+        "to": 224,
+        "cells": [
+          [0, 4, 64, 6],
+          [0, 5, 60, 10],
+          [0, 10, 60, 5],
+          [0, 10, 60, 10],
+          [0, 11, 64, 9]
+        ]
+      },
+      {
+        "from": 213,
+        "to": 225,
+        "cells": [
+          [0, 4, 63, 7],
+          [0, 4, 64, 8],
+          [0, 5, 60, 5],
+          [0, 11, 63, 8],
+          [0, 11, 64, 7]
+        ]
+      }
+    ]
+  }
+}

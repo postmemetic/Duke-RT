@@ -1,0 +1,216 @@
+{
+  "version": 1,
+  "source": "voxels/effects/2271_fire.kvx",
+  "paletteHash": "fnv1a64:1986d54a4af1b3dc",
+  "emissionScale": 10.0,
+  "entries": {
+    "192": {
+      "label": "fire flame",
+      "expectedRgb": "#341C00",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "193": {
+      "label": "fire flame",
+      "expectedRgb": "#452800",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "194": {
+      "label": "fire flame",
+      "expectedRgb": "#593000",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "195": {
+      "label": "fire flame",
+      "expectedRgb": "#6D3800",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "196": {
+      "label": "fire flame",
+      "expectedRgb": "#7D4100",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "197": {
+      "label": "fire flame",
+      "expectedRgb": "#8E4900",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "198": {
+      "label": "fire flame",
+      "expectedRgb": "#A25100",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "199": {
+      "label": "fire flame",
+      "expectedRgb": "#B25504",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "200": {
+      "label": "fire flame",
+      "expectedRgb": "#C75D04",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "201": {
+      "label": "fire flame",
+      "expectedRgb": "#CB6918",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "202": {
+      "label": "fire flame",
+      "expectedRgb": "#D37530",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "203": {
+      "label": "fire flame",
+      "expectedRgb": "#D78245",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "210": {
+      "label": "fire flame",
+      "expectedRgb": "#DB5D28",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "211": {
+      "label": "fire flame",
+      "expectedRgb": "#DF6930",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "212": {
+      "label": "fire flame",
+      "expectedRgb": "#E37938",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "213": {
+      "label": "fire flame",
+      "expectedRgb": "#E78241",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "214": {
+      "label": "fire flame",
+      "expectedRgb": "#EB8E49",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "215": {
+      "label": "fire flame",
+      "expectedRgb": "#EF9E51",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "216": {
+      "label": "fire flame",
+      "expectedRgb": "#EFAA5D",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "217": {
+      "label": "fire flame",
+      "expectedRgb": "#EFB665",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "218": {
+      "label": "fire flame",
+      "expectedRgb": "#F3C375",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "219": {
+      "label": "fire flame",
+      "expectedRgb": "#F3CF7D",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "220": {
+      "label": "fire flame",
+      "expectedRgb": "#F7D78A",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "221": {
+      "label": "fire flame",
+      "expectedRgb": "#F7DF92",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "222": {
+      "label": "fire flame",
+      "expectedRgb": "#F7E7A2",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "223": {
+      "label": "fire flame",
+      "expectedRgb": "#FBEFAA",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    }
+  }
+}

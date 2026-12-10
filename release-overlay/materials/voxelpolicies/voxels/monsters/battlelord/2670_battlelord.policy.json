@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "source": "voxels/monsters/battlelord/2670_battlelord.kvx",
+  "paletteHash": "fnv1a64:10465ceedd982823",
+  "emissionScale": 1.5,
+  "entries": {
+    "247": {
+      "label": "battlelord red eye",
+      "expectedRgb": "#AE0000",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": true,
+      "shadowReceive": true
+    },
+    "248": {
+      "label": "battlelord red eye core",
+      "expectedRgb": "#FF0000",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": true,
+      "shadowReceive": true
+    }
+  }
+}

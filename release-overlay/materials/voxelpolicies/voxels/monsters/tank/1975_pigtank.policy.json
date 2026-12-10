@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "source": "voxels/monsters/tank/1975_pigtank.kvx",
+  "paletteHash": "fnv1a64:1986d54a4af1b3dc",
+  "emissionScale": 1.5,
+  "entries": {
+    "246": {
+      "label": "pig tank cockpit eye rim",
+      "expectedRgb": "#590000",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": true,
+      "shadowReceive": true
+    },
+    "247": {
+      "label": "pig tank cockpit eye",
+      "expectedRgb": "#AA0000",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": true,
+      "shadowReceive": true
+    }
+  }
+}

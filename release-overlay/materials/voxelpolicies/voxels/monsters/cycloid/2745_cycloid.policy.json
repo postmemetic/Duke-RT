@@ -1,0 +1,108 @@
+{
+  "version": 1,
+  "source": "voxels/monsters/cycloid/2745_cycloid.kvx",
+  "paletteHash": "fnv1a64:ebcb89feb152df26",
+  "emissionScale": 2.5,
+  "entries": {
+    "141": {
+      "label": "cycloid emperor charging eye",
+      "expectedRgb": "#BA2C10",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": true,
+      "shadowReceive": true
+    },
+    "142": {
+      "label": "cycloid emperor charging eye",
+      "expectedRgb": "#CB3010",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": true,
+      "shadowReceive": true
+    },
+    "143": {
+      "label": "cycloid emperor charging eye",
+      "expectedRgb": "#DB3414",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": true,
+      "shadowReceive": true
+    },
+    "208": {
+      "label": "cycloid emperor charging eye",
+      "expectedRgb": "#DB4118",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": true,
+      "shadowReceive": true
+    },
+    "209": {
+      "label": "cycloid emperor charging eye",
+      "expectedRgb": "#DB4D1C",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": true,
+      "shadowReceive": true
+    },
+    "210": {
+      "label": "cycloid emperor charging eye",
+      "expectedRgb": "#DF5D28",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": true,
+      "shadowReceive": true
+    },
+    "212": {
+      "label": "cycloid emperor charging eye",
+      "expectedRgb": "#E77938",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": true,
+      "shadowReceive": true
+    },
+    "214": {
+      "label": "cycloid emperor charging eye",
+      "expectedRgb": "#EF9249",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": true,
+      "shadowReceive": true
+    },
+    "216": {
+      "label": "cycloid emperor charging eye",
+      "expectedRgb": "#F3AE5D",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": true,
+      "shadowReceive": true
+    },
+    "218": {
+      "label": "cycloid emperor charging eye",
+      "expectedRgb": "#F7C775",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": true,
+      "shadowReceive": true
+    },
+    "221": {
+      "label": "cycloid emperor charging eye",
+      "expectedRgb": "#FBE396",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": true,
+      "shadowReceive": true
+    }
+  },
+  "voxelOverrides": {
+    "sourceHash": "fnv1a64:13f0930eca9f2011",
+    "splits": [
+      {
+        "from": 142,
+        "to": 224,
+        "cells": [
+          [0, 101, 160, 20]
+        ]
+      }
+    ]
+  }
+}

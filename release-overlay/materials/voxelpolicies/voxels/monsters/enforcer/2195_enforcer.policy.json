@@ -1,0 +1,112 @@
+{
+  "version": 1,
+  "source": "voxels/monsters/enforcer/2195_enforcer.kvx",
+  "paletteHash": "fnv1a64:10465ceedd982823",
+  "emissionScale": 8.0,
+  "entries": {
+    "210": {
+      "label": "enforcer chaingun muzzle flare",
+      "expectedRgb": "#DF5D28",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "211": {
+      "label": "enforcer chaingun muzzle flare",
+      "expectedRgb": "#E36930",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "212": {
+      "label": "enforcer chaingun muzzle flare",
+      "expectedRgb": "#E77938",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "213": {
+      "label": "enforcer chaingun muzzle flare",
+      "expectedRgb": "#EB8641",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "214": {
+      "label": "enforcer chaingun muzzle flare",
+      "expectedRgb": "#EF9249",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "215": {
+      "label": "enforcer chaingun muzzle flare",
+      "expectedRgb": "#F3A251",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "216": {
+      "label": "enforcer chaingun muzzle flare",
+      "expectedRgb": "#F3AE5D",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "217": {
+      "label": "enforcer chaingun muzzle flare",
+      "expectedRgb": "#F3BA65",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "218": {
+      "label": "enforcer chaingun muzzle flare",
+      "expectedRgb": "#F7C775",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "219": {
+      "label": "enforcer chaingun muzzle flare",
+      "expectedRgb": "#F7D37D",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "220": {
+      "label": "enforcer chaingun muzzle flare",
+      "expectedRgb": "#FBDB8E",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "221": {
+      "label": "enforcer chaingun muzzle flare",
+      "expectedRgb": "#FBE396",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "222": {
+      "label": "enforcer chaingun muzzle flare",
+      "expectedRgb": "#FBEBA6",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    }
+  }
+}

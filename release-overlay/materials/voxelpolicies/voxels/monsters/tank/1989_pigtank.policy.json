@@ -1,0 +1,152 @@
+{
+  "version": 1,
+  "source": "voxels/monsters/tank/1989_pigtank.kvx",
+  "paletteHash": "fnv1a64:1986d54a4af1b3dc",
+  "emissionScale": 8.0,
+  "entries": {
+    "208": {
+      "label": "pig tank cannon muzzle flare",
+      "expectedRgb": "#D74118",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "209": {
+      "label": "pig tank cannon muzzle flare",
+      "expectedRgb": "#D74D1C",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "210": {
+      "label": "pig tank cannon muzzle flare",
+      "expectedRgb": "#DB5D28",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "211": {
+      "label": "pig tank cannon muzzle flare",
+      "expectedRgb": "#DF6930",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "212": {
+      "label": "pig tank cannon muzzle flare",
+      "expectedRgb": "#E37938",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "213": {
+      "label": "pig tank cannon muzzle flare",
+      "expectedRgb": "#E78241",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "214": {
+      "label": "pig tank cannon muzzle flare",
+      "expectedRgb": "#EB8E49",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "215": {
+      "label": "pig tank cannon muzzle flare",
+      "expectedRgb": "#EF9E51",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "216": {
+      "label": "pig tank cannon muzzle flare",
+      "expectedRgb": "#EFAA5D",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "217": {
+      "label": "pig tank cannon muzzle flare",
+      "expectedRgb": "#EFB665",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "218": {
+      "label": "pig tank cannon muzzle flare",
+      "expectedRgb": "#F3C375",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "219": {
+      "label": "pig tank cannon muzzle flare",
+      "expectedRgb": "#F3CF7D",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "220": {
+      "label": "pig tank cannon muzzle flare",
+      "expectedRgb": "#F7D78A",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "221": {
+      "label": "pig tank cannon muzzle flare",
+      "expectedRgb": "#F7DF92",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "222": {
+      "label": "pig tank cannon muzzle flare",
+      "expectedRgb": "#F7E7A2",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "223": {
+      "label": "pig tank cannon muzzle flare",
+      "expectedRgb": "#FBEFAA",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "246": {
+      "label": "pig tank cockpit eye rim",
+      "expectedRgb": "#590000",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": true,
+      "shadowReceive": true
+    },
+    "247": {
+      "label": "pig tank cockpit eye",
+      "expectedRgb": "#AA0000",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": true,
+      "shadowReceive": true
+    }
+  }
+}

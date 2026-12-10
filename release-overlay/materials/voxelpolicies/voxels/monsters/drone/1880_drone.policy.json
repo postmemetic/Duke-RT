@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "source": "voxels/monsters/drone/1880_drone.kvx",
+  "paletteHash": "fnv1a64:10465ceedd982823",
+  "emissionScale": 1.5,
+  "entries": {
+    "246": {
+      "label": "drone red LED rim",
+      "expectedRgb": "#590000",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": true,
+      "shadowReceive": true
+    },
+    "247": {
+      "label": "drone red LED",
+      "expectedRgb": "#AE0000",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": true,
+      "shadowReceive": true
+    },
+    "249": {
+      "label": "drone green LED rim",
+      "expectedRgb": "#004500",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": true,
+      "shadowReceive": true
+    },
+    "250": {
+      "label": "drone green LED",
+      "expectedRgb": "#00A600",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": true,
+      "shadowReceive": true
+    }
+  }
+}

@@ -1,0 +1,84 @@
+{
+  "version": 1,
+  "source": "voxels/monsters/cycloid/2730_cycloid.kvx",
+  "paletteHash": "fnv1a64:c793bb43d5bc3ce6",
+  "emissionScale": 1.5,
+  "entries": {
+    "141": {
+      "label": "cycloid emperor glowing eye",
+      "expectedRgb": "#B62C10",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": true,
+      "shadowReceive": true
+    },
+    "142": {
+      "label": "cycloid emperor glowing eye",
+      "expectedRgb": "#C73010",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": true,
+      "shadowReceive": true
+    },
+    "143": {
+      "label": "cycloid emperor glowing eye",
+      "expectedRgb": "#D73414",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": true,
+      "shadowReceive": true
+    },
+    "208": {
+      "label": "cycloid emperor glowing eye",
+      "expectedRgb": "#D74118",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": true,
+      "shadowReceive": true
+    },
+    "210": {
+      "label": "cycloid emperor glowing eye",
+      "expectedRgb": "#DB5D28",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": true,
+      "shadowReceive": true
+    },
+    "212": {
+      "label": "cycloid emperor glowing eye",
+      "expectedRgb": "#E37938",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": true,
+      "shadowReceive": true
+    },
+    "213": {
+      "label": "cycloid emperor glowing eye",
+      "expectedRgb": "#E78241",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": true,
+      "shadowReceive": true
+    },
+    "217": {
+      "label": "cycloid emperor glowing eye",
+      "expectedRgb": "#EFB665",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": true,
+      "shadowReceive": true
+    }
+  },
+  "voxelOverrides": {
+    "sourceHash": "fnv1a64:8a3f1aa24c8c0e61",
+    "splits": [
+      {
+        "from": 142,
+        "to": 224,
+        "cells": [
+          [0, 61, 140, 35]
+        ]
+      }
+    ]
+  }
+}

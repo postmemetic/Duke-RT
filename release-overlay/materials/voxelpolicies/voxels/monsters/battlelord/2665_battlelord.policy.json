@@ -1,0 +1,1084 @@
+{
+  "version": 1,
+  "source": "voxels/monsters/battlelord/2665_battlelord.kvx",
+  "paletteHash": "fnv1a64:b6bd08f2606a879b",
+  "emissionScale": 8.0,
+  "entries": {
+    "32": {
+      "label": "battlelord chaingun flare",
+      "expectedRgb": "#CFC7CB",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "64": {
+      "label": "battlelord chaingun flare",
+      "expectedRgb": "#DBD7DB",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "65": {
+      "label": "battlelord chaingun flare",
+      "expectedRgb": "#E3DBDF",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "66": {
+      "label": "battlelord chaingun flare",
+      "expectedRgb": "#E7E3E7",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "67": {
+      "label": "battlelord chaingun flare",
+      "expectedRgb": "#EFEBEF",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "68": {
+      "label": "battlelord chaingun flare",
+      "expectedRgb": "#F7F3F7",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "70": {
+      "label": "battlelord chaingun flare",
+      "expectedRgb": "#FFFFFF",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "71": {
+      "label": "battlelord chaingun flare",
+      "expectedRgb": "#3C2014",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "72": {
+      "label": "battlelord chaingun flare",
+      "expectedRgb": "#A26D49",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "73": {
+      "label": "battlelord chaingun flare",
+      "expectedRgb": "#DBBA96",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "74": {
+      "label": "battlelord chaingun flare",
+      "expectedRgb": "#DFC79E",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "75": {
+      "label": "battlelord chaingun flare",
+      "expectedRgb": "#E7CFAA",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "76": {
+      "label": "battlelord chaingun flare",
+      "expectedRgb": "#EFDBB2",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "77": {
+      "label": "battlelord chaingun flare",
+      "expectedRgb": "#3C3824",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "79": {
+      "label": "battlelord chaingun flare",
+      "expectedRgb": "#551004",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "80": {
+      "label": "battlelord chaingun flare",
+      "expectedRgb": "#711808",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "81": {
+      "label": "battlelord chaingun flare",
+      "expectedRgb": "#821C08",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "86": {
+      "label": "battlelord chaingun flare",
+      "expectedRgb": "#8E200C",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "91": {
+      "label": "battlelord chaingun flare",
+      "expectedRgb": "#9E240C",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "92": {
+      "label": "battlelord chaingun flare",
+      "expectedRgb": "#AE280C",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "93": {
+      "label": "battlelord chaingun flare",
+      "expectedRgb": "#CB3010",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "94": {
+      "label": "battlelord chaingun flare",
+      "expectedRgb": "#AE9686",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "95": {
+      "label": "battlelord chaingun flare",
+      "expectedRgb": "#EFCFBA",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "96": {
+      "label": "battlelord chaingun flare",
+      "expectedRgb": "#D77530",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "97": {
+      "label": "battlelord chaingun flare",
+      "expectedRgb": "#E7A271",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "117": {
+      "label": "battlelord chaingun flare",
+      "expectedRgb": "#DB4D1C",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "118": {
+      "label": "battlelord chaingun flare",
+      "expectedRgb": "#DF5D28",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "119": {
+      "label": "battlelord chaingun flare",
+      "expectedRgb": "#E36930",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "120": {
+      "label": "battlelord chaingun flare",
+      "expectedRgb": "#CF3018",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "224": {
+      "label": "battlelord chaingun flare",
+      "expectedRgb": "#BA2C10",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "225": {
+      "label": "battlelord chaingun flare",
+      "expectedRgb": "#DB3414",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "226": {
+      "label": "battlelord chaingun flare",
+      "expectedRgb": "#DB4118",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "227": {
+      "label": "battlelord chaingun flare",
+      "expectedRgb": "#E77938",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "228": {
+      "label": "battlelord chaingun flare",
+      "expectedRgb": "#EB8641",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "229": {
+      "label": "battlelord chaingun flare",
+      "expectedRgb": "#EF9249",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "230": {
+      "label": "battlelord chaingun flare",
+      "expectedRgb": "#F3A251",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "231": {
+      "label": "battlelord chaingun flare",
+      "expectedRgb": "#F3AE5D",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "232": {
+      "label": "battlelord chaingun flare",
+      "expectedRgb": "#F3BA65",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "233": {
+      "label": "battlelord chaingun flare",
+      "expectedRgb": "#F7C775",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "234": {
+      "label": "battlelord chaingun flare",
+      "expectedRgb": "#F7D37D",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "235": {
+      "label": "battlelord chaingun flare",
+      "expectedRgb": "#FBDB8E",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "236": {
+      "label": "battlelord chaingun flare",
+      "expectedRgb": "#FBE396",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "237": {
+      "label": "battlelord chaingun flare",
+      "expectedRgb": "#FBEBA6",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "247": {
+      "label": "battlelord red eye",
+      "expectedRgb": "#AE0000",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": true,
+      "shadowReceive": true
+    },
+    "248": {
+      "label": "battlelord red eye core",
+      "expectedRgb": "#FF0000",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": true,
+      "shadowReceive": true
+    }
+  },
+  "voxelOverrides": {
+    "sourceHash": "fnv1a64:4ad56ed47ced307a",
+    "splits": [
+      {
+        "from": 24,
+        "to": 32,
+        "cells": [
+          [1, 8, 69, 40]
+        ]
+      },
+      {
+        "from": 26,
+        "to": 64,
+        "cells": [
+          [0, 17, 134, 73],
+          [0, 17, 134, 81],
+          [0, 17, 135, 73],
+          [0, 17, 135, 81]
+        ]
+      },
+      {
+        "from": 27,
+        "to": 65,
+        "cells": [
+          [0, 16, 135, 81],
+          [0, 18, 135, 73]
+        ]
+      },
+      {
+        "from": 28,
+        "to": 66,
+        "cells": [
+          [0, 16, 136, 81],
+          [0, 17, 136, 73],
+          [0, 17, 136, 81],
+          [0, 18, 136, 73],
+          [1, 8, 68, 40]
+        ]
+      },
+      {
+        "from": 29,
+        "to": 67,
+        "cells": [
+          [0, 16, 137, 81],
+          [0, 17, 137, 73],
+          [0, 17, 137, 81],
+          [0, 18, 137, 73]
+        ]
+      },
+      {
+        "from": 30,
+        "to": 68,
+        "cells": [
+          [0, 16, 138, 81],
+          [0, 16, 139, 81],
+          [0, 17, 138, 74],
+          [0, 17, 138, 80],
+          [0, 18, 138, 73],
+          [0, 18, 139, 73]
+        ]
+      },
+      {
+        "from": 31,
+        "to": 70,
+        "cells": [
+          [0, 17, 139, 74],
+          [0, 17, 139, 80],
+          [0, 17, 140, 74],
+          [0, 17, 140, 80]
+        ]
+      },
+      {
+        "from": 39,
+        "to": 71,
+        "cells": [
+          [1, 10, 69, 38]
+        ]
+      },
+      {
+        "from": 51,
+        "to": 72,
+        "cells": [
+          [3, 2, 17, 9]
+        ]
+      },
+      {
+        "from": 60,
+        "to": 73,
+        "cells": [
+          [0, 16, 136, 74],
+          [0, 18, 136, 80]
+        ]
+      },
+      {
+        "from": 61,
+        "to": 74,
+        "cells": [
+          [2, 4, 34, 20]
+        ]
+      },
+      {
+        "from": 62,
+        "to": 75,
+        "cells": [
+          [1, 8, 67, 36]
+        ]
+      },
+      {
+        "from": 63,
+        "to": 76,
+        "cells": [
+          [1, 9, 68, 36]
+        ]
+      },
+      {
+        "from": 103,
+        "to": 77,
+        "cells": [
+          [1, 9, 69, 37]
+        ]
+      },
+      {
+        "from": 134,
+        "to": 79,
+        "cells": [
+          [1, 10, 69, 39]
+        ]
+      },
+      {
+        "from": 136,
+        "to": 80,
+        "cells": [
+          [2, 3, 34, 19]
+        ]
+      },
+      {
+        "from": 137,
+        "to": 81,
+        "cells": [
+          [0, 12, 134, 77],
+          [0, 12, 134, 78],
+          [0, 12, 134, 79],
+          [0, 12, 135, 78],
+          [0, 12, 135, 79],
+          [0, 12, 136, 77],
+          [0, 12, 136, 78],
+          [0, 12, 136, 79],
+          [0, 12, 137, 78],
+          [0, 12, 137, 79],
+          [0, 13, 134, 76],
+          [0, 13, 135, 76],
+          [0, 21, 134, 78],
+          [1, 6, 67, 39],
+          [1, 6, 68, 39]
+        ]
+      },
+      {
+        "from": 138,
+        "to": 86,
+        "cells": [
+          [0, 22, 134, 76],
+          [0, 22, 134, 77],
+          [1, 6, 67, 38]
+        ]
+      },
+      {
+        "from": 139,
+        "to": 91,
+        "cells": [
+          [0, 12, 135, 77],
+          [0, 12, 137, 77],
+          [0, 13, 137, 76],
+          [1, 6, 68, 38],
+          [1, 6, 69, 38],
+          [1, 11, 67, 38]
+        ]
+      },
+      {
+        "from": 140,
+        "to": 92,
+        "cells": [
+          [0, 12, 135, 80],
+          [0, 12, 138, 77],
+          [0, 13, 134, 81],
+          [0, 13, 136, 76],
+          [0, 13, 138, 76],
+          [0, 14, 134, 75],
+          [0, 14, 135, 75],
+          [0, 20, 134, 80],
+          [0, 21, 134, 79],
+          [0, 21, 135, 79],
+          [0, 21, 136, 79],
+          [0, 21, 137, 79],
+          [0, 22, 135, 76],
+          [0, 22, 135, 77],
+          [0, 22, 136, 77],
+          [0, 22, 137, 78],
+          [0, 22, 138, 78]
+        ]
+      },
+      {
+        "from": 141,
+        "to": 224,
+        "cells": [
+          [0, 12, 139, 77],
+          [0, 12, 140, 77],
+          [0, 12, 141, 77],
+          [0, 22, 139, 78],
+          [0, 22, 140, 78],
+          [0, 22, 141, 78]
+        ]
+      },
+      {
+        "from": 142,
+        "to": 93,
+        "cells": [
+          [0, 12, 138, 78],
+          [0, 12, 142, 77],
+          [0, 13, 144, 76],
+          [0, 13, 144, 77],
+          [0, 21, 144, 78],
+          [0, 22, 138, 76],
+          [0, 22, 138, 77],
+          [0, 22, 142, 78],
+          [1, 6, 67, 40]
+        ]
+      },
+      {
+        "from": 143,
+        "to": 225,
+        "cells": [
+          [0, 13, 143, 76],
+          [0, 13, 143, 77],
+          [0, 13, 145, 76],
+          [0, 13, 145, 77],
+          [0, 13, 146, 76],
+          [0, 13, 146, 77],
+          [0, 13, 147, 77],
+          [0, 14, 150, 77],
+          [0, 14, 151, 77],
+          [0, 21, 143, 78],
+          [0, 21, 145, 78],
+          [0, 21, 146, 78],
+          [0, 22, 139, 77],
+          [1, 6, 72, 38]
+        ]
+      },
+      {
+        "from": 184,
+        "to": 94,
+        "cells": [
+          [1, 8, 69, 37]
+        ]
+      },
+      {
+        "from": 191,
+        "to": 95,
+        "cells": [
+          [1, 8, 67, 40]
+        ]
+      },
+      {
+        "from": 202,
+        "to": 96,
+        "cells": [
+          [1, 10, 69, 37]
+        ]
+      },
+      {
+        "from": 205,
+        "to": 97,
+        "cells": [
+          [1, 9, 67, 36]
+        ]
+      },
+      {
+        "from": 208,
+        "to": 226,
+        "cells": [
+          [0, 13, 134, 80],
+          [0, 13, 141, 76],
+          [0, 13, 141, 77],
+          [0, 14, 134, 81],
+          [0, 14, 149, 77],
+          [0, 15, 153, 77],
+          [0, 18, 153, 77],
+          [0, 20, 134, 73],
+          [0, 20, 135, 80],
+          [0, 21, 134, 74],
+          [0, 21, 134, 75],
+          [0, 21, 138, 79],
+          [0, 21, 141, 78],
+          [0, 22, 135, 75],
+          [0, 22, 135, 78],
+          [0, 22, 136, 76],
+          [0, 22, 136, 78],
+          [0, 22, 137, 77],
+          [1, 6, 71, 38]
+        ]
+      },
+      {
+        "from": 209,
+        "to": 117,
+        "cells": [
+          [0, 13, 135, 81],
+          [0, 13, 139, 76],
+          [0, 13, 140, 76],
+          [0, 13, 142, 76],
+          [0, 13, 142, 77],
+          [0, 14, 136, 75],
+          [0, 14, 147, 75],
+          [0, 14, 147, 76],
+          [0, 14, 147, 77],
+          [0, 14, 148, 77],
+          [0, 15, 152, 77],
+          [0, 19, 149, 77],
+          [0, 20, 136, 80],
+          [0, 20, 146, 77],
+          [0, 20, 147, 78],
+          [0, 21, 135, 73],
+          [0, 21, 135, 74],
+          [0, 21, 139, 79],
+          [0, 21, 140, 78],
+          [0, 21, 141, 77],
+          [0, 21, 142, 78],
+          [0, 22, 136, 75],
+          [0, 22, 137, 76],
+          [1, 7, 67, 37],
+          [1, 10, 72, 39]
+        ]
+      },
+      {
+        "from": 210,
+        "to": 118,
+        "cells": [
+          [0, 14, 144, 76],
+          [0, 14, 145, 78],
+          [0, 14, 146, 75],
+          [0, 14, 146, 77],
+          [0, 17, 154, 76],
+          [0, 17, 154, 77],
+          [0, 17, 154, 78],
+          [0, 17, 155, 77],
+          [0, 18, 152, 77],
+          [0, 20, 144, 78],
+          [0, 20, 145, 76],
+          [0, 20, 145, 77],
+          [0, 20, 146, 78],
+          [1, 7, 73, 38],
+          [1, 7, 75, 38],
+          [1, 10, 71, 39],
+          [2, 5, 35, 19]
+        ]
+      },
+      {
+        "from": 211,
+        "to": 119,
+        "cells": [
+          [0, 13, 136, 80],
+          [0, 13, 137, 80],
+          [0, 13, 140, 78],
+          [0, 14, 143, 76],
+          [0, 14, 145, 76],
+          [0, 15, 134, 74],
+          [0, 15, 149, 76],
+          [0, 15, 149, 77],
+          [0, 15, 150, 76],
+          [0, 15, 150, 77],
+          [0, 15, 151, 76],
+          [0, 15, 151, 77],
+          [0, 15, 154, 77],
+          [0, 15, 155, 77],
+          [0, 16, 154, 76],
+          [0, 16, 154, 77],
+          [0, 18, 151, 77],
+          [0, 18, 154, 78],
+          [0, 19, 134, 80],
+          [0, 19, 148, 77],
+          [0, 19, 149, 78],
+          [0, 19, 150, 78],
+          [0, 19, 151, 78],
+          [0, 20, 143, 78],
+          [0, 20, 145, 78],
+          [0, 21, 136, 74],
+          [0, 21, 137, 74],
+          [0, 21, 137, 75],
+          [0, 21, 140, 76],
+          [0, 21, 140, 77],
+          [1, 6, 69, 39],
+          [1, 7, 71, 38],
+          [1, 7, 74, 38],
+          [1, 8, 77, 38],
+          [1, 10, 70, 39],
+          [1, 10, 72, 38],
+          [2, 3, 35, 19],
+          [2, 3, 36, 19]
+        ]
+      },
+      {
+        "from": 212,
+        "to": 227,
+        "cells": [
+          [0, 14, 135, 81],
+          [0, 14, 137, 75],
+          [0, 14, 139, 75],
+          [0, 14, 142, 75],
+          [0, 14, 143, 78],
+          [0, 14, 143, 79],
+          [0, 14, 144, 78],
+          [0, 15, 146, 76],
+          [0, 15, 147, 76],
+          [0, 15, 147, 78],
+          [0, 16, 153, 76],
+          [0, 16, 153, 77],
+          [0, 16, 155, 77],
+          [0, 16, 156, 77],
+          [0, 18, 153, 78],
+          [0, 19, 146, 78],
+          [0, 19, 147, 76],
+          [0, 19, 147, 77],
+          [0, 19, 147, 78],
+          [0, 20, 135, 73],
+          [0, 20, 137, 80],
+          [0, 20, 139, 80],
+          [0, 20, 142, 79],
+          [0, 20, 143, 76],
+          [0, 20, 143, 77],
+          [0, 20, 144, 76],
+          [0, 20, 144, 77],
+          [1, 7, 67, 40],
+          [1, 7, 68, 37],
+          [1, 7, 72, 38],
+          [1, 9, 74, 38],
+          [1, 10, 70, 38]
+        ]
+      },
+      {
+        "from": 213,
+        "to": 228,
+        "cells": [
+          [0, 13, 138, 79],
+          [0, 13, 139, 78],
+          [0, 13, 139, 79],
+          [0, 14, 136, 81],
+          [0, 14, 138, 75],
+          [0, 14, 140, 75],
+          [0, 15, 134, 81],
+          [0, 15, 135, 74],
+          [0, 15, 145, 76],
+          [0, 15, 148, 75],
+          [0, 15, 148, 76],
+          [0, 15, 148, 77],
+          [0, 17, 153, 76],
+          [0, 17, 153, 78],
+          [0, 18, 150, 77],
+          [0, 19, 134, 73],
+          [0, 19, 135, 80],
+          [0, 19, 145, 78],
+          [0, 19, 148, 78],
+          [0, 20, 136, 73],
+          [0, 20, 138, 80],
+          [0, 20, 140, 79],
+          [0, 21, 138, 75],
+          [0, 21, 139, 75],
+          [0, 21, 139, 76],
+          [1, 9, 73, 38],
+          [1, 9, 74, 39],
+          [1, 9, 75, 39],
+          [1, 10, 71, 38]
+        ]
+      },
+      {
+        "from": 214,
+        "to": 229,
+        "cells": [
+          [0, 14, 137, 81],
+          [0, 14, 141, 75],
+          [0, 14, 142, 78],
+          [0, 14, 142, 79],
+          [0, 15, 135, 81],
+          [0, 15, 136, 74],
+          [0, 15, 137, 74],
+          [0, 15, 146, 78],
+          [0, 16, 148, 76],
+          [0, 16, 149, 76],
+          [0, 16, 149, 78],
+          [0, 17, 152, 76],
+          [0, 17, 152, 78],
+          [0, 18, 148, 78],
+          [0, 18, 149, 76],
+          [0, 18, 149, 78],
+          [0, 19, 135, 73],
+          [0, 19, 136, 80],
+          [0, 19, 137, 80],
+          [0, 19, 146, 76],
+          [0, 20, 137, 73],
+          [0, 20, 141, 79],
+          [0, 20, 142, 75],
+          [0, 20, 142, 76],
+          [0, 20, 142, 77],
+          [1, 7, 69, 37],
+          [1, 7, 70, 37],
+          [1, 7, 72, 39],
+          [1, 8, 74, 38],
+          [1, 8, 76, 38],
+          [1, 9, 73, 39],
+          [2, 4, 37, 19]
+        ]
+      },
+      {
+        "from": 215,
+        "to": 230,
+        "cells": [
+          [0, 14, 138, 80],
+          [0, 14, 140, 79],
+          [0, 14, 140, 80],
+          [0, 14, 141, 78],
+          [0, 14, 141, 79],
+          [0, 15, 138, 74],
+          [0, 15, 141, 75],
+          [0, 15, 144, 76],
+          [0, 16, 147, 79],
+          [0, 16, 148, 78],
+          [0, 16, 150, 76],
+          [0, 16, 150, 77],
+          [0, 16, 152, 76],
+          [0, 16, 152, 77],
+          [0, 17, 149, 76],
+          [0, 17, 149, 78],
+          [0, 17, 151, 76],
+          [0, 17, 151, 78],
+          [0, 18, 147, 75],
+          [0, 18, 148, 76],
+          [0, 18, 150, 78],
+          [0, 18, 152, 78],
+          [0, 19, 138, 80],
+          [0, 19, 141, 79],
+          [0, 19, 144, 79],
+          [0, 20, 138, 73],
+          [0, 20, 138, 74],
+          [0, 20, 140, 75],
+          [0, 20, 141, 75],
+          [0, 20, 141, 76],
+          [1, 7, 68, 40],
+          [1, 7, 70, 39],
+          [1, 7, 71, 39],
+          [1, 8, 74, 39],
+          [1, 9, 67, 40],
+          [1, 9, 70, 39],
+          [1, 9, 72, 39],
+          [2, 4, 36, 19]
+        ]
+      },
+      {
+        "from": 216,
+        "to": 231,
+        "cells": [
+          [0, 14, 139, 80],
+          [0, 15, 140, 75],
+          [0, 15, 143, 75],
+          [0, 15, 145, 79],
+          [0, 16, 145, 75],
+          [0, 16, 146, 75],
+          [0, 16, 146, 79],
+          [0, 16, 147, 75],
+          [0, 16, 151, 76],
+          [0, 16, 151, 77],
+          [0, 17, 146, 75],
+          [0, 17, 146, 79],
+          [0, 17, 147, 75],
+          [0, 17, 147, 79],
+          [0, 17, 148, 75],
+          [0, 17, 148, 79],
+          [0, 17, 150, 76],
+          [0, 17, 150, 78],
+          [0, 18, 145, 79],
+          [0, 18, 146, 75],
+          [0, 18, 146, 79],
+          [0, 18, 147, 79],
+          [0, 18, 151, 78],
+          [0, 19, 140, 80],
+          [0, 19, 143, 79],
+          [0, 19, 145, 75],
+          [0, 20, 139, 74],
+          [1, 8, 73, 37],
+          [1, 8, 73, 39],
+          [1, 8, 75, 38],
+          [1, 9, 68, 40]
+        ]
+      },
+      {
+        "from": 217,
+        "to": 232,
+        "cells": [
+          [0, 15, 136, 81],
+          [0, 15, 138, 81],
+          [0, 15, 139, 75],
+          [0, 15, 141, 80],
+          [0, 15, 142, 75],
+          [0, 15, 142, 79],
+          [0, 15, 144, 79],
+          [0, 16, 134, 73],
+          [0, 16, 134, 81],
+          [0, 16, 145, 79],
+          [0, 18, 134, 73],
+          [0, 18, 134, 81],
+          [0, 18, 145, 75],
+          [0, 19, 136, 73],
+          [0, 19, 138, 73],
+          [0, 19, 139, 80],
+          [0, 19, 141, 74],
+          [0, 19, 142, 75],
+          [0, 19, 142, 79],
+          [0, 19, 144, 75],
+          [1, 7, 69, 40],
+          [1, 9, 71, 39],
+          [1, 9, 72, 37],
+          [2, 4, 35, 19]
+        ]
+      },
+      {
+        "from": 218,
+        "to": 233,
+        "cells": [
+          [0, 15, 137, 81],
+          [0, 15, 143, 79],
+          [0, 16, 135, 73],
+          [0, 16, 142, 75],
+          [0, 16, 144, 75],
+          [0, 17, 145, 75],
+          [0, 17, 145, 79],
+          [0, 18, 135, 81],
+          [0, 18, 142, 80],
+          [0, 18, 144, 79],
+          [0, 19, 137, 73],
+          [0, 19, 143, 75],
+          [1, 8, 72, 37],
+          [1, 8, 72, 39],
+          [1, 9, 69, 40]
+        ]
+      },
+      {
+        "from": 219,
+        "to": 234,
+        "cells": [
+          [0, 15, 140, 80],
+          [0, 16, 141, 74],
+          [0, 16, 143, 75],
+          [0, 16, 143, 80],
+          [0, 16, 144, 79],
+          [0, 18, 141, 80],
+          [0, 18, 143, 74],
+          [0, 18, 143, 79],
+          [0, 18, 144, 75],
+          [0, 19, 140, 74],
+          [1, 9, 70, 37],
+          [1, 9, 71, 37]
+        ]
+      },
+      {
+        "from": 220,
+        "to": 235,
+        "cells": [
+          [0, 16, 137, 74],
+          [0, 16, 139, 74],
+          [0, 16, 140, 74],
+          [0, 16, 141, 80],
+          [0, 17, 144, 75],
+          [0, 17, 144, 79],
+          [0, 18, 137, 80],
+          [0, 18, 139, 80],
+          [0, 18, 140, 80],
+          [0, 18, 141, 74],
+          [1, 8, 71, 37],
+          [2, 4, 35, 18]
+        ]
+      },
+      {
+        "from": 221,
+        "to": 236,
+        "cells": [
+          [0, 15, 139, 80],
+          [0, 16, 138, 74],
+          [0, 16, 142, 80],
+          [0, 18, 138, 80],
+          [0, 18, 142, 74],
+          [0, 19, 139, 74],
+          [1, 8, 71, 40]
+        ]
+      },
+      {
+        "from": 222,
+        "to": 237,
+        "cells": [
+          [0, 16, 140, 80],
+          [0, 17, 141, 74],
+          [0, 17, 141, 80],
+          [0, 17, 142, 74],
+          [0, 17, 142, 80],
+          [0, 17, 143, 75],
+          [0, 17, 143, 80],
+          [0, 18, 140, 74],
+          [1, 8, 70, 37],
+          [1, 8, 70, 40]
+        ]
+      },
+      {
+        "from": 238,
+        "to": 120,
+        "cells": [
+          [1, 6, 70, 38],
+          [1, 11, 68, 38]
+        ]
+      }
+    ]
+  }
+}

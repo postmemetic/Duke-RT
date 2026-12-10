@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "source": "voxels/monsters/cycloid/2735_cycloid.kvx",
+  "paletteHash": "fnv1a64:df8dd8e2d122a65c",
+  "emissionScale": 1.5,
+  "entries": {
+    "141": {
+      "label": "cycloid emperor glowing eye",
+      "expectedRgb": "#B62C10",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": true,
+      "shadowReceive": true
+    },
+    "142": {
+      "label": "cycloid emperor glowing eye",
+      "expectedRgb": "#C73010",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": true,
+      "shadowReceive": true
+    },
+    "143": {
+      "label": "cycloid emperor glowing eye",
+      "expectedRgb": "#D73414",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": true,
+      "shadowReceive": true
+    },
+    "209": {
+      "label": "cycloid emperor glowing eye",
+      "expectedRgb": "#D74D1C",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": true,
+      "shadowReceive": true
+    },
+    "210": {
+      "label": "cycloid emperor glowing eye",
+      "expectedRgb": "#DB5D28",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": true,
+      "shadowReceive": true
+    },
+    "215": {
+      "label": "cycloid emperor glowing eye",
+      "expectedRgb": "#EF9E51",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": true,
+      "shadowReceive": true
+    }
+  },
+  "voxelOverrides": {
+    "sourceHash": "fnv1a64:b2fc6790dc7ab578",
+    "splits": [
+      {
+        "from": 143,
+        "to": 224,
+        "cells": [
+          [0, 59, 136, 34]
+        ]
+      }
+    ]
+  }
+}

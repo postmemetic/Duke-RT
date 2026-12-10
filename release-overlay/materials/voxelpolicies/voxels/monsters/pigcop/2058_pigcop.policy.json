@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "source": "voxels/monsters/pigcop/2058_pigcop.kvx",
+  "paletteHash": "fnv1a64:10465ceedd982823",
+  "emissionScale": 1.5,
+  "entries": {
+    "247": {
+      "label": "pig cop red eye",
+      "expectedRgb": "#AE0000",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": true,
+      "shadowReceive": true
+    }
+  }
+}

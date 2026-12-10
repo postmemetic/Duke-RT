@@ -1,0 +1,545 @@
+{
+  "version": 1,
+  "source": "voxels/monsters/pigcop/2050_pigcop.kvx",
+  "paletteHash": "fnv1a64:488596a8e4d2cb22",
+  "emissionScale": 8.0,
+  "entries": {
+    "217": {
+      "label": "pig cop shotgun muzzle flare",
+      "expectedRgb": "#F3BA65",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "218": {
+      "label": "pig cop shotgun muzzle flare",
+      "expectedRgb": "#F7C775",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "219": {
+      "label": "pig cop shotgun muzzle flare",
+      "expectedRgb": "#F7D37D",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "220": {
+      "label": "pig cop shotgun muzzle flare",
+      "expectedRgb": "#FBDB8E",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "221": {
+      "label": "pig cop shotgun muzzle flare",
+      "expectedRgb": "#FBE396",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "222": {
+      "label": "pig cop shotgun muzzle flare",
+      "expectedRgb": "#FBEBA6",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "223": {
+      "label": "pig cop shotgun muzzle flare",
+      "expectedRgb": "#FFF3AE",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "224": {
+      "label": "pig cop shotgun muzzle flare",
+      "expectedRgb": "#9A6545",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "225": {
+      "label": "pig cop shotgun muzzle flare",
+      "expectedRgb": "#AE7D59",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "226": {
+      "label": "pig cop shotgun muzzle flare",
+      "expectedRgb": "#B28661",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "227": {
+      "label": "pig cop shotgun muzzle flare",
+      "expectedRgb": "#BA2C10",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "228": {
+      "label": "pig cop shotgun muzzle flare",
+      "expectedRgb": "#DB3414",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "229": {
+      "label": "pig cop shotgun muzzle flare",
+      "expectedRgb": "#D77530",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "230": {
+      "label": "pig cop shotgun muzzle flare",
+      "expectedRgb": "#E7A271",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "231": {
+      "label": "pig cop shotgun muzzle flare",
+      "expectedRgb": "#DB4118",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "232": {
+      "label": "pig cop shotgun muzzle flare",
+      "expectedRgb": "#DB4D1C",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "233": {
+      "label": "pig cop shotgun muzzle flare",
+      "expectedRgb": "#DF5D28",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "234": {
+      "label": "pig cop shotgun muzzle flare",
+      "expectedRgb": "#E36930",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "235": {
+      "label": "pig cop shotgun muzzle flare",
+      "expectedRgb": "#E77938",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "236": {
+      "label": "pig cop shotgun muzzle flare",
+      "expectedRgb": "#EB8641",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "237": {
+      "label": "pig cop shotgun muzzle flare",
+      "expectedRgb": "#EF9249",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "239": {
+      "label": "pig cop shotgun muzzle flare",
+      "expectedRgb": "#F3A251",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "240": {
+      "label": "pig cop shotgun muzzle flare",
+      "expectedRgb": "#F3AE5D",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": false,
+      "shadowReceive": false
+    },
+    "247": {
+      "label": "pig cop red eye",
+      "expectedRgb": "#AE0000",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": true,
+      "shadowReceive": true
+    }
+  },
+  "voxelOverrides": {
+    "sourceHash": "fnv1a64:25394bc96cbabf47",
+    "splits": [
+      {
+        "from": 50,
+        "to": 224,
+        "cells": [
+          [2, 2, 31, 6]
+        ]
+      },
+      {
+        "from": 53,
+        "to": 225,
+        "cells": [
+          [2, 2, 31, 5]
+        ]
+      },
+      {
+        "from": 54,
+        "to": 226,
+        "cells": [
+          [2, 1, 31, 6]
+        ]
+      },
+      {
+        "from": 141,
+        "to": 227,
+        "cells": [
+          [0, 8, 127, 20],
+          [0, 8, 139, 22],
+          [0, 11, 127, 20]
+        ]
+      },
+      {
+        "from": 143,
+        "to": 228,
+        "cells": [
+          [0, 5, 130, 26],
+          [0, 8, 131, 28],
+          [0, 8, 142, 24]
+        ]
+      },
+      {
+        "from": 202,
+        "to": 229,
+        "cells": [
+          [0, 8, 137, 25]
+        ]
+      },
+      {
+        "from": 205,
+        "to": 230,
+        "cells": [
+          [2, 1, 31, 5]
+        ]
+      },
+      {
+        "from": 208,
+        "to": 231,
+        "cells": [
+          [0, 5, 128, 27],
+          [0, 8, 141, 23],
+          [0, 8, 141, 24],
+          [0, 9, 127, 20]
+        ]
+      },
+      {
+        "from": 209,
+        "to": 232,
+        "cells": [
+          [0, 6, 131, 26],
+          [0, 7, 137, 25],
+          [0, 8, 128, 20],
+          [0, 8, 138, 22],
+          [0, 8, 140, 23],
+          [0, 8, 140, 24],
+          [0, 12, 128, 26],
+          [0, 12, 129, 26]
+        ]
+      },
+      {
+        "from": 210,
+        "to": 233,
+        "cells": [
+          [0, 5, 127, 27],
+          [0, 6, 127, 26],
+          [0, 6, 135, 25],
+          [0, 7, 127, 26],
+          [0, 7, 127, 28],
+          [0, 7, 135, 25],
+          [0, 7, 136, 25],
+          [0, 7, 137, 23],
+          [0, 7, 138, 23],
+          [0, 7, 139, 23],
+          [0, 8, 127, 26],
+          [0, 8, 127, 27],
+          [0, 8, 137, 22],
+          [0, 8, 138, 25],
+          [0, 9, 127, 26],
+          [0, 9, 127, 27],
+          [0, 9, 129, 28],
+          [0, 9, 130, 28],
+          [0, 10, 127, 20],
+          [0, 10, 127, 26],
+          [0, 10, 127, 27],
+          [0, 10, 127, 28],
+          [0, 10, 128, 28],
+          [0, 10, 129, 28],
+          [0, 10, 131, 27],
+          [0, 10, 133, 21],
+          [0, 10, 137, 25],
+          [0, 11, 127, 26],
+          [0, 12, 127, 26],
+          [0, 12, 127, 27],
+          [0, 13, 127, 26],
+          [1, 4, 63, 10],
+          [1, 4, 63, 13],
+          [1, 4, 64, 10],
+          [1, 4, 69, 11],
+          [1, 4, 70, 12]
+        ]
+      },
+      {
+        "from": 211,
+        "to": 234,
+        "cells": [
+          [0, 5, 125, 21],
+          [0, 6, 127, 27],
+          [0, 7, 127, 27],
+          [0, 7, 128, 20],
+          [0, 7, 129, 20],
+          [0, 7, 130, 20],
+          [0, 7, 131, 21],
+          [0, 7, 133, 21],
+          [0, 8, 127, 28],
+          [0, 8, 128, 28],
+          [0, 8, 129, 20],
+          [0, 8, 131, 27],
+          [0, 8, 132, 25],
+          [0, 8, 133, 25],
+          [0, 8, 135, 21],
+          [0, 8, 136, 22],
+          [0, 9, 128, 20],
+          [0, 9, 128, 28],
+          [0, 9, 129, 20],
+          [0, 9, 130, 20],
+          [0, 9, 141, 24],
+          [0, 10, 128, 20],
+          [0, 11, 128, 21],
+          [0, 11, 129, 21],
+          [1, 3, 63, 13],
+          [1, 4, 64, 14],
+          [1, 5, 63, 10],
+          [1, 5, 63, 13]
+        ]
+      },
+      {
+        "from": 212,
+        "to": 235,
+        "cells": [
+          [0, 5, 128, 26],
+          [0, 6, 125, 21],
+          [0, 6, 128, 27],
+          [0, 6, 129, 27],
+          [0, 6, 130, 26],
+          [0, 6, 133, 25],
+          [0, 6, 134, 25],
+          [0, 7, 127, 20],
+          [0, 7, 128, 27],
+          [0, 7, 134, 25],
+          [0, 7, 135, 22],
+          [0, 7, 136, 22],
+          [0, 7, 136, 23],
+          [0, 7, 139, 24],
+          [0, 8, 129, 28],
+          [0, 8, 131, 26],
+          [0, 8, 134, 21],
+          [0, 9, 127, 28],
+          [0, 9, 131, 26],
+          [0, 9, 131, 27],
+          [0, 9, 138, 25],
+          [0, 9, 139, 23],
+          [0, 9, 139, 24],
+          [0, 9, 140, 24],
+          [0, 10, 130, 27],
+          [0, 10, 131, 26],
+          [0, 10, 134, 22],
+          [0, 10, 136, 22],
+          [0, 10, 136, 25],
+          [0, 10, 137, 23],
+          [0, 10, 139, 24],
+          [0, 11, 126, 21],
+          [0, 11, 127, 21],
+          [0, 11, 127, 27],
+          [0, 11, 130, 26],
+          [0, 11, 131, 25],
+          [0, 11, 133, 25],
+          [1, 3, 64, 13],
+          [1, 3, 65, 10],
+          [1, 3, 68, 12],
+          [1, 4, 65, 13],
+          [1, 4, 69, 12],
+          [1, 5, 64, 10],
+          [1, 5, 65, 13]
+        ]
+      },
+      {
+        "from": 213,
+        "to": 236,
+        "cells": [
+          [0, 5, 126, 21],
+          [0, 5, 129, 26],
+          [0, 5, 133, 25],
+          [0, 6, 126, 21],
+          [0, 6, 131, 22],
+          [0, 6, 132, 25],
+          [0, 7, 126, 21],
+          [0, 7, 129, 27],
+          [0, 7, 132, 22],
+          [0, 7, 138, 24],
+          [0, 8, 126, 21],
+          [0, 8, 130, 28],
+          [0, 8, 132, 21],
+          [0, 8, 133, 21],
+          [0, 8, 136, 25],
+          [0, 8, 139, 24],
+          [0, 9, 126, 21],
+          [0, 9, 135, 22],
+          [0, 10, 126, 21],
+          [0, 10, 129, 20],
+          [0, 10, 130, 21],
+          [0, 10, 132, 21],
+          [0, 10, 133, 25],
+          [0, 10, 134, 25],
+          [0, 10, 135, 25],
+          [0, 10, 136, 23],
+          [0, 10, 138, 23],
+          [0, 10, 138, 24],
+          [0, 10, 138, 25],
+          [0, 11, 128, 27],
+          [0, 11, 132, 25],
+          [0, 12, 126, 22],
+          [1, 3, 63, 10],
+          [1, 3, 64, 10],
+          [1, 3, 65, 13],
+          [1, 3, 66, 12],
+          [1, 3, 67, 12],
+          [1, 4, 66, 12],
+          [1, 4, 67, 11],
+          [1, 4, 68, 11],
+          [1, 4, 68, 12],
+          [1, 5, 68, 12],
+          [2, 2, 32, 5],
+          [2, 2, 32, 6]
+        ]
+      },
+      {
+        "from": 214,
+        "to": 237,
+        "cells": [
+          [0, 5, 127, 21],
+          [0, 5, 127, 26],
+          [0, 7, 130, 27],
+          [0, 7, 131, 27],
+          [0, 7, 132, 25],
+          [0, 7, 133, 25],
+          [0, 7, 137, 24],
+          [0, 8, 131, 21],
+          [0, 8, 135, 25],
+          [0, 9, 131, 21],
+          [0, 9, 132, 21],
+          [0, 9, 133, 25],
+          [0, 9, 137, 25],
+          [0, 10, 135, 22],
+          [0, 10, 137, 24],
+          [0, 11, 129, 27],
+          [0, 11, 135, 25],
+          [1, 4, 65, 10],
+          [1, 4, 66, 10],
+          [1, 5, 64, 13]
+        ]
+      },
+      {
+        "from": 215,
+        "to": 239,
+        "cells": [
+          [0, 5, 125, 22],
+          [0, 5, 128, 21],
+          [0, 6, 127, 20],
+          [0, 6, 128, 20],
+          [0, 6, 129, 21],
+          [0, 6, 130, 21],
+          [0, 6, 132, 22],
+          [0, 7, 131, 26],
+          [0, 7, 134, 22],
+          [0, 7, 136, 24],
+          [0, 8, 130, 20],
+          [0, 8, 134, 25],
+          [0, 9, 132, 25],
+          [0, 9, 133, 21],
+          [0, 9, 134, 21],
+          [0, 9, 134, 25],
+          [0, 9, 135, 25],
+          [0, 9, 136, 22],
+          [0, 9, 136, 25],
+          [0, 9, 137, 22],
+          [0, 9, 138, 23],
+          [0, 10, 130, 20],
+          [0, 10, 131, 21],
+          [0, 10, 132, 25],
+          [0, 10, 136, 24],
+          [0, 11, 130, 27],
+          [0, 11, 131, 22],
+          [0, 11, 132, 22],
+          [0, 11, 134, 25],
+          [0, 12, 127, 22],
+          [1, 3, 66, 11],
+          [1, 3, 67, 11],
+          [1, 4, 67, 12],
+          [1, 5, 67, 12],
+          [2, 1, 32, 6],
+          [2, 2, 33, 5],
+          [2, 2, 33, 6]
+        ]
+      },
+      {
+        "from": 216,
+        "to": 240,
+        "cells": [
+          [0, 5, 130, 22],
+          [0, 5, 131, 25],
+          [0, 5, 132, 25],
+          [0, 6, 133, 22],
+          [0, 6, 134, 23],
+          [0, 6, 135, 23],
+          [0, 11, 130, 22],
+          [0, 11, 133, 22],
+          [1, 5, 65, 12],
+          [1, 5, 66, 12],
+          [1, 5, 67, 11],
+          [2, 1, 32, 5]
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "source": "voxels/props/621_security.kvx",
+  "paletteHash": "fnv1a64:10465ceedd982823",
+  "emissionScale": 1.5,
+  "entries": {
+    "246": {
+      "label": "camera red LED rim",
+      "expectedRgb": "#590000",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": true,
+      "shadowReceive": true
+    },
+    "247": {
+      "label": "camera red LED",
+      "expectedRgb": "#AE0000",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": true,
+      "shadowReceive": true
+    },
+    "248": {
+      "label": "camera red LED core",
+      "expectedRgb": "#FF0000",
+      "emission": true,
+      "fullbright": true,
+      "shadowCast": true,
+      "shadowReceive": true
+    }
+  }
+}

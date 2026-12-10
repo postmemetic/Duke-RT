@@ -1,7 +1,24 @@
 {
   "version": 1,
   "source": "voxels/buttons/162_button.kvx",
-  "paletteHash": "fnv1a64:10465ceedd982823",
+  "paletteHash": "fnv1a64:b1088bf6e11119cb",
+  "voxelOverrides": {
+    "sourceHash": "fnv1a64:85ad9084ed91b6ce",
+    "splits": [
+      {
+        "from": 141,
+        "to": 224,
+        "cells": [
+          [0, 17, 0, 6],
+          [0, 17, 2, 6],
+          [0, 15, 0, 20],
+          [0, 15, 3, 20],
+          [0, 16, 0, 20],
+          [0, 16, 3, 20]
+        ]
+      }
+    ]
+  },
   "emissionScale": 1.0,
   "entries": {
     "0": {
@@ -1573,7 +1590,7 @@
       "shadowReceive": true
     },
     "224": {
-      "expectedRgb": "#081034",
+      "expectedRgb": "#BA2C10",
       "emission": false,
       "fullbright": false,
       "shadowCast": true,

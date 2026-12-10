@@ -2,7 +2,7 @@
   "version": 1,
   "source": "voxels/props/1240_barrel.kvx",
   "paletteHash": "fnv1a64:10465ceedd982823",
-  "emissionScale": 1.0,
+  "emissionScale": 10.0,
   "entries": {
     "0": {
       "expectedRgb": "#000000",
