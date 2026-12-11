@@ -4,6 +4,8 @@
 #include "nri_cvars.h"
 #include "printf.h"
 
+#include <optional>
+
 namespace
 {
 	constexpr const char* kMirrorWarning =
@@ -79,9 +81,9 @@ namespace
 		return snapshot;
 	}
 
-	void SyncProfileWarning(const NRISettingsProfilePreset& preset)
+	void SyncProfileWarning(bool mirrorWarning)
 	{
-		nri_settingsprofilewarning = preset.mirrorWarning ? kMirrorMenuWarning : "";
+		nri_settingsprofilewarning = mirrorWarning ? kMirrorMenuWarning : "";
 	}
 
 	void ApplyProfile(const NRISettingsProfilePlan& plan)
@@ -89,7 +91,7 @@ namespace
 		const auto& preset = plan.preset;
 		if (NRIGetSettingsCapabilities().presentationKnown)
 			nri_profile::Begin(preset.name);
-		SyncProfileWarning(preset);
+		SyncProfileWarning(preset.mirrorWarning);
 		nri_upscaler = preset.upscaler;
 		nri_postsharpen = plan.nativeTemporalAA ? 1 : 0;
 		nri_upscalermode = preset.upscalerMode;
@@ -131,11 +133,13 @@ CUSTOM_CVAR(Int, nri_settingsprofile, kNRIHardwareRecommended, CVAR_ARCHIVE | CV
 {
 	if (gSetProfileIndexOnly)
 		return;
-	const int index = NRIClampSettingsProfile(self);
-	const auto plan = NRIBuildSettingsProfilePlan(NRIGetSettingsCapabilities(), index);
-	if (!plan.unavailableReason.empty())
+	const int index = self == kNRICustomProfile ? kNRICustomProfile : NRIClampSettingsProfile(self);
+	std::optional<NRISettingsProfilePlan> plan;
+	if (index != kNRICustomProfile)
+		plan = NRIBuildSettingsProfilePlan(NRIGetSettingsCapabilities(), index);
+	if (plan && !plan->unavailableReason.empty())
 	{
-		Printf(PRINT_NOTIFY, "%s\n", plan.unavailableReason.c_str());
+		Printf(PRINT_NOTIFY, "%s\n", plan->unavailableReason.c_str());
 		gSetProfileIndexOnly = true;
 		self = gPreviousProfile;
 		gSetProfileIndexOnly = false;
@@ -148,7 +152,7 @@ CUSTOM_CVAR(Int, nri_settingsprofile, kNRIHardwareRecommended, CVAR_ARCHIVE | CV
 		gSetProfileIndexOnly = false;
 	}
 	gPreviousProfile = index;
-	SyncProfileWarning(plan.preset);
+	SyncProfileWarning(plan ? plan->preset.mirrorWarning : nri_upscaler != 3);
 	if (gSuppressProfileApply > 0)
 		return;
 	if (gSkipInitialProfileApply)
@@ -157,9 +161,9 @@ CUSTOM_CVAR(Int, nri_settingsprofile, kNRIHardwareRecommended, CVAR_ARCHIVE | CV
 		const StartupExecSettingsSnapshot beforeExec = gStartupExecSnapshot;
 		gStartupExecSnapshot = {};
 		const StartupExecSettingsSnapshot afterExec = CaptureProfileControlledSettings();
-		if (beforeExec.valid && ChangedDuringExec(beforeExec.profile, afterExec.profile))
+		if (plan && beforeExec.valid && ChangedDuringExec(beforeExec.profile, afterExec.profile))
 		{
-			ApplyProfilePreservingStartupOverrides(plan, beforeExec, afterExec);
+			ApplyProfilePreservingStartupOverrides(*plan, beforeExec, afterExec);
 			return;
 		}
 		// Command-line and autoexec settings are read after device creation.
@@ -169,7 +173,8 @@ CUSTOM_CVAR(Int, nri_settingsprofile, kNRIHardwareRecommended, CVAR_ARCHIVE | CV
 		return;
 	}
 	// The complete plan is checked before touching any constituent setting.
-	ApplyProfile(plan);
+	if (plan)
+		ApplyProfile(*plan);
 }
 
 NRISettingsProfileSuppressApplyScope::NRISettingsProfileSuppressApplyScope()
@@ -192,8 +197,10 @@ void NRIInitializeSettingsDefaults(const NRISettingsCapabilities& capabilities)
 {
 	// Config, recovery and console writes clear CVAR_ISDEFAULT. The CVar default
 	// setter fills missing values while retaining those explicit choices.
-	auto plan = NRIBuildSettingsProfilePlan(capabilities, nri_settingsprofile);
-	bool recommended = nri_settingsprofile == kNRIHardwareRecommended;
+	// A custom configuration uses hardware defaults for any missing settings.
+	const int defaultsProfile = nri_settingsprofile == kNRICustomProfile ? kNRIHardwareRecommended : (int)nri_settingsprofile;
+	auto plan = NRIBuildSettingsProfilePlan(capabilities, defaultsProfile);
+	bool recommended = defaultsProfile == kNRIHardwareRecommended;
 	if (!plan.unavailableReason.empty())
 	{
 		plan = NRIBuildSettingsProfilePlan(capabilities, kNRIHardwareRecommended);
@@ -211,11 +218,13 @@ void NRIInitializeSettingsDefaults(const NRISettingsCapabilities& capabilities)
 	nri_denoise->SetGenericRepDefault(provider != 3, CVAR_Bool);
 	nri_pttaa->SetGenericRepDefault(native, CVAR_Bool);
 	nri_postsharpen->SetGenericRepDefault(native ? 1 : 0, CVAR_Int);
-	nri_settingsprofilewarning = provider == 3 ? "" : kMirrorMenuWarning;
+	SyncProfileWarning(provider != 3);
 }
 
 void NRIReconcileSettingsProfileAvailability(const NRISettingsCapabilities& capabilities)
 {
+	if (nri_settingsprofile == kNRICustomProfile)
+		return;
 	const auto plan = NRIBuildSettingsProfilePlan(capabilities, nri_settingsprofile);
 	if (plan.unavailableReason.empty())
 		return;
@@ -225,7 +234,7 @@ void NRIReconcileSettingsProfileAvailability(const NRISettingsCapabilities& capa
 	nri_settingsprofile = 0;
 	gSetProfileIndexOnly = false;
 	gPreviousProfile = 0;
-	SyncProfileWarning(kNRISettingsProfilePresets[0]);
+	SyncProfileWarning(kNRISettingsProfilePresets[0].mirrorWarning);
 }
 
 void NRIApplySafeSettingsProfileForRecovery()

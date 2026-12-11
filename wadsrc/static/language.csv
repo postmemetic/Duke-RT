@@ -132,12 +132,7 @@ Pre-load map textures,RENDER_CACHE,,,,Přednačíst textury mapy,Pre-load af kor
 Detail Textures,RENDER_DETAIL,,,,Detailní textury,Detaljerede teksturer,Detailtexturen,,,Texturas de Detalle,,Yksityiskohtaiset pintakuvioinnit,Textures Detail,,Részletes textúrák,Texture di dettaglio,,,Detail structuren,Detalj teksturer,Detale Tekstur,Texturas de detalhe,,Detaliu Texturi,Детализация текстур,,Detaljerade texturer,Detay Dokular
 Glow Textures,RENDER_GLOW,,,,Svítící textury,Glow teksturer,Leucht-Texturen,,,Texturas con Brillos,,Hehkuvat pintakuvioinnit,Textures Brillance,,Világító textúrák,Texture con bagliore,,,Gloed Texturen,Glødende teksturer,Świecące Tekstury,Texturas de brilho,,Strălucire Texturi,Светящиеся текстуры,,Glödande texturer,Parıltı Dokuları
 3D Models,RENDER_MODELS,,,,3D modely,3D-modeller,3D Modelle,,,Modelos 3D,,3D-mallit,Modèles 3D,,3D modellek,Modelli 3D,,,3D modellen,3D-modeller,Modele 3D,Modelos 3D,,Modele 3D,Трёхмерные модели,,3D-modeller,3D Modeller
-"Render Options
-",RENDER_OPTIONS,,,,Možnosti vykreslování,"Renderindstillinger
-",Rendering-Optionen,,,Opciones de renderización,,Renderointi,Options de rendu,,Renderelő opciók,Opzioni di rendering,,,"Render opties
-",Alternativer for rendering,Opcje Renderowania,Opções de renderização,,Setări Rendare,Параметры рендеринга,,"Renderalternativ
-","Render Seçenekleri
-"
+Advanced Render Options,RENDER_OPTIONS,,,,Pokročilé možnosti vykreslování,Avancerede renderingsindstillinger,Erweiterte Rendering-Optionen,,,Opciones avanzadas de renderización,,Renderöinnin lisäasetukset,Options de rendu avancées,,Speciális renderelési beállítások,Opzioni di rendering avanzate,,,Geavanceerde renderopties,Avanserte gjengivelsesinnstillinger,Zaawansowane opcje renderowania,Opções avançadas de renderização,,Opțiuni avansate de randare,Расширенные параметры рендеринга,,Avancerade renderingsalternativ,Gelişmiş Render Seçenekleri
 Palette Emulation,RENDER_PALETTEEMU,,,,Emulace paletu,Palet Emulering,Palettenemulation,,,Emulación de Paleta,,Paletin emulaatio,Emulation de Palette,,Paletta emuláció,Emulazione Tavolozza,,,Palet Emulatie,Palett-emulering,Emulacja Palety,Emulação de paleta,,Emulare Paletă,Эмуляция палитры,,Palettemulering,Palet Emülasyonu
 Palette Interpolation,RENDER_PALINTER,,,,Interpolace palety,Interpolation af paletter,Paletteninterpolation,,,Interpolación de Paleta,,Paletin interpolaatio,Interpolation de Palette,,Paletta interpoláció,Interpolazione Tavolozza,,,Palet Interpolatie,Palettinterpolasjon,Interpolacja Palety,Interpolação de paleta,,Interpolare Paletă,Сглаживание палитры,,Interpolering av paletter,Palet Enterpolasyonu
 "Ignore file type for music lookup

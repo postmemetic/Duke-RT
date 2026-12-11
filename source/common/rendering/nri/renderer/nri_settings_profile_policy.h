@@ -30,6 +30,8 @@ inline constexpr NRISettingsProfilePreset kNRISettingsProfilePresets[] = {
 };
 
 inline constexpr int kNRIHardwareRecommended = (int)std::size(kNRISettingsProfilePresets) - 1;
+// Custom records an edit without identifying a preset to apply.
+inline constexpr int kNRICustomProfile = -1;
 
 inline int NRIRecommendedUpscalerMode(const NRISettingsCapabilities& capabilities, int upscaler)
 {

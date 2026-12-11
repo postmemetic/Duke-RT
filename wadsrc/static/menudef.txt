@@ -1086,7 +1086,8 @@ OptionMenu "VideoOptions" protected
 	StaticText "$VK_RESTART"
 	SupportedOption "HDR / SDR",							"nri_ptoutputmode",				"NRIPTOutputMode"
 	SupportedOption "Settings Profile",					"nri_settingsprofile",			"NRISettingsProfile"
-	Option "Bloom",								"nri_ptbloom",					"OnOff"
+	RenderOption "Upscaler Quality",						"nri_upscalermode",				"NRIUpscalerMode"
+	RenderOption "Bloom",								"nri_ptbloom",					"OnOff"
 	SupportedOption "Smoke",								"nri_ptsmoke",					"OnOff"
 	SupportedOption "Smoke Quality",					"nri_ptsmokeworkprofile",		"NRISmokeWorkProfile"
 	CVarStaticText "nri_settingsprofilewarning"
@@ -1116,133 +1117,133 @@ OptionMenu "NRIOptions" protected
 	Title "$RENDER_OPTIONS"
 
 	StaticText "NRD / Core"
-	Option "Denoiser",							"nri_denoise",					"OnOff"
-	Option "Validation",						"nri_validation",				"OnOff"
-	Option "NRD Raw/Denoised Split",			"nri_nrdsplit",					"NRDInputSplit"
-	Option "NRD Anti-Firefly",					"nri_nrdantifirefly",			"OnOff"
-	Option "NRD HitT Recon",					"nri_nrdhitdistrecon",			"NRDHitDistanceReconstruction"
+	RenderOption "Denoiser",							"nri_denoise",					"OnOff"
+	RenderOption "Validation",						"nri_validation",				"OnOff"
+	RenderOption "NRD Raw/Denoised Split",			"nri_nrdsplit",					"NRDInputSplit"
+	RenderOption "NRD Anti-Firefly",					"nri_nrdantifirefly",			"OnOff"
+	RenderOption "NRD HitT Recon",					"nri_nrdhitdistrecon",			"NRDHitDistanceReconstruction"
 	StaticText "----------------"
 	StaticText "NRD / History"
-	Slider "NRD Max Frames",					"nri_nrdmaxframes",				0, 63, 1, 0
-	Slider "NRD Fast Frames",					"nri_nrdfastframes",			0, 63, 1, 0
-	Slider "NRD Stabilization",					"nri_nrdstabilizationframes",	0, 63, 1, 0
-	Slider "NRD Fast Sigma",					"nri_nrdfasthistorysigma",		1.0, 3.0, 0.05, 2
+	RenderSlider "NRD Max Frames",					"nri_nrdmaxframes",				0, 63, 1, 0
+	RenderSlider "NRD Fast Frames",					"nri_nrdfastframes",			0, 63, 1, 0
+	RenderSlider "NRD Stabilization",					"nri_nrdstabilizationframes",	0, 63, 1, 0
+	RenderSlider "NRD Fast Sigma",					"nri_nrdfasthistorysigma",		1.0, 3.0, 0.05, 2
 	StaticText "----------------"
 	StaticText "NRD / Spatial"
-	Slider "NRD Diffuse Prepass",				"nri_nrdprepassdiffuse",		0.0, 24.0, 0.5, 2
-	Slider "NRD Specular Prepass",				"nri_nrdprepassspecular",		0.0, 24.0, 0.5, 2
-	Slider "NRD Min Blur",						"nri_nrdblurmin",				0.0, 12.0, 0.25, 2
-	Slider "NRD Max Blur",						"nri_nrdblurmax",				0.0, 24.0, 0.25, 2
+	RenderSlider "NRD Diffuse Prepass",				"nri_nrdprepassdiffuse",		0.0, 24.0, 0.5, 2
+	RenderSlider "NRD Specular Prepass",				"nri_nrdprepassspecular",		0.0, 24.0, 0.5, 2
+	RenderSlider "NRD Min Blur",						"nri_nrdblurmin",				0.0, 12.0, 0.25, 2
+	RenderSlider "NRD Max Blur",						"nri_nrdblurmax",				0.0, 24.0, 0.25, 2
 	StaticText "----------------"
 	StaticText "SIGMA / Shadows"
-	Slider "SIGMA Stabilization",				"nri_nrdsigmastabilization",	0, 7, 1, 0
-	Slider "SIGMA Plane Dist",					"nri_nrdsigmaplanedistance",	0.001, 0.100, 0.001, 3
+	RenderSlider "SIGMA Stabilization",				"nri_nrdsigmastabilization",	0, 7, 1, 0
+	RenderSlider "SIGMA Plane Dist",					"nri_nrdsigmaplanedistance",	0.001, 0.100, 0.001, 3
 	StaticText "----------------"
 	StaticText "Upscaling"
-	Option "TAA",								"nri_pttaa",					"OnOff"
+	RenderOption "TAA",								"nri_pttaa",					"OnOff"
 	SupportedOption "Main Upscaler",						"nri_upscaler",					"NRIMainUpscaler"
-	Option "Post Sharpen",						"nri_postsharpen",				"NRIPostSharpen"
-	Option "Upscaler Mode",						"nri_upscalermode",				"NRIUpscalerMode"
+	RenderOption "Post Sharpen",						"nri_postsharpen",				"NRIPostSharpen"
+	RenderOption "Upscaler Quality",						"nri_upscalermode",				"NRIUpscalerMode"
 	SupportedOption "AMD FSR 3 Frame Generation",			"nri_framegen",					"OnOff"
-	Slider "Render Scale",						"nri_renderscale",				0.33, 1.0, 0.01, 2
-	Slider "Sharpness",							"nri_sharpness",				0.0, 1.0, 0.05, 2
+	RenderSlider "Render Scale",						"nri_renderscale",				0.33, 1.0, 0.01, 2
+	RenderSlider "Sharpness",							"nri_sharpness",				0.0, 1.0, 0.05, 2
 	StaticText "AMD FSR 3 upscaling supports D3D12 and Vulkan; Ultra Quality resolves to Quality."
 	StaticText "FSR 3 frame generation is separate and supports D3D12 SDR and HDR (windowed or borderless)."
 	StaticText "----------------"
 	StaticText "Bloom"
-	Option "Bloom",								"nri_ptbloom",					"OnOff"
-	Slider "Bloom Intensity",					"nri_ptbloomintensity",			0.0, 1.0, 0.01, 2
-	Slider "Bloom Sigma",						"nri_ptbloomsigma",				0.0, 1.0, 0.01, 2
-	Slider "Bloom Cutoff",						"nri_ptbloomcutoff",			0.0, 16.0, 0.05, 2
-	Slider "Bloom Fuzziness",					"nri_ptbloomfuzziness",			0.0, 1.0, 0.01, 2
-	Slider "Bloom Levels",						"nri_ptbloomlevels",			1, 8, 1, 0
-	Option "Bloom Energy Constrained",			"nri_ptbloomenergyconstrained",	"OnOff"
+	RenderOption "Bloom",								"nri_ptbloom",					"OnOff"
+	RenderSlider "Bloom Intensity",					"nri_ptbloomintensity",			0.0, 1.0, 0.01, 2
+	RenderSlider "Bloom Sigma",						"nri_ptbloomsigma",				0.0, 1.0, 0.01, 2
+	RenderSlider "Bloom Cutoff",						"nri_ptbloomcutoff",			0.0, 16.0, 0.05, 2
+	RenderSlider "Bloom Fuzziness",					"nri_ptbloomfuzziness",			0.0, 1.0, 0.01, 2
+	RenderSlider "Bloom Levels",						"nri_ptbloomlevels",			1, 8, 1, 0
+	RenderOption "Bloom Energy Constrained",			"nri_ptbloomenergyconstrained",	"OnOff"
 	StaticText "----------------"
 	StaticText "Night Vision"
-	Option "Night Vision Presenter",			"nri_ptnightvision",			"OnOff"
-	Slider "Night Vision Exposure",			"nri_ptnightvisionexposure",	0.25, 4.00, 0.05, 2
-	Slider "Night Vision Contrast",			"nri_ptnightvisioncontrast",	0.25, 2.00, 0.05, 2
-	Slider "Night Vision Saturation",			"nri_ptnightvisionsaturation",	0.00, 2.00, 0.05, 2
-	Slider "Night Vision Red",				"nri_ptnightvisionred",		0.00, 2.00, 0.05, 2
-	Slider "Night Vision Green",				"nri_ptnightvisiongreen",		0.00, 2.00, 0.05, 2
-	Slider "Night Vision Blue",				"nri_ptnightvisionblue",		0.00, 2.00, 0.05, 2
+	RenderOption "Night Vision Presenter",			"nri_ptnightvision",			"OnOff"
+	RenderSlider "Night Vision Exposure",			"nri_ptnightvisionexposure",	0.25, 4.00, 0.05, 2
+	RenderSlider "Night Vision Contrast",			"nri_ptnightvisioncontrast",	0.25, 2.00, 0.05, 2
+	RenderSlider "Night Vision Saturation",			"nri_ptnightvisionsaturation",	0.00, 2.00, 0.05, 2
+	RenderSlider "Night Vision Red",				"nri_ptnightvisionred",		0.00, 2.00, 0.05, 2
+	RenderSlider "Night Vision Green",				"nri_ptnightvisiongreen",		0.00, 2.00, 0.05, 2
+	RenderSlider "Night Vision Blue",				"nri_ptnightvisionblue",		0.00, 2.00, 0.05, 2
 	StaticText "These multipliers only apply while PT night vision is active."
 	StaticText "----------------"
 	StaticText "Traversal / Lighting"
-	Slider "Portal Depth",						"nri_ptportaldepth",			0, 6, 1, 0
-	Slider "Light Bounces",						"nri_ptlightbounces",			0, 4, 1, 0
-	Slider "Mirror Bounces",					"nri_ptmirrorbounces",			0, 8, 1, 0
-	Slider "Glow Scale",						"nri_ptglowscale",				0.0, 8.0, 0.25, 2
-	Slider "Glow Reach",						"nri_ptglowreach",				0.0, 16.0, 0.25, 2
-	Slider "Glow Falloff",						"nri_ptglowfalloff",			0.25, 4.0, 0.05, 2
-	Slider "Glow Blend",						"nri_ptglowblend",				0.0, 3.0, 0.05, 2
-	Slider "Base Ambient",						"nri_ptbaseambient",			0.0, 1.0, 0.01, 2
-	Slider "Metal Ambient",						"nri_ptmetalambient",			0.0, 1.0, 0.01, 2
-	Slider "Emissive Samples",					"nri_ptemissivesamples",		1, 4, 1, 0
-	Option "Emissive Fast Shadow",				"nri_ptemissivefastshadow",		"OnOff"
+	RenderSlider "Portal Depth",						"nri_ptportaldepth",			0, 6, 1, 0
+	RenderSlider "Light Bounces",						"nri_ptlightbounces",			0, 4, 1, 0
+	RenderSlider "Mirror Bounces",					"nri_ptmirrorbounces",			0, 8, 1, 0
+	RenderSlider "Glow Scale",						"nri_ptglowscale",				0.0, 8.0, 0.25, 2
+	RenderSlider "Glow Reach",						"nri_ptglowreach",				0.0, 16.0, 0.25, 2
+	RenderSlider "Glow Falloff",						"nri_ptglowfalloff",			0.25, 4.0, 0.05, 2
+	RenderSlider "Glow Blend",						"nri_ptglowblend",				0.0, 3.0, 0.05, 2
+	RenderSlider "Base Ambient",						"nri_ptbaseambient",			0.0, 1.0, 0.01, 2
+	RenderSlider "Metal Ambient",						"nri_ptmetalambient",			0.0, 1.0, 0.01, 2
+	RenderSlider "Emissive Samples",					"nri_ptemissivesamples",		1, 4, 1, 0
+	RenderOption "Emissive Fast Shadow",				"nri_ptemissivefastshadow",		"OnOff"
 	StaticText "----------------"
 	StaticText "Sector Emission"
-	Slider "Signal Strength",					"nri_ptsectoremissionsignalstrength",	0.0, 64.0, 0.25, 2
-	Slider "Response Min",						"nri_ptsectoremissionresponsemin",		0.0, 8.0, 0.05, 2
-	Slider "Response Max",						"nri_ptsectoremissionresponsemax",		0.0, 64.0, 0.25, 2
-	Slider "Emitted Light Min",					"nri_ptsectoremissionlightmin",			0.0, 8.0, 0.05, 2
-	Slider "Emitted Light Max",					"nri_ptsectoremissionlightmax",			0.0, 16.0, 0.05, 2
-	Slider "Reach Min",						"nri_ptsectoremissionreachmin",			0.0, 8.0, 0.05, 2
-	Slider "Reach Max",						"nri_ptsectoremissionreachmax",			0.0, 64.0, 0.25, 2
-	Slider "Fixture Material Min",				"nri_ptsectoremissionmaterialmin",		0.0, 2.0, 0.05, 2
-	Slider "Fixture Material Max",				"nri_ptsectoremissionmaterialmax",		0.0, 2.0, 0.05, 2
+	RenderSlider "Signal Strength",					"nri_ptsectoremissionsignalstrength",	0.0, 64.0, 0.25, 2
+	RenderSlider "Response Min",						"nri_ptsectoremissionresponsemin",		0.0, 8.0, 0.05, 2
+	RenderSlider "Response Max",						"nri_ptsectoremissionresponsemax",		0.0, 64.0, 0.25, 2
+	RenderSlider "Emitted Light Min",					"nri_ptsectoremissionlightmin",			0.0, 8.0, 0.05, 2
+	RenderSlider "Emitted Light Max",					"nri_ptsectoremissionlightmax",			0.0, 16.0, 0.05, 2
+	RenderSlider "Reach Min",						"nri_ptsectoremissionreachmin",			0.0, 8.0, 0.05, 2
+	RenderSlider "Reach Max",						"nri_ptsectoremissionreachmax",			0.0, 64.0, 0.25, 2
+	RenderSlider "Fixture Material Min",				"nri_ptsectoremissionmaterialmin",		0.0, 2.0, 0.05, 2
+	RenderSlider "Fixture Material Max",				"nri_ptsectoremissionmaterialmax",		0.0, 2.0, 0.05, 2
 	StaticText "----------------"
 	StaticText "Light Overlay Editor Settings"
-	Slider "Sector Notify Range",				"nri_ptemissivelighteditnotifyrange",	0.0, 8192.0, 64.0, 0
+	RenderSlider "Sector Notify Range",				"nri_ptemissivelighteditnotifyrange",	0.0, 8192.0, 64.0, 0
 	StaticText "----------------"
 	StaticText "Advanced"
-	Slider "Legacy Sector Ambient Intensity",	"nri_ptsectorlightmultiplier",			0.0, 3.0, 0.05, 2
+	RenderSlider "Legacy Sector Ambient Intensity",	"nri_ptsectorlightmultiplier",			0.0, 3.0, 0.05, 2
 	StaticText "----------------"
 	StaticText "Debug / Inspection"
-	Option "PT Debug View",						"nri_ptdebugmenu",				"NRIPTDebug"
-	Slider "PT Debug Index",					"nri_ptdebugmenu",				0, 32, 1, 0
+	RenderOption "PT Debug View",						"nri_ptdebugmenu",				"NRIPTDebug"
+	RenderSlider "PT Debug Index",					"nri_ptdebugmenu",				0, 32, 1, 0
 	StaticText ""
 
 	StaticText "Output Calibration"
 	StaticText "----------------"
 	StaticText "SDR Output"
-	Option "Tonemap",							"nri_pttonemap",				"NRIPTTonemap"
-	Slider "Exposure",							"nri_ptexposure",				0.125, 8.0, 0.125, 3
-	Slider "Contrast",							"nri_ptcontrast",				0.50, 1.50, 0.05, 2
-	Slider "Saturation",						"nri_ptsaturation",				0.00, 2.00, 0.05, 2
-	Slider "Highlight Shoulder",				"nri_ptshoulder",				0.50, 1.50, 0.05, 2
-	Slider "Shadow Toe",						"nri_pttoe",					0.50, 1.50, 0.05, 2
-	Option "Auto Exposure",						"nri_ptautoexposure",			"OnOff"
-	Slider "Auto Exposure Target",				"nri_ptautoexposuretarget",		0.02, 1.00, 0.01, 2
-	Slider "Auto Exposure Bias",				"nri_ptautoexposurebias",		0.125, 8.0, 0.125, 3
-	Slider "Auto Exposure Min",					"nri_ptautoexposuremin",		0.03125, 8.0, 0.03125, 5
-	Slider "Auto Exposure Max",					"nri_ptautoexposuremax",		0.125, 32.0, 0.125, 3
+	RenderOption "Tonemap",							"nri_pttonemap",				"NRIPTTonemap"
+	RenderSlider "Exposure",							"nri_ptexposure",				0.125, 8.0, 0.125, 3
+	RenderSlider "Contrast",							"nri_ptcontrast",				0.50, 1.50, 0.05, 2
+	RenderSlider "Saturation",						"nri_ptsaturation",				0.00, 2.00, 0.05, 2
+	RenderSlider "Highlight Shoulder",				"nri_ptshoulder",				0.50, 1.50, 0.05, 2
+	RenderSlider "Shadow Toe",						"nri_pttoe",					0.50, 1.50, 0.05, 2
+	RenderOption "Auto Exposure",						"nri_ptautoexposure",			"OnOff"
+	RenderSlider "Auto Exposure Target",				"nri_ptautoexposuretarget",		0.02, 1.00, 0.01, 2
+	RenderSlider "Auto Exposure Bias",				"nri_ptautoexposurebias",		0.125, 8.0, 0.125, 3
+	RenderSlider "Auto Exposure Min",					"nri_ptautoexposuremin",		0.03125, 8.0, 0.03125, 5
+	RenderSlider "Auto Exposure Max",					"nri_ptautoexposuremax",		0.125, 32.0, 0.125, 3
 	StaticText "Applies to active SDR output and HDR requests that fall back to SDR."
 	StaticText "----------------"
 	StaticText "HDR Output"
-	Option "Tonemap",							"nri_pthdrtonemap",				"NRIPTTonemap"
-	Slider "Exposure",							"nri_pthdrexposure",			0.125, 8.0, 0.125, 3
-	Slider "Contrast",							"nri_pthdrcontrast",			0.50, 1.50, 0.05, 2
-	Slider "Saturation",						"nri_pthdrsaturation",			0.00, 2.00, 0.05, 2
-	Slider "Highlight Shoulder",				"nri_pthdrshoulder",			0.50, 1.50, 0.05, 2
-	Slider "Shadow Toe",						"nri_pthdrtoe",					0.50, 1.50, 0.05, 2
-	Slider "Paper White",						"nri_ptpaperwhite",				80.0, 400.0, 5.0, 1
-	Slider "Peak Brightness (nits)",			"nri_pthdrpeaknits",				0.0, 10000.0, 10.0, 0
+	RenderOption "Tonemap",							"nri_pthdrtonemap",				"NRIPTTonemap"
+	RenderSlider "Exposure",							"nri_pthdrexposure",			0.125, 8.0, 0.125, 3
+	RenderSlider "Contrast",							"nri_pthdrcontrast",			0.50, 1.50, 0.05, 2
+	RenderSlider "Saturation",						"nri_pthdrsaturation",			0.00, 2.00, 0.05, 2
+	RenderSlider "Highlight Shoulder",				"nri_pthdrshoulder",			0.50, 1.50, 0.05, 2
+	RenderSlider "Shadow Toe",						"nri_pthdrtoe",					0.50, 1.50, 0.05, 2
+	RenderSlider "Paper White",						"nri_ptpaperwhite",				80.0, 400.0, 5.0, 1
+	RenderSlider "Peak Brightness (nits)",			"nri_pthdrpeaknits",				0.0, 10000.0, 10.0, 0
 	StaticText "Peak brightness: 0 = display-reported (automatic)."
-	Option "Auto Exposure",						"nri_pthdrautoexposure",		"OnOff"
-	Slider "Auto Exposure Target",				"nri_pthdrautoexposuretarget",	0.02, 1.00, 0.01, 2
-	Slider "Auto Exposure Bias",				"nri_pthdrautoexposurebias",	0.125, 8.0, 0.125, 3
-	Slider "Auto Exposure Min",					"nri_pthdrautoexposuremin",		0.03125, 8.0, 0.03125, 5
-	Slider "Auto Exposure Max",					"nri_pthdrautoexposuremax",		0.125, 32.0, 0.125, 3
+	RenderOption "Auto Exposure",						"nri_pthdrautoexposure",		"OnOff"
+	RenderSlider "Auto Exposure Target",				"nri_pthdrautoexposuretarget",	0.02, 1.00, 0.01, 2
+	RenderSlider "Auto Exposure Bias",				"nri_pthdrautoexposurebias",	0.125, 8.0, 0.125, 3
+	RenderSlider "Auto Exposure Min",					"nri_pthdrautoexposuremin",		0.03125, 8.0, 0.03125, 5
+	RenderSlider "Auto Exposure Max",					"nri_pthdrautoexposuremax",		0.125, 32.0, 0.125, 3
 	StaticText "Applies only while a real HDR swapchain is active."
 	StaticText "----------------"
 	StaticText "Auto Exposure Metering"
-	Option "Metering",							"nri_ptautoexposuremetering",	"NRIAutoExposureMetering"
-	Slider "Low Percentile",					"nri_ptautoexposurelowpercentile",	0.0, 25.0, 0.5, 1
-	Slider "High Percentile",					"nri_ptautoexposurehighpercentile",	75.0, 100.0, 0.5, 1
+	RenderOption "Metering",							"nri_ptautoexposuremetering",	"NRIAutoExposureMetering"
+	RenderSlider "Low Percentile",					"nri_ptautoexposurelowpercentile",	0.0, 25.0, 0.5, 1
+	RenderSlider "High Percentile",					"nri_ptautoexposurehighpercentile",	75.0, 100.0, 0.5, 1
 	StaticText "Metering and percentiles are shared by SDR and HDR."
-	Slider "Fullbright Boost",					"nri_ptfullbrightboost",		0.50, 8.00, 0.25, 2
-	Slider "Sky Brightness",					"nri_ptskybrightness",		0.00, 4.00, 0.05, 2
+	RenderSlider "Fullbright Boost",					"nri_ptfullbrightboost",		0.50, 8.00, 0.25, 2
+	RenderSlider "Sky Brightness",					"nri_ptskybrightness",		0.00, 4.00, 0.05, 2
 	StaticText "Output calibration affects final present; light energy remains upstream."
 	StaticText "Output-mode changes reset PT history."
 	StaticText ""
@@ -1645,6 +1646,7 @@ OptionValue NRISettingsProfile
 	8, "Medium Preset - AMD FSR 3"
 	9, "Beautiful Preset - AMD FSR 3"
 	10, "Hardware Recommended"
+	-1, "$OPTVAL_CUSTOM"
 }
 
 OptionValue NRISmokeWorkProfile

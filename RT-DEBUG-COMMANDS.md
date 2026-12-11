@@ -10,7 +10,7 @@ The RT backend owns the current path-tracing path. Use the in-game console or co
 
 There is also an in-game control panel for these settings under:
 
-- `Options -> Display Options -> Render Options`
+- `Options -> Display Options -> Advanced Render Options`
 
 Commands:
 - RT is selected automatically on NRI-capable builds.
@@ -20,7 +20,7 @@ Commands:
   `RT + D3D12 + windowed mode`.
   Exclusive fullscreen currently resolves FG off.
   The in-game menu path is:
-  `Options -> Display Options -> Render Options`.
+  `Options -> Display Options -> Advanced Render Options`.
   Changing `Frame Generation`, `Frame Gen Provider`, or `Frame Gen Low Latency` while the app is running recreates the active RT swapchain/present path, so a short hitch is expected.
 - `nri_ptdebug 0`
   Default lit path-traced output.
@@ -89,9 +89,9 @@ Symptoms of scene-texture cap overflow:
 
 ## Frame Generation
 
-Frame generation is exposed in the render options menu:
+Frame generation is exposed in the Advanced Render Options menu:
 
-- `Options -> Display Options -> Render Options -> Frame Generation`
+- `Options -> Display Options -> Advanced Render Options -> AMD FSR 3 Frame Generation`
 
 Current scope:
 

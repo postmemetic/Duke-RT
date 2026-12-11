@@ -15,6 +15,8 @@ std::string NRIEvaluateSettingAvailability(const NRISettingsCapabilities& caps, 
 	const bool smokeQuality = std::strcmp(setting, "nri_ptsmokeworkprofile") == 0;
 	if (!(upscaler || output || framegen || profile || smoke || smokeQuality))
 		return {};
+	if (profile && value == kNRICustomProfile)
+		return {};
 	// Off, SDR and Safe Mode remain selectable even during device startup.
 	if (value == 0 && !smokeQuality)
 		return {};

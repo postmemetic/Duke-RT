@@ -1,6 +1,34 @@
+class OptionMenuItemRenderOption : OptionMenuItemOption
+{
+	static void MarkProfileCustom()
+	{
+		let profile = CVar.FindCVar('nri_settingsprofile');
+		if (profile) profile.SetInt(-1); // Custom has no preset to apply.
+	}
+
+	override void SetSelection(int selection)
+	{
+		int previous = GetSelection();
+		Super.SetSelection(selection);
+		if (mAction != 'nri_settingsprofile' && GetSelection() != previous)
+			MarkProfileCustom();
+	}
+}
+
+class OptionMenuItemRenderSlider : OptionMenuItemSlider
+{
+	override void SetSliderValue(double value)
+	{
+		double previous = GetSliderValue();
+		Super.SetSliderValue(value);
+		if (GetSliderValue() != previous)
+			OptionMenuItemRenderOption.MarkProfileCustom();
+	}
+}
+
 // Renderer options expose every choice. Availability controls activation,
 // independently of focus, so mouse and controller users can inspect failures.
-class OptionMenuItemSupportedOption : OptionMenuItemOption
+class OptionMenuItemSupportedOption : OptionMenuItemRenderOption
 {
 	static native String UnavailableReason(Name setting, int value);
 
