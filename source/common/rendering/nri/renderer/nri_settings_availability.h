@@ -34,7 +34,6 @@ struct NRISettingChangeDecision
 NRISettingChangeDecision NRIResolveSettingChange(const NRISettingsCapabilities& capabilities, const char* setting, int requested, int previous);
 std::string NRIGetSettingUnavailableReason(const char* setting, int value);
 NRISettingsCapabilities NRIGetSettingsCapabilities();
-bool NRIIsSmokeSupported();
 
 // Startup loads CVARs before a device exists; validation is deferred until the
 // device publishes its capabilities, before renderer/optional shader creation.

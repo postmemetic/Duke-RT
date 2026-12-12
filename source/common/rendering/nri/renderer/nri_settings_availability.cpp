@@ -61,8 +61,6 @@ std::string NRIEvaluateSettingAvailability(const NRISettingsCapabilities& caps, 
 			return "Frame generation requires windowed or borderless fullscreen presentation.";
 		return {};
 	}
-	if (caps.amd)
-		return "Smoke is disabled on AMD GPUs while rendering artifacts are being resolved.";
 	if (smokeQuality && !caps.smokeEnabled)
 		return "Enable smoke before changing its quality.";
 	return {};

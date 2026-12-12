@@ -117,7 +117,9 @@ void SmokeRenderGridSample(float3 worldPosition, float cellSize, bool loadVeloci
 	blend = frac(gridPosition);
 	dormant = false;
 	dormantMask = 0u;
-	[unroll]
+	// Keep the sparse lookups in a loop. Expanding the eight corner loads and
+	// lighting lookups inline can produce spurious extinction on Radeon D3D12.
+	[loop]
 	for (uint i = 0u; i < 8u; ++i)
 	{
 		const int3 offset = int3(i & 1u, (i >> 1u) & 1u, (i >> 2u) & 1u);
@@ -208,7 +210,8 @@ bool SmokeRenderGridCorrelatedWorldSource(int3 lower, float3 blend,
 	confidence = 0.0;
 	phaseApplied = 0.0;
 	float weightSum = 0.0;
-	[unroll]
+	// Use the same rolled traversal for the matching lighting samples.
+	[loop]
 	for (uint corner = 0u; corner < 8u; ++corner)
 	{
 		const uint3 offset = uint3(corner & 1u, (corner >> 1u) & 1u, (corner >> 2u) & 1u);

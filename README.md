@@ -15,7 +15,7 @@ The renderer supports both Direct3D 12 and Vulkan, although feature support is m
 
 Fresh installs use the **Hardware Recommended** graphics profile in SDR. On a GeForce RTX 5070 Ti this selects DLSS Ray Reconstruction at Balanced quality. On a 4 GB Radeon RX 6500 XT under Direct3D 12 it selects FSR Ultra Performance with RELAX denoising. You can also select Hardware Recommended in the graphics menu of an existing installation.
 
-The renderer targets 8 GB or more of VRAM. On 4 GB cards, enemies can appear as sprites while voxel assets load or when a family of voxel poses exceeds the available memory. AMD supports path tracing with FSR where the provider is available, and native rendering on the Linux build. Volumetric smoke and fog remain disabled on AMD GPUs.
+The renderer targets 8 GB or more of VRAM. On 4 GB cards, enemies can appear as sprites while voxel assets load or when a family of voxel poses exceeds the available memory. AMD supports path tracing with FSR where the provider is available, and native rendering on the Linux build. If an earlier version disabled smoke on your Radeon, turn on **Options → Display Options → Smoke** to restore volumetric smoke and fog.
 
 ![Duke-RT gameplay](images/1.png)
 
@@ -58,7 +58,6 @@ Duke-RT is work in progress. The core renderer is in, with full support for mode
 ![Duke-RT gameplay](images/38.png)
 
 Known high-priority issues:
-- AMD doesn't support smoke at all (disabled)
 - AMD demonstrates light boiling
 - slow perf in some smokey areas
 - perf degradation over the course of long levels
