@@ -2604,7 +2604,9 @@ HitData TraceBootstrapGeometry(float3 origin, float3 direction)
 // into main() (>1.5 MB SPIR-V / multi-minute Vulkan driver stalls). Build-time
 // spirv_clear_dontinline then clears OpFunction DontInline so Vulkan drivers
 // can inline selectively without forcing GPU ABI calls and local-memory spills.
-#if defined(__spirv__) && !defined(NRI_TRACE_GEOMETRY_DEBUG_ONLY)
+// Windows AMD Vulkan uses a second build of this same function. Let DXC
+// expand it before the driver sees the module to avoid a pipeline compiler crash.
+#if defined(__spirv__) && !defined(NRI_TRACE_GEOMETRY_DEBUG_ONLY) && !defined(NRI_EXPAND_RAY_TRAVERSAL)
 [noinline]
 #endif
 bool TraceClosestSurfaceRoute(float3 startOrigin, float3 direction, float maxDistance, uint traceMask, bool gateVisibleChunks, bool gateSpatialAbsence, bool ignoreNoShadowCast, bool allowReflectionOnlySurfaces, uint statsKind, bool forceSpatialProbeRay, bool forceLegacyTraversal, bool visibilityOnly, inout uint traversalTemporalFlags, out HitData hitData, out bool skipLimitReached)

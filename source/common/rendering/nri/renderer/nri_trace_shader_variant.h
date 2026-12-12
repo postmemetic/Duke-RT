@@ -1,5 +1,7 @@
 #pragma once
 
+#include "NRI.h"
+
 #include <cstdint>
 #include <initializer_list>
 #include <string>
@@ -22,12 +24,19 @@ inline const char* NRITraceShaderStem(NRITraceShaderFamily family, uint32_t spat
 	return spatialFormat == 1 ? "TraceOpaqueTyped" : spatialFormat == 2 ? "TraceOpaqueCompare" : "TraceOpaque";
 }
 
-inline std::string NRITraceShaderFile(NRITraceShaderFamily family, uint32_t spatialFormat, bool page, bool d3d12)
+inline std::string NRITraceShaderFile(NRITraceShaderFamily family, uint32_t spatialFormat, bool page, const nri::DeviceDesc& device)
 {
 	std::string name = spatialFormat == 2 ? "variants/diagnostic/" : "";
 	name += NRITraceShaderStem(family, spatialFormat);
+#ifdef _WIN32
+	// Choose before pipeline creation: the Radeon compiler can crash inside
+	// vkCreateComputePipelines. Lean debug already expands the traversal.
+	if (device.graphicsAPI == nri::GraphicsAPI::VK && device.adapterDesc.vendor == nri::Vendor::AMD &&
+		family != NRITraceShaderFamily::Lean)
+		name += "Inline";
+#endif
 	if (page) name += "Page";
-	return name + (d3d12 ? ".cs.dxil" : ".cs.spirv");
+	return name + (device.graphicsAPI == nri::GraphicsAPI::D3D12 ? ".cs.dxil" : ".cs.spirv");
 }
 
 inline uint32_t NRITraceShaderFileAuditBit(std::string_view name)
@@ -37,6 +46,9 @@ inline uint32_t NRITraceShaderFileAuditBit(std::string_view name)
 	auto stem = name.substr(0, suffix);
 	const bool page = stem.size() >= 4 && stem.substr(stem.size() - 4) == "Page";
 	if (page) stem.remove_suffix(4);
+	// Both traversal builds use the same descriptor and audit contracts.
+	if (name.substr(suffix) == ".cs.spirv" && stem.size() >= 6 && stem.substr(stem.size() - 6) == "Inline")
+		stem.remove_suffix(6);
 	for (auto family : {NRITraceShaderFamily::Full, NRITraceShaderFamily::Cache, NRITraceShaderFamily::Lean})
 		for (uint32_t format = 0; format <= 2; ++format)
 			if (stem == NRITraceShaderStem(family, format)) return NRITraceAuditBit(family, page);

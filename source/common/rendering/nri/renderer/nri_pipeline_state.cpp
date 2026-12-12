@@ -241,8 +241,8 @@ bool NRIPipelineStateManager::EnsureIndirectRadianceCachePipeline(NRIRenderer& r
 		return false;
 	}
 
-	const bool d3d12 = renderer.mFrameBuffer->GetSelectedAPI() == nri::GraphicsAPI::D3D12;
-	const auto file = NRITraceShaderFile(NRITraceShaderFamily::Cache, renderer.mSpatialAbsenceFormat, page, d3d12);
+	const auto& device = renderer.mFrameBuffer->mCore.GetDeviceDesc(*renderer.mFrameBuffer->mDevice);
+	const auto file = NRITraceShaderFile(NRITraceShaderFamily::Cache, renderer.mSpatialAbsenceFormat, page, device);
 	return CreateComputePipeline(renderer, file.c_str(), "Preparing cached ray-traced lighting",
 		slot, renderer.mIndirectRadianceCachePipelineLayout, page);
 }
@@ -560,10 +560,10 @@ void NRIPipelineStateManager::PrepareVoxelPageTracePipelines(NRIRenderer& render
 
 	// Build all selectable families at a loading boundary. A later cache/debug
 	// toggle must never have to compile a page shader during traversal.
-	const bool d3d12 = renderer.mFrameBuffer->GetSelectedAPI() == nri::GraphicsAPI::D3D12;
+	const auto& device = renderer.mFrameBuffer->mCore.GetDeviceDesc(*renderer.mFrameBuffer->mDevice);
 	const auto format = renderer.mSpatialAbsenceFormat;
-	const auto full = NRITraceShaderFile(NRITraceShaderFamily::Full, format, true, d3d12);
-	const auto lean = NRITraceShaderFile(NRITraceShaderFamily::Lean, 0, true, d3d12);
+	const auto full = NRITraceShaderFile(NRITraceShaderFamily::Full, format, true, device);
+	const auto lean = NRITraceShaderFile(NRITraceShaderFamily::Lean, 0, true, device);
 	const bool hadCacheLayout = renderer.mIndirectRadianceCachePipelineLayout != nullptr;
 	const bool ready = CreateComputePipeline(renderer, full.c_str(), "Preparing paged voxel lighting",
 			NRIRenderer::PipelineSlot::TraceOpaquePage, renderer.mPipelineLayout, true) &&
@@ -593,11 +593,11 @@ void NRIPipelineStateManager::PrepareVoxelPageTracePipelines(NRIRenderer& render
 bool NRIPipelineStateManager::CreatePipelines(NRIRenderer& renderer)
 {
 
-	const bool d3d12 = renderer.mFrameBuffer->GetSelectedAPI() == nri::GraphicsAPI::D3D12;
-	const std::string suffix = d3d12 ? "dxil" : "spirv";
+	const auto& device = renderer.mFrameBuffer->mCore.GetDeviceDesc(*renderer.mFrameBuffer->mDevice);
+	const std::string suffix = device.graphicsAPI == nri::GraphicsAPI::D3D12 ? "dxil" : "spirv";
 
-	const auto trace = NRITraceShaderFile(NRITraceShaderFamily::Full, renderer.mSpatialAbsenceFormat, false, d3d12);
-	const auto traceLeanDebug = NRITraceShaderFile(NRITraceShaderFamily::Lean, 0, false, d3d12);
+	const auto trace = NRITraceShaderFile(NRITraceShaderFamily::Full, renderer.mSpatialAbsenceFormat, false, device);
+	const auto traceLeanDebug = NRITraceShaderFile(NRITraceShaderFamily::Lean, 0, false, device);
 	const std::string composition = "Composition.cs." + suffix;
 	const std::string traceTransparent = "TraceTransparent.cs." + suffix;
 	const std::string taa = "Taa.cs." + suffix;
