@@ -126,9 +126,8 @@ class ListMenuItemDukeLogo : ListMenuItem
 		if ((gameinfo.gametype & GAMEFLAG_DUKE) && (desc.mMenuName == 'MainMenu' || desc.mMenuName == 'IngameMenu'))
 		{
 			String label = "Duke-RT " .. Raze.GetBuildVersion();
-			// Leave room for the HUD beneath the in-game menu.
-			int y = desc.mMenuName == 'IngameMenu' ? 174 : 188;
-			DukeMenuDelegate.shadowminitext(5 << 16, y << 16, label, 0);
+			// Clear the title panel's border and the in-game HUD.
+			DukeMenuDelegate.shadowminitext(16 << 16, 171 << 16, label, 0);
 		}
 
 		if (gameinfo.gametype & GAMEFLAG_RRRA)

@@ -313,6 +313,7 @@ endif()
 
 add_custom_target( revision_check ALL
 	COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_SOURCE_DIR}/tools/updaterevision/UpdateRevision.cmake" source/gitinfo.h
+	BYPRODUCTS "${CMAKE_CURRENT_SOURCE_DIR}/gitinfo.h"
 	WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
 )
 
