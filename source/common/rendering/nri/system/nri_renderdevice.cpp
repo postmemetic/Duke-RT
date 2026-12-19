@@ -4346,6 +4346,8 @@ void NRIRenderDevice::SetSceneRenderTarget(bool)
 		return;
 	}
 
+	// The next world render will overwrite the last completed pre-HUD image.
+	mSceneReadyForSave = false;
 	if (mSceneTarget.texture == nullptr ||
 		mSceneTarget.width != mCurrentPresentTarget->width ||
 		mSceneTarget.height != mCurrentPresentTarget->height ||
@@ -10284,6 +10286,7 @@ void NRIRenderDevice::DestroyRenderResources()
 	ReleaseRetiredTextureResources(true);
 
 	DestroyTextureResource(mSaveTarget);
+	mSceneReadyForSave = false;
 	DestroyTextureResource(mSceneTarget);
 
 	if (mPipelineLayout != nullptr)
@@ -10794,6 +10797,11 @@ void NRIRenderDevice::EndFrameAndPresent()
 		queuedFrame.lastSubmittedFenceValue = submittedFenceValue;
 		queuedFrame.lastSubmittedFrameIndex = mFrameIndex;
 		queuedFrame.hasSubmittedWork = true;
+	}
+	if (mLastFrameBoundaryStats.sceneCopiedToPresent)
+	{
+		mSceneReadyForSave = mLastFrameBoundaryStats.pathTracedSceneRendered &&
+			submitResult == nri::Result::SUCCESS && presentResult == nri::Result::SUCCESS;
 	}
 	CaptureCompactPerfFrameBoundary(presentResult == nri::Result::SUCCESS);
 	RecordFrameSequence(
@@ -11754,6 +11762,7 @@ void NRIRenderDevice::ResetFrameTracking(bool presentedAcquiredImage)
 
 void NRIRenderDevice::ResetLevelTransitionShellState()
 {
+	mSceneReadyForSave = false;
 	ResetFrameTracking(false);
 	ClearPendingScreenshotReadbacks();
 	mUsingSaveTarget = false;

@@ -97,6 +97,7 @@ public:
 	void SetVSync(bool vsync) override;
 	void RequestSwapChainRefresh(const char* reason, bool forceRecreate);
 	void SetSaveBuffers(bool yes) override;
+	bool TryGetSavePic(int width, int height, TArray<uint8_t>& pixels) override;
 	bool PrepareSavePicScene(int width, int height) override;
 	void FinishSavePicScene() override;
 	void ImageTransitionScene(bool unknown) override;
@@ -374,6 +375,8 @@ private:
 	void DestroyViewSnapshotTexture();
 	bool EnsureSaveTarget(uint32_t width, uint32_t height);
 	NRICaptureColorInfo GetCaptureColorInfo(const NRITextureResource& source) const;
+	bool ReadCaptureRegion(NRITextureResource& source, const nri::TextureRegionDesc& region,
+		uint8_t* buffer, uint32_t width, uint32_t height);
 	bool SubmitAndWaitCurrentCommandBuffer(bool continueGpuTimingScopes = false);
 	bool CopyTextureToTexture(NRITextureResource& destination, NRITextureResource& source);
 	bool SnapshotTextureToCanvas(FCanvasTexture* tex, NRITextureResource& source);
@@ -438,6 +441,7 @@ private:
 	std::vector<QueuedFrame> mQueuedFrames;
 	std::vector<RetiredTextureResource> mRetiredTextureResources;
 	NRITextureResource mSceneTarget;
+	bool mSceneReadyForSave = false;
 	NRITextureResource mSaveTarget;
 	NRITextureResource* mActiveTarget = nullptr;
 	NRITextureResource* mCurrentPresentTarget = nullptr;

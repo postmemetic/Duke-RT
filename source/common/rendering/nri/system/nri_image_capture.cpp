@@ -276,49 +276,86 @@ void NRIRenderDevice::CopyScreenToBuffer(int width, int height, uint8_t* buffer)
 	if (source == nullptr || source->texture == nullptr || (uint32_t)width > source->width || (uint32_t)height > source->height)
 		return;
 
-	const NRICaptureColorInfo colorInfo = GetCaptureColorInfo(*source);
+	nri::TextureRegionDesc region = {};
+	region.width = (nri::Dim_t)width;
+	region.height = (nri::Dim_t)height;
+	ReadCaptureRegion(*source, region, buffer, width, height);
+}
+
+bool NRIRenderDevice::TryGetSavePic(int width, int height, TArray<uint8_t>& pixels)
+{
+	if (!mInitialized || !mSceneReadyForSave || mSceneTarget.texture == nullptr ||
+		mFrameBegun || mCommandBufferOpen || mLevelTransitionInProgress ||
+		width <= 0 || height <= 0 || (uint32_t)width > mSceneTarget.width || (uint32_t)height > mSceneTarget.height ||
+		(uint64_t)width * height * 3u > INT32_MAX)
+		return false;
+
+	// Keep the middle of the player's view at the save picture's aspect ratio.
+	// Only read the crop. The original scene stays on the GPU between saves.
+	const uint32_t w = mSceneTarget.width, h = mSceneTarget.height;
+	nri::TextureRegionDesc region = {};
+	region.width = (nri::Dim_t)std::min(w, h * width / height);
+	region.height = (nri::Dim_t)std::min(h, w * height / width);
+	region.x = (nri::Dim_t)((w - region.width) / 2u);
+	region.y = (nri::Dim_t)((h - region.height) / 2u);
+
+	pixels.Resize(width * height * 3);
+	SelectQueuedFrame(GetQueuedFrameIndex(mFrameIndex));
+	return ReadCaptureRegion(mSceneTarget, region, pixels.Data(), width, height);
+}
+
+bool NRIRenderDevice::ReadCaptureRegion(NRITextureResource& source, const nri::TextureRegionDesc& region,
+	uint8_t* buffer, uint32_t width, uint32_t height)
+{
+	const NRICaptureColorInfo colorInfo = GetCaptureColorInfo(source);
 	uint32_t rowPitch = 0, slicePitch = 0;
-	if (!GetCaptureLayout((uint32_t)width, (uint32_t)height, NRIGetCaptureBytesPerPixel(source->format),
+	if (!GetCaptureLayout(region.width, region.height, NRIGetCaptureBytesPerPixel(source.format),
 		mCore.GetDeviceDesc(*mDevice), rowPitch, slicePitch))
-		return;
+		return false;
 
-	const bool useStandaloneSavePicFrame = mStandaloneSavePicFrame && mFrameBegun && mCommandBuffer != nullptr && mCommandBufferOpen;
-	if (mFrameBegun)
-		mRenderState->EndFrame();
-	if (!useStandaloneSavePicFrame && !BeginCommandList("CopyScreenToBuffer", !mFrameBegun))
-		return;
-
-	TransitionTexture(*source, NRICopySourceState());
 	nri::BufferDesc readbackDesc = {};
 	readbackDesc.size = slicePitch;
 	nri::Buffer* readbackBuffer = nullptr;
 	if (mCore.CreateCommittedBuffer(*mDevice, nri::MemoryLocation::HOST_READBACK, 0.0f, readbackDesc, readbackBuffer) != nri::Result::SUCCESS)
-		return;
+		return false;
 
-	nri::TextureRegionDesc region = {};
-	region.width = (uint32_t)width;
-	region.height = (uint32_t)height;
-	region.depth = 1;
-	region.planes = nri::PlaneBits::COLOR;
+	const bool useStandaloneSavePicFrame = mStandaloneSavePicFrame && mFrameBegun && mCommandBuffer != nullptr && mCommandBufferOpen;
+	if (mFrameBegun)
+		mRenderState->EndFrame();
+	if (!useStandaloneSavePicFrame && !BeginCommandList("ReadCaptureRegion", !mFrameBegun))
+	{
+		mCore.DestroyBuffer(readbackBuffer);
+		return false;
+	}
+
+	// Submission on the graphics queue orders this read after the scene copy.
+	TransitionTexture(source, NRICopySourceState());
+	nri::TextureRegionDesc copy = region;
+	copy.depth = 1;
+	copy.planes = nri::PlaneBits::COLOR;
 	nri::TextureDataLayoutDesc layout = {};
 	layout.rowPitch = rowPitch;
 	layout.slicePitch = slicePitch;
-	mCore.CmdReadbackTextureToBuffer(*mCommandBuffer, *readbackBuffer, layout, *source->texture, region);
+	mCore.CmdReadbackTextureToBuffer(*mCommandBuffer, *readbackBuffer, layout, *source.texture, copy);
 	if (!SubmitAndWaitCurrentCommandBuffer())
 	{
 		mCore.DestroyBuffer(readbackBuffer);
-		return;
+		return false;
 	}
 
+	bool converted = false;
 	const void* pixels = mCore.MapBuffer(*readbackBuffer, 0, slicePitch);
 	if (pixels != nullptr)
 	{
-		if (!NRIConvertCaptureToSdr(pixels, slicePitch, (uint32_t)width, (uint32_t)height,
-			rowPitch, colorInfo, buffer, outputSize, (size_t)width * 3u))
+		const size_t size = (size_t)width * height * 3u;
+		converted = NRIConvertCaptureToSdr(pixels, slicePitch, region.width, region.height,
+			rowPitch, colorInfo, buffer, size, (size_t)width * 3u, width, height);
+		if (!converted)
 			Printf(TEXTCOLOR_RED "NRI save picture failed: invalid pixel format or color encoding.\n");
 		mCore.UnmapBuffer(*readbackBuffer);
 	}
 	else
 		Printf(TEXTCOLOR_RED "NRI save picture failed: could not map readback buffer.\n");
 	mCore.DestroyBuffer(readbackBuffer);
+	return converted;
 }

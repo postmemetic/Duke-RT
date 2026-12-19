@@ -270,6 +270,13 @@ int savewidth, saveheight;
 
 void WriteSavePic(FileWriter* file, int width, int height)
 {
+	TArray<uint8_t> pixels;
+	if (screen->TryGetSavePic(width, height, pixels))
+	{
+		DoWriteSavePic(file, pixels.Data(), width, height, false);
+		return;
+	}
+
 	writingsavepic = true;
 	savefile = file;
 	savewidth = width;

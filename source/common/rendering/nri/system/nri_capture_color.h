@@ -23,7 +23,9 @@ uint32_t NRIGetCaptureBytesPerPixel(nri::Format format);
 
 // Produces encoded SDR RGB8, including channel-order conversion. The source
 // encoding describes the pixels, independently of their texture format.
+// A smaller destination requests a box-filtered thumbnail.
 bool NRIConvertCaptureToSdr(const void* source, size_t sourceSize,
 	uint32_t width, uint32_t height, size_t sourcePitch,
 	const NRICaptureColorInfo& colorInfo,
-	uint8_t* destination, size_t destinationSize, size_t destinationPitch);
+	uint8_t* destination, size_t destinationSize, size_t destinationPitch,
+	uint32_t outputWidth = 0, uint32_t outputHeight = 0);

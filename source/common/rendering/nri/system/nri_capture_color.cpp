@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstring>
 #include <limits>
+#include <vector>
 
 namespace
 {
@@ -81,6 +82,83 @@ namespace
 		for (float& channel : color)
 			channel = LinearToSrgb(channel);
 	}
+
+	// FP16 is also used for SDR. Decode the possible channel values once so
+	// shrinking a scene doesn't require millions of exponent conversions.
+	const float* HalfValues()
+	{
+		static const auto table = [] {
+			std::vector<float> values(1u << 16);
+			for (uint32_t i = 0; i < values.size(); ++i)
+				values[i] = DecodeHalf(uint16_t(i));
+			return values;
+		}();
+		return table.data();
+	}
+
+	void DownsampleCapture(const uint8_t* source, uint32_t width, uint32_t height, size_t pitch,
+		const NRICaptureColorInfo& info, uint8_t* output, uint32_t outWidth, uint32_t outHeight,
+		size_t outPitch, const HdrConversion& conversion)
+	{
+		const bool hdr = info.encoding == NRICaptureEncoding::LinearScRGB;
+		const bool bgra = info.format == nri::Format::BGRA8_UNORM || info.format == nri::Format::BGRA8_SRGB;
+		const bool rgb10 = info.format == nri::Format::R10_G10_B10_A2_UNORM;
+		const float* half = info.format == nri::Format::RGBA16_SFLOAT ? HalfValues() : nullptr;
+		const float range = half ? 1.0f : rgb10 ? 1023.0f : 255.0f;
+
+		// Partition the whole crop into non-overlapping boxes, including
+		// the final row and column at non-integral scale factors.
+		uint32_t top = 0;
+		for (uint32_t y = 0; y < outHeight; ++y)
+		{
+			const uint32_t bottom = uint32_t(uint64_t(y + 1u) * height / outHeight);
+			uint32_t left = 0;
+			for (uint32_t x = 0; x < outWidth; ++x)
+			{
+				const uint32_t right = uint32_t(uint64_t(x + 1u) * width / outWidth);
+				float color[3] = {};
+				for (uint32_t sy = top; sy < bottom; ++sy)
+				{
+					const uint8_t* row = source + size_t(sy) * pitch;
+					for (uint32_t sx = left; sx < right; ++sx)
+					{
+						if (half)
+						{
+							uint16_t pixel[4];
+							std::memcpy(pixel, row + size_t(sx) * 8u, sizeof(pixel));
+							for (unsigned c = 0; c < 3; ++c)
+							{
+								const float value = half[pixel[c]];
+								color[c] += hdr ? value : std::clamp(value, 0.0f, 1.0f);
+							}
+						}
+						else if (rgb10)
+						{
+							uint32_t pixel;
+							std::memcpy(&pixel, row + size_t(sx) * 4u, sizeof(pixel));
+							for (unsigned c = 0; c < 3; ++c)
+								color[c] += float((pixel >> (10u * c)) & 1023u);
+						}
+						else
+						{
+							for (unsigned c = 0; c < 3; ++c)
+								color[c] += row[size_t(sx) * 4u + c];
+						}
+					}
+				}
+				for (float& channel : color)
+					channel /= range * float(right - left) * float(bottom - top);
+				if (hdr)
+					ConvertHdr(color, conversion);
+				if (bgra)
+					std::swap(color[0], color[2]);
+				for (unsigned c = 0; c < 3; ++c)
+					output[size_t(y) * outPitch + size_t(x) * 3u + c] = Quantize(color[c]);
+				left = right;
+			}
+			top = bottom;
+		}
+	}
 }
 
 uint32_t NRIGetCaptureBytesPerPixel(nri::Format format)
@@ -103,12 +181,19 @@ uint32_t NRIGetCaptureBytesPerPixel(nri::Format format)
 bool NRIConvertCaptureToSdr(const void* source, size_t sourceSize,
 	uint32_t width, uint32_t height, size_t sourcePitch,
 	const NRICaptureColorInfo& colorInfo,
-	uint8_t* destination, size_t destinationSize, size_t destinationPitch)
+	uint8_t* destination, size_t destinationSize, size_t destinationPitch,
+	uint32_t outputWidth, uint32_t outputHeight)
 {
+	if (outputWidth == 0 && outputHeight == 0)
+	{
+		outputWidth = width;
+		outputHeight = height;
+	}
 	const uint32_t sourceBytesPerPixel = NRIGetCaptureBytesPerPixel(colorInfo.format);
 	if (source == nullptr || destination == nullptr || sourceBytesPerPixel == 0u ||
+		outputWidth > width || outputHeight > height ||
 		!FitsImage(width, height, sourceBytesPerPixel, sourcePitch, sourceSize) ||
-		!FitsImage(width, height, 3u, destinationPitch, destinationSize))
+		!FitsImage(outputWidth, outputHeight, 3u, destinationPitch, destinationSize))
 		return false;
 	const bool hdr = colorInfo.encoding == NRICaptureEncoding::LinearScRGB;
 	if ((!hdr && colorInfo.encoding != NRICaptureEncoding::Sdr) ||
@@ -116,6 +201,13 @@ bool NRIConvertCaptureToSdr(const void* source, size_t sourceSize,
 		return false;
 
 	const HdrConversion conversion = MakeHdrConversion(colorInfo);
+	if (outputWidth != width || outputHeight != height)
+	{
+		DownsampleCapture(static_cast<const uint8_t*>(source), width, height, sourcePitch, colorInfo,
+			destination, outputWidth, outputHeight, destinationPitch, conversion);
+		return true;
+	}
+
 	for (uint32_t y = 0; y < height; ++y)
 	{
 		const uint8_t* row = static_cast<const uint8_t*>(source) + size_t(y) * sourcePitch;

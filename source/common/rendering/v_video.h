@@ -459,6 +459,8 @@ public:
 	virtual void UpdateShadowMap() {}
 	virtual void WaitForCommands(bool finish) {}
 	virtual void SetSaveBuffers(bool yes) {}
+	// Return top-down RGB from a completed world view, or request the normal save render.
+	virtual bool TryGetSavePic(int width, int height, TArray<uint8_t>& pixels) { return false; }
 	virtual bool PrepareSavePicScene(int width, int height) { return true; }
 	virtual void FinishSavePicScene() {}
 	virtual void ImageTransitionScene(bool unknown) {}
