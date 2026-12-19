@@ -1562,6 +1562,12 @@ DEFINE_ACTION_FUNCTION(_Raze, PlayerName)
 	ACTION_RETURN_STRING(unsigned(index) >= MAXPLAYERS ? "" : PlayerName(index));
 }
 
+DEFINE_ACTION_FUNCTION(_Raze, GetBuildVersion)
+{
+	PARAM_PROLOGUE;
+	ACTION_RETURN_STRING(GetGitDescription());
+}
+
 DEFINE_ACTION_FUNCTION_NATIVE(_Raze, GetBuildTime, I_GetBuildTime)
 {
 	ACTION_RETURN_INT(I_GetBuildTime());

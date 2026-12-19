@@ -51,20 +51,6 @@ function(query_repo_info)
 	ret_var(Hash)
 endfunction()
 
-# Although configure_file doesn't overwrite the file if the contents are the
-# same we can't easily observe that to change the status message.  This
-# function parses the existing file (if it exists) and puts the hash in
-# variable "OldHash"
-function(get_existing_hash File)
-	if(EXISTS "${File}")
-		file(STRINGS "${File}" OldHash LIMIT_COUNT 1)
-		if(OldHash)
-			string(SUBSTRING "${OldHash}" 3 -1 OldHash)
-			ret_var(OldHash)
-		endif()
-	endif()
-endfunction()
-
 function(main)
 	if(NOT CMAKE_ARGC EQUAL 4) # cmake -P UpdateRevision.cmake <OutputFile>
 		message("Usage: ${CMAKE_ARGV2} <path to gitinfo.h>")
@@ -82,14 +68,10 @@ function(main)
 		set(Timestamp "")
 	endif()
 
-	get_existing_hash("${OutputFile}")
-	if(Hash STREQUAL OldHash)
-		message("${OutputFile} is up to date at commit ${Tag}.")
-		return()
-	endif()
-
+	# Adding a release tag or changing GIT_DESCRIBE can change the version
+	# without moving HEAD. configure_file writes only when the contents change.
 	configure_file("${ScriptDir}/gitinfo.h.in" "${OutputFile}")
-	message("${OutputFile} updated to commit ${Tag}.")
+	message("${OutputFile} version: ${Tag}.")
 endfunction()
 
 main()
