@@ -44,11 +44,16 @@ float4 ResolveTranslucentEffects(uint2 pixelPos)
 	const float3 direction = normalize(gTraceConstants.CameraForward +
 		ndc.x * gTraceConstants.TanHalfFovX * gTraceConstants.CameraRight +
 		ndc.y * gTraceConstants.TanHalfFovY * gTraceConstants.CameraUp);
-	// ViewZ is axial depth stored in half precision. Allow half an ULP of
-	// rounding plus the wall attachment nudge, including distant receivers.
+	// ViewZ is half-precision axial depth. A store can round down by almost
+	// a full representable step, clipping alternating rows of floor artwork.
+	// Extend the query for flat sprites only. Other effects keep the original
+	// half-step allowance plus the wall attachment nudge.
 	const float viewZ = abs(gViewZInput.Load(int3(pixelPos, 0)).x);
-	const float depthAllowance = exp2(floor(log2(max(viewZ, 1.0))) - 11.0) + 0.02;
-	const float maxDistance = (viewZ + depthAllowance) / max(dot(direction, gTraceConstants.CameraForward), 1e-4);
+	const float depthStep = exp2(floor(log2(max(viewZ, 1.0))) - 10.0);
+	const float depthAllowance = 0.5 * depthStep + 0.02;
+	const float axialScale = max(dot(direction, gTraceConstants.CameraForward), 1e-4);
+	const float effectDistance = (viewZ + depthAllowance) / axialScale;
+	const float maxDistance = (viewZ + max(depthStep, depthAllowance)) / axialScale;
 	// BuildGeometry assigns a separate material row to each captured surface.
 	// Remember occurrences rather than advancing ray depth: separate impact
 	// rings can occupy exactly the same plane, while their two triangles must
@@ -118,6 +123,8 @@ float4 ResolveTranslucentEffects(uint2 pixelPos)
 			if (alreadyBlended) continue;
 			const float distance = query.CandidateTriangleRayT();
 			if (distance > nearestDistance) continue;
+			const uint flatSprite = MATERIAL_FLAG_FLAT | MATERIAL_FLAG_SPRITE;
+			if (distance > effectDistance && (material.flags & flatSprite) != flatSprite) continue;
 			// Select in software so committing a hit cannot prune equal-depth
 			// candidates before the stable surface-key tie-break sees them.
 			if (nearestColor.a > 0.0 && distance == nearestDistance &&
