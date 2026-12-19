@@ -930,14 +930,14 @@
     },
     "132": {
       "expectedRgb": "#340804",
-      "emission": true,
+      "emission": false,
       "fullbright": false,
       "shadowCast": true,
       "shadowReceive": true
     },
     "133": {
       "expectedRgb": "#450C04",
-      "emission": true,
+      "emission": false,
       "fullbright": false,
       "shadowCast": true,
       "shadowReceive": true

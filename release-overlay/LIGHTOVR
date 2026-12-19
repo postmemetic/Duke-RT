@@ -12948,7 +12948,7 @@ LIGHTOVR
         directional "EditorDirectional"
         {
             color 0.77 0.85 1.0
-            intensity 0.37
+            intensity 0.87
             direction 0.3 0.85 -0.4
             angularsize 0.03
             shadow on
@@ -12984,7 +12984,7 @@ LIGHTOVR
         directional "EditorDirectional"
         {
             color 0.66 0.77 1.0
-            intensity 0.48
+            intensity 1.1
             direction 0.3 0.85 -0.4
             angularsize 0.03
             shadow on
@@ -13007,8 +13007,8 @@ LIGHTOVR
     {
         directional "EditorDirectional"
         {
-            color 0.67 0.78 1.0
-            intensity 0.67
+            color 0.86 0.875 1.0
+            intensity 0.6
             direction 0.3 0.85 -0.4
             angularsize 0.03
             shadow on

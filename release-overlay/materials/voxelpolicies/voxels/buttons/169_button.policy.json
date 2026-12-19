@@ -706,7 +706,7 @@
     },
     "100": {
       "expectedRgb": "#202010",
-      "emission": true,
+      "emission": false,
       "fullbright": false,
       "shadowCast": true,
       "shadowReceive": true
