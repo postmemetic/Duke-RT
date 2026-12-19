@@ -1341,10 +1341,11 @@ namespace
 	{
 		if (!sprite || sprite->statnum == 99 || !(alpha > 0.0f && alpha < 0.999f))
 			return false;
-		// Facing sprites can be translucent at any shade. Some effects also
-		// use wall alignment to keep their orientation as the camera moves.
-		const bool facing = (sprite->cstat & CSTAT_SPRITE_ALIGNMENT_MASK) == CSTAT_SPRITE_ALIGNMENT_FACING;
-		const bool effect = facing || shade <= -127 || (sprite->ownerActor && sprite->ownerActor->IsStandaloneTranslucentEffect());
+		// Wall artwork normally blends into its backing via the decal path.
+		// Facing and floor sprites have no such receiver.
+		const auto alignment = sprite->cstat & CSTAT_SPRITE_ALIGNMENT_MASK;
+		const bool effect = alignment == CSTAT_SPRITE_ALIGNMENT_FACING || alignment == CSTAT_SPRITE_ALIGNMENT_FLOOR ||
+			shade <= -127 || (sprite->ownerActor && sprite->ownerActor->IsStandaloneTranslucentEffect());
 		return effect && style.BlendOp == STYLEOP_Add &&
 			style.SrcAlpha == STYLEALPHA_Src && style.DestAlpha == STYLEALPHA_InvSrc && style.Flags == 0;
 	}
@@ -1437,14 +1438,6 @@ namespace
 			IsEffectivelyOpaque(flat.RenderStyle, flat.alpha) &&
 			flat.Sprite == nullptr &&
 			true;
-	}
-
-	bool IsOpaqueSpriteFlat(const HWFlat& flat)
-	{
-		return flat.texture != nullptr &&
-			flat.vertcount >= 3 &&
-			IsEffectivelyOpaque(flat.RenderStyle, flat.alpha) &&
-			flat.Sprite != nullptr;
 	}
 
 	bool IsSkyFlat(const HWFlat& flat)
@@ -1677,18 +1670,24 @@ namespace
 	{
 		for (auto* flat : list.flats)
 		{
-			if (flat == nullptr)
+			if (flat == nullptr || flat->Sprite == nullptr || flat->texture == nullptr)
 			{
 				continue;
 			}
+
+			const bool translucent = IsTranslucentEffect(flat->Sprite, flat->RenderStyle, flat->alpha, flat->shade);
+			if (!translucent && !IsEffectivelyOpaque(flat->RenderStyle, flat->alpha))
+				continue;
 
 			flat->MakeVertices(&di);
-			if (!IsOpaqueSpriteFlat(*flat))
+			if (flat->vertcount < 3)
 			{
 				continue;
 			}
 
-			MaterialRef material = MakeMaterialRef(flat->texture, flat->palette, flat->shade, flat->alpha, MaterialFlag_Flat | MaterialFlag_Sprite | MaterialFlag_AlphaClip);
+			uint32_t flags = MaterialFlag_Flat | MaterialFlag_Sprite | MaterialFlag_AlphaClip;
+			if (translucent) flags |= MaterialFlag_TranslucentEffect;
+			MaterialRef material = MakeMaterialRef(flat->texture, flat->palette, flat->shade, flat->alpha, flags);
 			const FFlatVertex* vertices = screen->mVertexData->GetBuffer(flat->vertindex);
 			SurfaceRef surface = BuildSurfaceFromVertices(vertices, (uint32_t)flat->vertcount, material, MakeFlatProvenance(*flat, drawListType, material.flags));
 
@@ -7215,6 +7214,7 @@ bool CaptureDynamicScene(HWDrawInfo& di, SceneView& outView, DynamicVoxelCapture
 		ScopedDynamicCaptureTimer timer(gDynamicCapturePerfStats.flatsMs);
 		CaptureSpriteFlats(di, di.drawlists[GLDL_MASKEDFLATS], GLDL_MASKEDFLATS, outView.opaqueFlats);
 		CaptureSpriteFlats(di, di.drawlists[GLDL_MASKEDSLOPEFLATS], GLDL_MASKEDSLOPEFLATS, outView.opaqueFlats);
+		CaptureSpriteFlats(di, di.drawlists[GLDL_TRANSLUCENT], GLDL_TRANSLUCENT, outView.opaqueFlats);
 	}
 	{
 		ScopedDynamicCaptureTimer timer(gDynamicCapturePerfStats.facingSpritesMs);
@@ -8524,6 +8524,7 @@ bool CaptureScene(HWDrawInfo& di, SceneView& outView)
 	CaptureFlats(di, di.drawlists[GLDL_MASKEDSLOPEFLATS], GLDL_MASKEDSLOPEFLATS, outView.opaqueFlats, outView.stats, outView);
 	CaptureSpriteFlats(di, di.drawlists[GLDL_MASKEDFLATS], GLDL_MASKEDFLATS, outView.opaqueFlats);
 	CaptureSpriteFlats(di, di.drawlists[GLDL_MASKEDSLOPEFLATS], GLDL_MASKEDSLOPEFLATS, outView.opaqueFlats);
+	CaptureSpriteFlats(di, di.drawlists[GLDL_TRANSLUCENT], GLDL_TRANSLUCENT, outView.opaqueFlats);
 
 	CaptureFacingSprites(di, di.drawlists[GLDL_TRANSLUCENT], GLDL_TRANSLUCENT, outView.opaqueSprites);
 	CaptureModelSprites(di, outView.opaqueSprites, outView.stats, DynamicVoxelCaptureMode::Authoritative);
