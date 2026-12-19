@@ -188,6 +188,20 @@ LIGHTOVR
         type ""
     }
 
+    actorrule "ExpanderHit"
+    {
+        actorclass "DukeGrowSpark"
+        shadowreceive off
+        shadowcast off
+        fullbright on
+        activation immediate
+        type "point"
+        color 1.0 0.08 0.02
+        intensity 4.0
+        radius 128.0
+        nudgefromsurface 8.0
+    }
+
     actorrule "ShrinkerHit"
     {
         actorclass "DukeShrinkerExplosion"
@@ -210,10 +224,9 @@ LIGHTOVR
         fullbright on
         type "point"
         color 0.4 0.8 0.2
-        intensity 8.0
+        intensity 5.4
         radius 256.0
         offset 0.0 8.0 0.0
-        flicker 16
     }
 
     actorrule "UnendingTrashFire"
