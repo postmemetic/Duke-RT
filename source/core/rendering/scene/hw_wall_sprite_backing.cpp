@@ -16,6 +16,10 @@ constexpr double kParallelCosine = 0.999961923; // Half a degree, including map 
 constexpr double kSkewCosine = 0.9659258262890683; // Fifteen degrees for near-wall markings.
 constexpr double kAttachmentDistance = 2.0;
 constexpr double kSkewEndpointDistance = 3.0;
+// Recessed breakable walls can have a blocking mark placed in front of
+// the closed sector (up to 4.25 units from the face in the E5L4 pyramid).
+constexpr double kRecessedDistance = 5.0;
+enum class AttachmentPass { Parallel, Skew, Recessed };
 
 double Dot(const DVector2& a, const DVector2& b)
 {
@@ -44,11 +48,15 @@ bool SharesPlane(const walltype& candidate, const walltype& anchor, const DVecto
 }
 
 void FindInitialReceivers(const tspritetype& sprite, const DVector2& a, const DVector2& span,
-	bool allowSkew, std::vector<walltype*>& receivers)
+	AttachmentPass pass, std::vector<walltype*>& receivers)
 {
+	const bool allowSkew = pass != AttachmentPass::Parallel;
+	const bool recessed = pass == AttachmentPass::Recessed;
+	const double maxDistance = recessed ? kRecessedDistance : kAttachmentDistance;
+	const double maxEndpointDistance = recessed ? kRecessedDistance : kSkewEndpointDistance;
 	const auto facing = sprite.Angles.Yaw.ToVector();
 	const double minAlignment = allowSkew ? kSkewCosine : kParallelCosine;
-	double bestDistance = kAttachmentDistance;
+	double bestDistance = maxDistance;
 	for (auto& candidate : sprite.sectp->walls)
 	{
 		const auto delta = candidate.delta();
@@ -58,10 +66,22 @@ void FindInitialReceivers(const tspritetype& sprite, const DVector2& a, const DV
 		const double alignment = Dot(normal, facing);
 		if (!std::isfinite(alignment) || std::abs(alignment) < minAlignment ||
 			((sprite.cstat & CSTAT_SPRITE_ONE_SIDE) && alignment <= 0.0)) continue;
-		const double distance = std::abs(Dot(sprite.pos.XY() - candidate.pos, normal));
-		if (!std::isfinite(distance) || distance > kAttachmentDistance ||
+		const double offset = Dot(sprite.pos.XY() - candidate.pos, normal);
+		const double distance = std::abs(offset);
+		if (!std::isfinite(distance) || distance > maxDistance ||
 			(!allowSkew && distance > bestDistance + kPlaneTolerance) ||
 			!OverlapsSpan(candidate, a, span)) continue;
+		if (recessed)
+		{
+			// Do not reach through a wall or project across an open passage.
+			auto* back = candidate.nextSector();
+			if (offset < 0 || !back || candidate.portalflags != 0 ||
+				(candidate.cstat & (CSTAT_WALL_MASKED | CSTAT_WALL_1WAY))) continue;
+			double ceiling, floor;
+			const auto point = sprite.pos.XY() - normal * offset;
+			calcSlope(back, point.X, point.Y, &ceiling, &floor);
+			if (!std::isfinite(ceiling) || !std::isfinite(floor) || ceiling < floor) continue;
+		}
 		if (allowSkew)
 		{
 			// A nearby center alone can attach a large tilted sprite that extends
@@ -69,7 +89,7 @@ void FindInitialReceivers(const tspritetype& sprite, const DVector2& a, const DV
 			const double startDistance = std::abs(Dot(a - candidate.pos, normal));
 			const double endDistance = std::abs(Dot(a + span - candidate.pos, normal));
 			if (!std::isfinite(startDistance) || !std::isfinite(endDistance) ||
-				startDistance > kSkewEndpointDistance || endDistance > kSkewEndpointDistance) continue;
+				startDistance > maxEndpointDistance || endDistance > maxEndpointDistance) continue;
 		}
 		if (allowSkew)
 			bestDistance = std::min(bestDistance, distance);
@@ -225,10 +245,12 @@ void FindWallDecalReceivers(const tspritetype& sprite, const HWWall& quad,
 		quad.ztop[0] <= quad.zbottom[0]) return;
 	// Preserve the authored attachment envelope, including cracks moved away
 	// from the wall by gameplay initialization. Pick the initial plane locally.
-	FindInitialReceivers(sprite, a, span, false, receivers);
+	FindInitialReceivers(sprite, a, span, AttachmentPass::Parallel, receivers);
 	// Some authored cracks are slightly tilted relative to their backing wall.
 	// Relax only initial attachment; continuation must still share one plane.
-	if (receivers.empty()) FindInitialReceivers(sprite, a, span, true, receivers);
+	if (receivers.empty()) FindInitialReceivers(sprite, a, span, AttachmentPass::Skew, receivers);
+	if (receivers.empty() && (sprite.cstat & CSTAT_SPRITE_ONE_SIDE) && (sprite.cstat & CSTAT_SPRITE_BLOCK))
+		FindInitialReceivers(sprite, a, span, AttachmentPass::Recessed, receivers);
 
 	CollectConnectedWallSegments(receivers, a, span, quad);
 }
