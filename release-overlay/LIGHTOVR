@@ -12798,4 +12798,232 @@ LIGHTOVR
             shadow on
         }
     }
+
+    map "E4L1"
+    {
+        directional "EditorDirectional"
+        {
+            color 0.83 0.7 1.0
+            intensity 0.22
+            direction 0.3 0.85 -0.4
+            angularsize 0.03
+            shadow on
+        }
+    }
+
+    map "E4L2"
+    {
+        directional "EditorDirectional"
+        {
+            color 0.69 0.81 1.0
+            intensity 0.51
+            direction 0.3 0.85 -0.4
+            angularsize 0.03
+            shadow on
+        }
+    }
+
+    map "E4L3"
+    {
+        directional "EditorDirectional"
+        {
+            color 0.66 0.78 1.0
+            intensity 0.3
+            direction 0.3 0.85 -0.4
+            angularsize 0.03
+            shadow on
+        }
+    }
+
+    map "E4L4"
+    {
+        directional "EditorDirectional"
+        {
+            color 0.76 0.8 1.0
+            intensity 0.62
+            direction 0.3 0.85 -0.4
+            angularsize 0.03
+            shadow on
+        }
+    }
+
+    map "E4L5"
+    {
+        directional "EditorDirectional"
+        {
+            color 0.67 0.8 1.0
+            intensity 0.56
+            direction 0.3 0.85 -0.4
+            angularsize 0.03
+            shadow on
+        }
+    }
+
+    map "E4L6"
+    {
+        directional "EditorDirectional"
+        {
+            color 0.72 0.82 1.0
+            intensity 0.55
+            direction 0.3 0.85 -0.4
+            angularsize 0.03
+            shadow on
+        }
+    }
+
+    map "E4L7"
+    {
+        directional "EditorDirectional"
+        {
+            color 0.65 0.77 1.0
+            intensity 0.35
+            direction 0.3 0.85 -0.4
+            angularsize 0.03
+            shadow on
+        }
+    }
+
+    map "E4L8"
+    {
+        directional "EditorDirectional"
+        {
+            color 1.0 0.63 0.51
+            intensity 0.46
+            direction 0.3 0.85 -0.4
+            angularsize 0.03
+            shadow on
+        }
+    }
+
+    map "E4L9"
+    {
+        directional "EditorDirectional"
+        {
+            color 0.71 0.82 1.0
+            intensity 0.41
+            direction 0.3 0.85 -0.4
+            angularsize 0.03
+            shadow on
+        }
+    }
+
+    map "E4L10"
+    {
+        directional "EditorDirectional"
+        {
+            color 0.68 0.76 1.0
+            intensity 0.62
+            direction 0.3 0.85 -0.4
+            angularsize 0.03
+            shadow on
+        }
+    }
+
+    map "E4L11"
+    {
+        directional "EditorDirectional"
+        {
+            color 1.0 0.7 0.57
+            intensity 0.31
+            direction 0.3 0.85 -0.4
+            angularsize 0.03
+            shadow on
+        }
+    }
+
+    map "E5L1"
+    {
+        directional "EditorDirectional"
+        {
+            color 0.92 0.96 1.0
+            intensity 0.89
+            direction 0.3 0.85 -0.4
+            angularsize 0.03
+            shadow on
+        }
+    }
+
+    map "E5L2"
+    {
+        directional "EditorDirectional"
+        {
+            color 0.77 0.85 1.0
+            intensity 0.37
+            direction 0.3 0.85 -0.4
+            angularsize 0.03
+            shadow on
+        }
+    }
+
+    map "E5L3"
+    {
+        directional "EditorDirectional"
+        {
+            color 0.84 0.92 1.0
+            intensity 0.63
+            direction 0.3 0.85 -0.4
+            angularsize 0.03
+            shadow on
+        }
+    }
+
+    map "E5L4"
+    {
+        directional "EditorDirectional"
+        {
+            color 1.0 0.8 0.62
+            intensity 1.1
+            direction 0.3 0.85 -0.4
+            angularsize 0.03
+            shadow on
+        }
+    }
+
+    map "E5L5"
+    {
+        directional "EditorDirectional"
+        {
+            color 0.66 0.77 1.0
+            intensity 0.48
+            direction 0.3 0.85 -0.4
+            angularsize 0.03
+            shadow on
+        }
+    }
+
+    map "E5L6"
+    {
+        directional "EditorDirectional"
+        {
+            color 1.0 0.84 0.68
+            intensity 0.72
+            direction 0.3 0.85 -0.4
+            angularsize 0.03
+            shadow on
+        }
+    }
+
+    map "E5L7"
+    {
+        directional "EditorDirectional"
+        {
+            color 0.67 0.78 1.0
+            intensity 0.67
+            direction 0.3 0.85 -0.4
+            angularsize 0.03
+            shadow on
+        }
+    }
+
+    map "E5L8"
+    {
+        directional "EditorDirectional"
+        {
+            color 1.0 0.65 0.46
+            intensity 0.78
+            direction 0.3 0.85 -0.4
+            angularsize 0.03
+            shadow on
+        }
+    }
 }
