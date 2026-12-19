@@ -316,6 +316,12 @@ add_custom_target( revision_check ALL
 	BYPRODUCTS "${CMAKE_CURRENT_SOURCE_DIR}/gitinfo.h"
 	WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
 )
+# MSVC can report this include relative to the build tree. Give Ninja the
+# same absolute path as the byproduct so a new tag takes effect in one build.
+set_property(SOURCE common/utility/gitinfo.cpp APPEND PROPERTY OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/gitinfo.h")
+if (WIN32)
+	set_property(SOURCE platform/win32/gameres.rc APPEND PROPERTY OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/gitinfo.h")
+endif()
 
 # required libraries
 
