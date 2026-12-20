@@ -12812,7 +12812,7 @@ LIGHTOVR
         surfacelight "LockPanel"
         {
             anchor surface
-            position -1304 -880 -2663.72
+            position -1304 -880 -2624
             normal 0 -1 0
             size 36 18
             rotation 90
@@ -12846,10 +12846,10 @@ LIGHTOVR
         surfacelight "DuctGrate"
         {
             anchor surface
-            position 2168 128 -1711.2
+            position 2168 128 -1724
             normal 0 -1 0
             size 8 14
-            rotation 0
+            rotation 90
             offset 0.5
             sector 162
             fixture texture "#00707"
@@ -12880,7 +12880,7 @@ LIGHTOVR
         surfacelight "GroceryAisle"
         {
             anchor surface
-            position -1006.96 180 -1650.5
+            position -992 180 -1664
             normal 0 -1 0
             size 44 12
             rotation 0
@@ -12902,7 +12902,7 @@ LIGHTOVR
         surfacelight "EndOfShelving"
         {
             anchor surface
-            position -1141.17 180 -1792.02
+            position -1120 180 -1792
             normal 0 -1 0
             size 44 12
             rotation 0
@@ -12948,10 +12948,10 @@ LIGHTOVR
         surfacelight "LowerAccess"
         {
             anchor surface
-            position 1032.29 -428 2850.28
+            position 1024 -428 2864
             normal 0 -1 0
             size 10 20
-            rotation 20.56
+            rotation 0
             offset 0.5
             sector 330
             fixture texture "#00707"
@@ -12982,7 +12982,7 @@ LIGHTOVR
         surfacelight "SortingCorner"
         {
             anchor surface
-            position 2923.11 160 -1951.19
+            position 2944 160 -1960
             normal 0 -1 0
             size 32 10
             rotation 90
@@ -13004,10 +13004,10 @@ LIGHTOVR
         surfacelight "Barricade"
         {
             anchor surface
-            position 2628.03 64 -1078.84
+            position 2640 64 -1048
             normal 0 -1 0
             size 32 10
-            rotation 45
+            rotation 0
             offset 0.5
             sector 331
             fixture texture "#00708"
@@ -13038,7 +13038,7 @@ LIGHTOVR
         surfacelight "CanalDrain"
         {
             anchor surface
-            position 2674.51 -8 -1617.87
+            position 2648 -8 -1600
             normal 0 1 0
             size 10 24
             rotation 90
@@ -13060,7 +13060,7 @@ LIGHTOVR
         surfacelight "GateDrain"
         {
             anchor surface
-            position 3730.36 84 433.61
+            position 3704 84 408
             normal 0 1 0
             size 16 30
             rotation 0
@@ -13082,7 +13082,7 @@ LIGHTOVR
         surfacelight "ChannelLamp"
         {
             anchor surface
-            position 2499.59 388 717.82
+            position 2544 388 680
             normal 0 -1 0
             size 32 10
             rotation 90
@@ -13128,10 +13128,10 @@ LIGHTOVR
         surfacelight "HoldBulkhead"
         {
             anchor surface
-            position 3605 160 -2136.14
+            position 3632 160 -2144
             normal 0 -1 0
             size 32 10
-            rotation 53.75
+            rotation 90
             offset 0.5
             sector 301
             fixture texture "#00708"
@@ -13150,7 +13150,7 @@ LIGHTOVR
         surfacelight "LowerHatch"
         {
             anchor surface
-            position 986.57 640 -1820.5
+            position 980 640 -1824
             normal 0 -1 0
             size 10 20
             rotation 0
@@ -13184,10 +13184,10 @@ LIGHTOVR
         surfacelight "EquipmentAlcove"
         {
             anchor surface
-            position 35.93 128 -483.72
+            position 32 128 -448
             normal 0 -1 0
             size 12 24
-            rotation 135
+            rotation 0
             offset 0.5
             sector 548
             fixture texture "#00701"
@@ -13218,7 +13218,7 @@ LIGHTOVR
         surfacelight "ServiceStrip"
         {
             anchor surface
-            position -1110.54 48 -631.98
+            position -1120 48 -640
             normal 0 -1 0
             size 44 12
             rotation 90
@@ -13240,7 +13240,7 @@ LIGHTOVR
         surfacelight "FreightCrates"
         {
             anchor surface
-            position 773.9 48 -546.46
+            position 736 48 -520
             normal 0 -1 0
             size 12 24
             rotation 0
@@ -13274,7 +13274,7 @@ LIGHTOVR
         surfacelight "DoorLintel"
         {
             anchor surface
-            position -1395.93 48 699.52
+            position -1396 48 704
             normal 0 -1 0
             size 36 18
             rotation 0
@@ -13296,7 +13296,7 @@ LIGHTOVR
         surfacelight "HallReturn"
         {
             anchor surface
-            position -1721.29 96 977.03
+            position -1728 96 960
             normal 0 -1 0
             size 44 12
             rotation 0
@@ -13330,7 +13330,7 @@ LIGHTOVR
         surfacelight "DoorRecess"
         {
             anchor surface
-            position 1072.92 -244 -250.23
+            position 1072 -244 -256
             normal 0 -1 0
             size 32 10
             rotation 0
@@ -13352,10 +13352,10 @@ LIGHTOVR
         surfacelight "Checkout"
         {
             anchor surface
-            position -156.71 776 412.3
+            position -152 776 400
             normal 0 -1 0
             size 44 12
-            rotation 104.04
+            rotation 0
             offset 0.5
             sector 540
             fixture texture "#00703"
@@ -13374,7 +13374,7 @@ LIGHTOVR
         surfacelight "CustomerService"
         {
             anchor surface
-            position -274.37 776 505.4
+            position -256 776 504
             normal 0 -1 0
             size 44 12
             rotation 0
@@ -13396,7 +13396,7 @@ LIGHTOVR
         surfacelight "ApartmentCorridor"
         {
             anchor surface
-            position -349.68 992 1358.06
+            position -328 992 1376
             normal 0 -1 0
             size 36 18
             rotation 90
@@ -13430,10 +13430,10 @@ LIGHTOVR
         surfacelight "GalleryPassage"
         {
             anchor surface
-            position -2679.29 -80 1738.26
+            position -2672 -80 1728
             normal 0 -1 0
             size 12 26
-            rotation 46.4
+            rotation 136.397
             offset 0.5
             sector 1832
             fixture texture "#00707"
@@ -13464,7 +13464,7 @@ LIGHTOVR
         surfacelight "FountainCanopy"
         {
             anchor surface
-            position 6116.3 -224 -4666.31
+            position 6136 -224 -4656
             normal 0 -1 0
             size 18 34
             rotation 90
@@ -13486,7 +13486,7 @@ LIGHTOVR
         surfacelight "CanalWalk"
         {
             anchor surface
-            position 5947.4 -256 -4585.41
+            position 5958 -256 -4576
             normal 0 -1 0
             size 12 26
             rotation 90
@@ -13508,7 +13508,7 @@ LIGHTOVR
         surfacelight "PillarCourt"
         {
             anchor surface
-            position 4555 32 -4161.89
+            position 4552 32 -4160
             normal 0 -1 0
             size 18 34
             rotation 90
@@ -13530,10 +13530,10 @@ LIGHTOVR
         surfacelight "PillarHall"
         {
             anchor surface
-            position 4321.09 -64 -4042.33
+            position 4300 -64 -4024
             normal 0 -1 0
             size 18 34
-            rotation 0
+            rotation 90
             offset 0.5
             sector 145
             fixture texture "#00707"
@@ -13642,7 +13642,7 @@ LIGHTOVR
         surfacelight "BrickVault"
         {
             anchor surface
-            position 256 168 -6322.56
+            position 256 168 -6304
             normal 0 -1 0
             size 12 26
             rotation 0
@@ -13664,7 +13664,7 @@ LIGHTOVR
         surfacelight "BrickArch"
         {
             anchor surface
-            position 128 168 -7245.44
+            position 128 168 -7264
             normal 0 -1 0
             size 12 26
             rotation 0
@@ -13698,7 +13698,7 @@ LIGHTOVR
         surfacelight "FreightPassage"
         {
             anchor surface
-            position -1094.74 -252 -1519.56
+            position -1120 -252 -1568
             normal 0 -1 0
             size 44 12
             rotation 90
@@ -13720,10 +13720,10 @@ LIGHTOVR
         surfacelight "StorageBay"
         {
             anchor surface
-            position -1128.6 -252 -1676.74
+            position -1120 -252 -1696
             normal 0 -1 0
             size 44 12
-            rotation 0
+            rotation 90
             offset 0.5
             sector 235
             fixture texture "#00703"
@@ -13754,7 +13754,7 @@ LIGHTOVR
         surfacelight "RubbleArch"
         {
             anchor surface
-            position 2583.22 -462 -86.51
+            position 2560 -462 -160
             normal 0 -1 0
             size 18 34
             rotation 45
@@ -13776,10 +13776,10 @@ LIGHTOVR
         surfacelight "BrokenColumn"
         {
             anchor surface
-            position 3046.37 -542 151.11
+            position 3040 -542 160
             normal 0 -1 0
             size 18 34
-            rotation 0
+            rotation 90
             offset 0.5
             sector 377
             fixture texture "#00707"
@@ -13798,10 +13798,10 @@ LIGHTOVR
         surfacelight "SouthPassage"
         {
             anchor surface
-            position 2765.11 -462 114.68
+            position 2816 -462 96
             normal 0 -1 0
             size 12 26
-            rotation 0
+            rotation 45
             offset 0.5
             sector 750
             fixture texture "#00707"
@@ -13820,10 +13820,10 @@ LIGHTOVR
         surfacelight "WellPassage"
         {
             anchor surface
-            position 2661.88 -462 1395.91
+            position 2640 -462 1360
             normal 0 -1 0
             size 12 26
-            rotation 128.66
+            rotation 135
             offset 0.5
             sector 698
             fixture texture "#00707"
@@ -13842,7 +13842,7 @@ LIGHTOVR
         surfacelight "VineLintel"
         {
             anchor surface
-            position 2641.11 -494 821.89
+            position 2636 -494 832
             normal 0 -1 0
             size 12 26
             rotation 90
@@ -13864,10 +13864,10 @@ LIGHTOVR
         surfacelight "GallerySouth"
         {
             anchor surface
-            position 2858.17 -462 527.77
+            position 2848 -462 528
             normal 0 -1 0
             size 18 34
-            rotation 150
+            rotation 90
             offset 0.5
             sector 751
             fixture texture "#00707"
@@ -13886,7 +13886,7 @@ LIGHTOVR
         surfacelight "FountainWalk"
         {
             anchor surface
-            position 3472.64 -400 672.22
+            position 3472 -400 664
             normal 0 -1 0
             size 18 34
             rotation 90
@@ -13908,7 +13908,7 @@ LIGHTOVR
         surfacelight "EastDrain"
         {
             anchor surface
-            position 904.59 -734 161.89
+            position 896 -734 176
             normal 0 1 0
             size 10 24
             rotation 90
@@ -13930,10 +13930,10 @@ LIGHTOVR
         surfacelight "ShaftGrate"
         {
             anchor surface
-            position 1660.84 -734 774.43
+            position 1640 -734 820
             normal 0 1 0
             size 16 30
-            rotation 90
+            rotation 0
             offset 0.5
             sector 802
             fixture texture "#00707"
@@ -13952,7 +13952,7 @@ LIGHTOVR
         surfacelight "TunnelDrain"
         {
             anchor surface
-            position 1632.7 -730 245.49
+            position 1640 -730 224
             normal 0 1 0
             size 10 24
             rotation 0
@@ -13996,7 +13996,7 @@ LIGHTOVR
         surfacelight "GrateAtBend"
         {
             anchor surface
-            position 1415.02 -694 1202.9
+            position 1416 -694 1200
             normal 0 1 0
             size 10 24
             rotation 90
@@ -14018,7 +14018,7 @@ LIGHTOVR
         surfacelight "FloodedArch"
         {
             anchor surface
-            position 1157.37 -684 -327.55
+            position 1152 -684 -344
             normal 0 1 0
             size 16 30
             rotation 0
@@ -14062,7 +14062,7 @@ LIGHTOVR
         surfacelight "ColumnWalk"
         {
             anchor surface
-            position 2637.02 -396 -356.18
+            position 2648 -396 -364
             normal 0 -1 0
             size 18 34
             rotation 0
@@ -14084,7 +14084,7 @@ LIGHTOVR
         surfacelight "WesternArch"
         {
             anchor surface
-            position 3040.7 -396 693.23
+            position 3064 -396 672
             normal 0 -1 0
             size 18 34
             rotation 90
@@ -14106,10 +14106,10 @@ LIGHTOVR
         surfacelight "PoolGrille"
         {
             anchor surface
-            position 3390.99 -400 392.09
+            position 3392 -400 416
             normal 0 -1 0
             size 18 34
-            rotation 56.31
+            rotation 90
             offset 0.5
             sector 804
             fixture texture "#00707"
@@ -14128,7 +14128,7 @@ LIGHTOVR
         surfacelight "PipeMouth"
         {
             anchor surface
-            position 1140.73 -730 199.94
+            position 1144 -730 176
             normal 0 1 0
             size 10 24
             rotation 90
@@ -14150,7 +14150,7 @@ LIGHTOVR
         surfacelight "InspectionPort"
         {
             anchor surface
-            position 1605.26 -734 907.52
+            position 1640 -734 896
             normal 0 1 0
             size 10 24
             rotation 0
