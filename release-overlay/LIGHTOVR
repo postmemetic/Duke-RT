@@ -12809,6 +12809,28 @@ LIGHTOVR
             angularsize 0.03
             shadow on
         }
+        surfacelight "LockPanel"
+        {
+            anchor surface
+            position -1304 -880 -2663.72
+            normal 0 -1 0
+            size 36 18
+            rotation 90
+            offset 0.5
+            sector 315
+            fixture texture "#00124"
+            fixturematerialresponse on
+            type "point"
+            color 1 0.93 0.82
+            intensity 0.34
+            radius 262
+            sectorresponse on
+            signal sector 315
+            responseinputmin 0.08
+            responseinputmax 0.94
+            responsemin 0.0
+            responsemax 1.0
+        }
     }
 
     map "E4L2"
@@ -12821,6 +12843,28 @@ LIGHTOVR
             angularsize 0.03
             shadow on
         }
+        surfacelight "DuctGrate"
+        {
+            anchor surface
+            position 2168 128 -1711.2
+            normal 0 -1 0
+            size 8 14
+            rotation 0
+            offset 0.5
+            sector 162
+            fixture texture "#00707"
+            fixturematerialresponse on
+            type "point"
+            color 1 0.87 0.72
+            intensity 0.2
+            radius 208
+            sectorresponse on
+            signal sector 162
+            responseinputmin 0.08
+            responseinputmax 0.94
+            responsemin 0.0
+            responsemax 1.0
+        }
     }
 
     map "E4L3"
@@ -12832,6 +12876,50 @@ LIGHTOVR
             direction 0.3 0.85 -0.4
             angularsize 0.03
             shadow on
+        }
+        surfacelight "GroceryAisle"
+        {
+            anchor surface
+            position -1006.96 180 -1650.5
+            normal 0 -1 0
+            size 44 12
+            rotation 0
+            offset 0.5
+            sector 32
+            fixture texture "#00703"
+            fixturematerialresponse on
+            type "point"
+            color 0.88 0.94 1
+            intensity 0.34
+            radius 295
+            sectorresponse on
+            signal sector 32
+            responseinputmin 0.08
+            responseinputmax 0.94
+            responsemin 0.0
+            responsemax 1.0
+        }
+        surfacelight "EndOfShelving"
+        {
+            anchor surface
+            position -1141.17 180 -1792.02
+            normal 0 -1 0
+            size 44 12
+            rotation 0
+            offset 0.5
+            sector 59
+            fixture texture "#00703"
+            fixturematerialresponse on
+            type "point"
+            color 0.88 0.94 1
+            intensity 0.26
+            radius 250
+            sectorresponse on
+            signal sector 59
+            responseinputmin 0.08
+            responseinputmax 0.94
+            responsemin 0.0
+            responsemax 1.0
         }
     }
 
@@ -12857,6 +12945,28 @@ LIGHTOVR
             angularsize 0.03
             shadow on
         }
+        surfacelight "LowerAccess"
+        {
+            anchor surface
+            position 1032.29 -428 2850.28
+            normal 0 -1 0
+            size 10 20
+            rotation 20.56
+            offset 0.5
+            sector 330
+            fixture texture "#00707"
+            fixturematerialresponse on
+            type "point"
+            color 0.94 0.85 0.68
+            intensity 0.42
+            radius 274
+            sectorresponse on
+            signal sector 330
+            responseinputmin 0.08
+            responseinputmax 0.94
+            responsemin 0.0
+            responsemax 1.0
+        }
     }
 
     map "E4L6"
@@ -12869,6 +12979,50 @@ LIGHTOVR
             angularsize 0.03
             shadow on
         }
+        surfacelight "SortingCorner"
+        {
+            anchor surface
+            position 2923.11 160 -1951.19
+            normal 0 -1 0
+            size 32 10
+            rotation 90
+            offset 0.5
+            sector 78
+            fixture texture "#00708"
+            fixturematerialresponse on
+            type "point"
+            color 1 0.87 0.72
+            intensity 0.73
+            radius 392
+            sectorresponse on
+            signal sector 78
+            responseinputmin 0.08
+            responseinputmax 0.94
+            responsemin 0.0
+            responsemax 1.0
+        }
+        surfacelight "Barricade"
+        {
+            anchor surface
+            position 2628.03 64 -1078.84
+            normal 0 -1 0
+            size 32 10
+            rotation 45
+            offset 0.5
+            sector 331
+            fixture texture "#00708"
+            fixturematerialresponse on
+            type "point"
+            color 1 0.87 0.72
+            intensity 0.31
+            radius 300
+            sectorresponse on
+            signal sector 331
+            responseinputmin 0.08
+            responseinputmax 0.94
+            responsemin 0.0
+            responsemax 1.0
+        }
     }
 
     map "E4L7"
@@ -12880,6 +13034,72 @@ LIGHTOVR
             direction 0.3 0.85 -0.4
             angularsize 0.03
             shadow on
+        }
+        surfacelight "CanalDrain"
+        {
+            anchor surface
+            position 2674.51 -8 -1617.87
+            normal 0 1 0
+            size 10 24
+            rotation 90
+            offset 0.5
+            sector 11
+            fixture texture "#00707"
+            fixturematerialresponse on
+            type "point"
+            color 0.66 0.89 1
+            intensity 0.18
+            radius 213
+            sectorresponse on
+            signal sector 11
+            responseinputmin 0.08
+            responseinputmax 0.94
+            responsemin 0.0
+            responsemax 1.0
+        }
+        surfacelight "GateDrain"
+        {
+            anchor surface
+            position 3730.36 84 433.61
+            normal 0 1 0
+            size 16 30
+            rotation 0
+            offset 0.5
+            sector 252
+            fixture texture "#00707"
+            fixturematerialresponse on
+            type "point"
+            color 0.55 0.83 1
+            intensity 0.34
+            radius 340
+            sectorresponse on
+            signal sector 252
+            responseinputmin 0.08
+            responseinputmax 0.94
+            responsemin 0.0
+            responsemax 1.0
+        }
+        surfacelight "ChannelLamp"
+        {
+            anchor surface
+            position 2499.59 388 717.82
+            normal 0 -1 0
+            size 32 10
+            rotation 90
+            offset 0.5
+            sector 225
+            fixture texture "#00708"
+            fixturematerialresponse on
+            type "point"
+            color 1 0.87 0.72
+            intensity 0.86
+            radius 488
+            sectorresponse on
+            signal sector 225
+            responseinputmin 0.08
+            responseinputmax 0.94
+            responsemin 0.0
+            responsemax 1.0
         }
     }
 
@@ -12905,6 +13125,50 @@ LIGHTOVR
             angularsize 0.03
             shadow on
         }
+        surfacelight "HoldBulkhead"
+        {
+            anchor surface
+            position 3605 160 -2136.14
+            normal 0 -1 0
+            size 32 10
+            rotation 53.75
+            offset 0.5
+            sector 301
+            fixture texture "#00708"
+            fixturematerialresponse on
+            type "point"
+            color 1 0.87 0.72
+            intensity 0.88
+            radius 425
+            sectorresponse on
+            signal sector 301
+            responseinputmin 0.08
+            responseinputmax 0.94
+            responsemin 0.0
+            responsemax 1.0
+        }
+        surfacelight "LowerHatch"
+        {
+            anchor surface
+            position 986.57 640 -1820.5
+            normal 0 -1 0
+            size 10 20
+            rotation 0
+            offset 0.5
+            sector 612
+            fixture texture "#00707"
+            fixturematerialresponse on
+            type "point"
+            color 0.94 0.85 0.68
+            intensity 0.24
+            radius 223
+            sectorresponse on
+            signal sector 612
+            responseinputmin 0.08
+            responseinputmax 0.94
+            responsemin 0.0
+            responsemax 1.0
+        }
     }
 
     map "E4L10"
@@ -12916,6 +13180,28 @@ LIGHTOVR
             direction 0.3 0.85 -0.4
             angularsize 0.03
             shadow on
+        }
+        surfacelight "EquipmentAlcove"
+        {
+            anchor surface
+            position 35.93 128 -483.72
+            normal 0 -1 0
+            size 12 24
+            rotation 135
+            offset 0.5
+            sector 548
+            fixture texture "#00701"
+            fixturematerialresponse on
+            type "point"
+            color 0.84 0.93 1
+            intensity 0.37
+            radius 281
+            sectorresponse on
+            signal sector 548
+            responseinputmin 0.08
+            responseinputmax 0.94
+            responsemin 0.0
+            responsemax 1.0
         }
     }
 
@@ -12929,6 +13215,50 @@ LIGHTOVR
             angularsize 0.03
             shadow on
         }
+        surfacelight "ServiceStrip"
+        {
+            anchor surface
+            position -1110.54 48 -631.98
+            normal 0 -1 0
+            size 44 12
+            rotation 90
+            offset 0.5
+            sector 112
+            fixture texture "#00703"
+            fixturematerialresponse on
+            type "point"
+            color 0.88 0.94 1
+            intensity 0.39
+            radius 275
+            sectorresponse on
+            signal sector 112
+            responseinputmin 0.08
+            responseinputmax 0.94
+            responsemin 0.0
+            responsemax 1.0
+        }
+        surfacelight "FreightCrates"
+        {
+            anchor surface
+            position 773.9 48 -546.46
+            normal 0 -1 0
+            size 12 24
+            rotation 0
+            offset 0.5
+            sector 185
+            fixture texture "#00701"
+            fixturematerialresponse on
+            type "point"
+            color 0.84 0.93 1
+            intensity 0.21
+            radius 222
+            sectorresponse on
+            signal sector 185
+            responseinputmin 0.08
+            responseinputmax 0.94
+            responsemin 0.0
+            responsemax 1.0
+        }
     }
 
     map "E5L1"
@@ -12940,6 +13270,50 @@ LIGHTOVR
             direction 0.3 0.85 -0.4
             angularsize 0.03
             shadow on
+        }
+        surfacelight "DoorLintel"
+        {
+            anchor surface
+            position -1395.93 48 699.52
+            normal 0 -1 0
+            size 36 18
+            rotation 0
+            offset 0.5
+            sector 981
+            fixture texture "#00124"
+            fixturematerialresponse on
+            type "point"
+            color 1 0.93 0.82
+            intensity 0.16
+            radius 187
+            sectorresponse on
+            signal sector 981
+            responseinputmin 0.08
+            responseinputmax 0.94
+            responsemin 0.0
+            responsemax 1.0
+        }
+        surfacelight "HallReturn"
+        {
+            anchor surface
+            position -1721.29 96 977.03
+            normal 0 -1 0
+            size 44 12
+            rotation 0
+            offset 0.5
+            sector 598
+            fixture texture "#00703"
+            fixturematerialresponse on
+            type "point"
+            color 0.88 0.94 1
+            intensity 0.14
+            radius 216
+            sectorresponse on
+            signal sector 598
+            responseinputmin 0.08
+            responseinputmax 0.94
+            responsemin 0.0
+            responsemax 1.0
         }
     }
 
@@ -12953,6 +13327,94 @@ LIGHTOVR
             angularsize 0.03
             shadow on
         }
+        surfacelight "DoorRecess"
+        {
+            anchor surface
+            position 1072.92 -244 -250.23
+            normal 0 -1 0
+            size 32 10
+            rotation 0
+            offset 0.5
+            sector 1106
+            fixture texture "#00708"
+            fixturematerialresponse on
+            type "point"
+            color 1 0.87 0.72
+            intensity 0.3
+            radius 250
+            sectorresponse on
+            signal sector 1106
+            responseinputmin 0.08
+            responseinputmax 0.94
+            responsemin 0.0
+            responsemax 1.0
+        }
+        surfacelight "Checkout"
+        {
+            anchor surface
+            position -156.71 776 412.3
+            normal 0 -1 0
+            size 44 12
+            rotation 104.04
+            offset 0.5
+            sector 540
+            fixture texture "#00703"
+            fixturematerialresponse on
+            type "point"
+            color 0.88 0.94 1
+            intensity 0.28
+            radius 315
+            sectorresponse on
+            signal sector 540
+            responseinputmin 0.08
+            responseinputmax 0.94
+            responsemin 0.0
+            responsemax 1.0
+        }
+        surfacelight "CustomerService"
+        {
+            anchor surface
+            position -274.37 776 505.4
+            normal 0 -1 0
+            size 44 12
+            rotation 0
+            offset 0.5
+            sector 514
+            fixture texture "#00703"
+            fixturematerialresponse on
+            type "point"
+            color 0.88 0.94 1
+            intensity 0.21
+            radius 255
+            sectorresponse on
+            signal sector 514
+            responseinputmin 0.08
+            responseinputmax 0.94
+            responsemin 0.0
+            responsemax 1.0
+        }
+        surfacelight "ApartmentCorridor"
+        {
+            anchor surface
+            position -349.68 992 1358.06
+            normal 0 -1 0
+            size 36 18
+            rotation 90
+            offset 0.5
+            sector 479
+            fixture texture "#00124"
+            fixturematerialresponse on
+            type "point"
+            color 1 0.93 0.82
+            intensity 0.27
+            radius 230
+            sectorresponse on
+            signal sector 479
+            responseinputmin 0.08
+            responseinputmax 0.94
+            responsemin 0.0
+            responsemax 1.0
+        }
     }
 
     map "E5L3"
@@ -12964,6 +13426,28 @@ LIGHTOVR
             direction 0.3 0.85 -0.4
             angularsize 0.03
             shadow on
+        }
+        surfacelight "GalleryPassage"
+        {
+            anchor surface
+            position -2679.29 -80 1738.26
+            normal 0 -1 0
+            size 12 26
+            rotation 46.4
+            offset 0.5
+            sector 1832
+            fixture texture "#00707"
+            fixturematerialresponse on
+            type "point"
+            color 1 0.83 0.6
+            intensity 0.24
+            radius 223
+            sectorresponse on
+            signal sector 1832
+            responseinputmin 0.08
+            responseinputmax 0.94
+            responsemin 0.0
+            responsemax 1.0
         }
     }
 
@@ -12977,6 +13461,94 @@ LIGHTOVR
             angularsize 0.03
             shadow on
         }
+        surfacelight "FountainCanopy"
+        {
+            anchor surface
+            position 6116.3 -224 -4666.31
+            normal 0 -1 0
+            size 18 34
+            rotation 90
+            offset 0.5
+            sector 361
+            fixture texture "#00707"
+            fixturematerialresponse on
+            type "point"
+            color 1 0.855 0.64
+            intensity 0.48
+            radius 368
+            sectorresponse on
+            signal sector 361
+            responseinputmin 0.08
+            responseinputmax 0.94
+            responsemin 0.0
+            responsemax 1.0
+        }
+        surfacelight "CanalWalk"
+        {
+            anchor surface
+            position 5947.4 -256 -4585.41
+            normal 0 -1 0
+            size 12 26
+            rotation 90
+            offset 0.5
+            sector 1144
+            fixture texture "#00707"
+            fixturematerialresponse on
+            type "point"
+            color 1 0.83 0.6
+            intensity 0.42
+            radius 346
+            sectorresponse on
+            signal sector 1144
+            responseinputmin 0.08
+            responseinputmax 0.94
+            responsemin 0.0
+            responsemax 1.0
+        }
+        surfacelight "PillarCourt"
+        {
+            anchor surface
+            position 4555 32 -4161.89
+            normal 0 -1 0
+            size 18 34
+            rotation 90
+            offset 0.5
+            sector 377
+            fixture texture "#00707"
+            fixturematerialresponse on
+            type "point"
+            color 1 0.855 0.64
+            intensity 0.74
+            radius 440
+            sectorresponse on
+            signal sector 377
+            responseinputmin 0.08
+            responseinputmax 0.94
+            responsemin 0.0
+            responsemax 1.0
+        }
+        surfacelight "PillarHall"
+        {
+            anchor surface
+            position 4321.09 -64 -4042.33
+            normal 0 -1 0
+            size 18 34
+            rotation 0
+            offset 0.5
+            sector 145
+            fixture texture "#00707"
+            fixturematerialresponse on
+            type "point"
+            color 1 0.855 0.64
+            intensity 0.42
+            radius 406
+            sectorresponse on
+            signal sector 145
+            responseinputmin 0.08
+            responseinputmax 0.94
+            responsemin 0.0
+            responsemax 1.0
+        }
     }
 
     map "E5L5"
@@ -12988,6 +13560,72 @@ LIGHTOVR
             direction 0.3 0.85 -0.4
             angularsize 0.03
             shadow on
+        }
+        surfacelight "VineOpening"
+        {
+            anchor surface
+            position 939.62 -752 595.71
+            normal 0 -1 0
+            size 12 26
+            rotation 168.69
+            offset 0.5
+            sector 954
+            fixture texture "#00707"
+            fixturematerialresponse on
+            type "point"
+            color 1 0.83 0.6
+            intensity 0.8
+            radius 388
+            sectorresponse on
+            signal sector 954
+            responseinputmin 0.08
+            responseinputmax 0.94
+            responsemin 0.0
+            responsemax 1.0
+        }
+        surfacelight "BridgeUnderpass"
+        {
+            anchor surface
+            position 689.4 -756 238.32
+            normal 0 -1 0
+            size 12 26
+            rotation 26.57
+            offset 0.5
+            sector 892
+            fixture texture "#00707"
+            fixturematerialresponse on
+            type "point"
+            color 1 0.83 0.6
+            intensity 0.82
+            radius 455
+            sectorresponse on
+            signal sector 892
+            responseinputmin 0.08
+            responseinputmax 0.94
+            responsemin 0.0
+            responsemax 1.0
+        }
+        surfacelight "PitBend"
+        {
+            anchor surface
+            position 418.36 -748 2021.93
+            normal 0 -1 0
+            size 12 26
+            rotation 135
+            offset 0.5
+            sector 1170
+            fixture texture "#00707"
+            fixturematerialresponse on
+            type "point"
+            color 1 0.83 0.6
+            intensity 0.8
+            radius 437
+            sectorresponse on
+            signal sector 1170
+            responseinputmin 0.08
+            responseinputmax 0.94
+            responsemin 0.0
+            responsemax 1.0
         }
     }
 
@@ -13001,6 +13639,50 @@ LIGHTOVR
             angularsize 0.03
             shadow on
         }
+        surfacelight "BrickVault"
+        {
+            anchor surface
+            position 256 168 -6322.56
+            normal 0 -1 0
+            size 12 26
+            rotation 0
+            offset 0.5
+            sector 585
+            fixture texture "#00707"
+            fixturematerialresponse on
+            type "point"
+            color 1 0.83 0.6
+            intensity 0.28
+            radius 208
+            sectorresponse on
+            signal sector 585
+            responseinputmin 0.08
+            responseinputmax 0.94
+            responsemin 0.0
+            responsemax 1.0
+        }
+        surfacelight "BrickArch"
+        {
+            anchor surface
+            position 128 168 -7245.44
+            normal 0 -1 0
+            size 12 26
+            rotation 0
+            offset 0.5
+            sector 870
+            fixture texture "#00707"
+            fixturematerialresponse on
+            type "point"
+            color 1 0.83 0.6
+            intensity 0.24
+            radius 207
+            sectorresponse on
+            signal sector 870
+            responseinputmin 0.08
+            responseinputmax 0.94
+            responsemin 0.0
+            responsemax 1.0
+        }
     }
 
     map "E5L7"
@@ -13013,6 +13695,50 @@ LIGHTOVR
             angularsize 0.03
             shadow on
         }
+        surfacelight "FreightPassage"
+        {
+            anchor surface
+            position -1094.74 -252 -1519.56
+            normal 0 -1 0
+            size 44 12
+            rotation 90
+            offset 0.5
+            sector 232
+            fixture texture "#00703"
+            fixturematerialresponse on
+            type "point"
+            color 0.88 0.94 1
+            intensity 0.32
+            radius 305
+            sectorresponse on
+            signal sector 232
+            responseinputmin 0.08
+            responseinputmax 0.94
+            responsemin 0.0
+            responsemax 1.0
+        }
+        surfacelight "StorageBay"
+        {
+            anchor surface
+            position -1128.6 -252 -1676.74
+            normal 0 -1 0
+            size 44 12
+            rotation 0
+            offset 0.5
+            sector 235
+            fixture texture "#00703"
+            fixturematerialresponse on
+            type "point"
+            color 0.88 0.94 1
+            intensity 0.39
+            radius 334
+            sectorresponse on
+            signal sector 235
+            responseinputmin 0.08
+            responseinputmax 0.94
+            responsemin 0.0
+            responsemax 1.0
+        }
     }
 
     map "E5L8"
@@ -13024,6 +13750,446 @@ LIGHTOVR
             direction 0.3 0.85 -0.4
             angularsize 0.03
             shadow on
+        }
+        surfacelight "RubbleArch"
+        {
+            anchor surface
+            position 2583.22 -462 -86.51
+            normal 0 -1 0
+            size 18 34
+            rotation 45
+            offset 0.5
+            sector 750
+            fixture texture "#00707"
+            fixturematerialresponse on
+            type "point"
+            color 1 0.855 0.64
+            intensity 0.75
+            radius 426
+            sectorresponse on
+            signal sector 750
+            responseinputmin 0.08
+            responseinputmax 0.94
+            responsemin 0.0
+            responsemax 1.0
+        }
+        surfacelight "BrokenColumn"
+        {
+            anchor surface
+            position 3046.37 -542 151.11
+            normal 0 -1 0
+            size 18 34
+            rotation 0
+            offset 0.5
+            sector 377
+            fixture texture "#00707"
+            fixturematerialresponse on
+            type "point"
+            color 1 0.855 0.64
+            intensity 0.33
+            radius 304
+            sectorresponse on
+            signal sector 377
+            responseinputmin 0.08
+            responseinputmax 0.94
+            responsemin 0.0
+            responsemax 1.0
+        }
+        surfacelight "SouthPassage"
+        {
+            anchor surface
+            position 2765.11 -462 114.68
+            normal 0 -1 0
+            size 12 26
+            rotation 0
+            offset 0.5
+            sector 750
+            fixture texture "#00707"
+            fixturematerialresponse on
+            type "point"
+            color 1 0.83 0.6
+            intensity 0.74
+            radius 415
+            sectorresponse on
+            signal sector 750
+            responseinputmin 0.08
+            responseinputmax 0.94
+            responsemin 0.0
+            responsemax 1.0
+        }
+        surfacelight "WellPassage"
+        {
+            anchor surface
+            position 2661.88 -462 1395.91
+            normal 0 -1 0
+            size 12 26
+            rotation 128.66
+            offset 0.5
+            sector 698
+            fixture texture "#00707"
+            fixturematerialresponse on
+            type "point"
+            color 1 0.83 0.6
+            intensity 0.54
+            radius 345
+            sectorresponse on
+            signal sector 698
+            responseinputmin 0.08
+            responseinputmax 0.94
+            responsemin 0.0
+            responsemax 1.0
+        }
+        surfacelight "VineLintel"
+        {
+            anchor surface
+            position 2641.11 -494 821.89
+            normal 0 -1 0
+            size 12 26
+            rotation 90
+            offset 0.5
+            sector 231
+            fixture texture "#00707"
+            fixturematerialresponse on
+            type "point"
+            color 1 0.83 0.6
+            intensity 0.35
+            radius 290
+            sectorresponse on
+            signal sector 231
+            responseinputmin 0.08
+            responseinputmax 0.94
+            responsemin 0.0
+            responsemax 1.0
+        }
+        surfacelight "GallerySouth"
+        {
+            anchor surface
+            position 2858.17 -462 527.77
+            normal 0 -1 0
+            size 18 34
+            rotation 150
+            offset 0.5
+            sector 751
+            fixture texture "#00707"
+            fixturematerialresponse on
+            type "point"
+            color 1 0.855 0.64
+            intensity 0.65
+            radius 407
+            sectorresponse on
+            signal sector 751
+            responseinputmin 0.08
+            responseinputmax 0.94
+            responsemin 0.0
+            responsemax 1.0
+        }
+        surfacelight "FountainWalk"
+        {
+            anchor surface
+            position 3472.64 -400 672.22
+            normal 0 -1 0
+            size 18 34
+            rotation 90
+            offset 0.5
+            sector 398
+            fixture texture "#00707"
+            fixturematerialresponse on
+            type "point"
+            color 1 0.855 0.64
+            intensity 0.93
+            radius 454
+            sectorresponse on
+            signal sector 398
+            responseinputmin 0.08
+            responseinputmax 0.94
+            responsemin 0.0
+            responsemax 1.0
+        }
+        surfacelight "EastDrain"
+        {
+            anchor surface
+            position 904.59 -734 161.89
+            normal 0 1 0
+            size 10 24
+            rotation 90
+            offset 0.5
+            sector 43
+            fixture texture "#00707"
+            fixturematerialresponse on
+            type "point"
+            color 0.66 0.89 1
+            intensity 0.31
+            radius 284
+            sectorresponse on
+            signal sector 43
+            responseinputmin 0.08
+            responseinputmax 0.94
+            responsemin 0.0
+            responsemax 1.0
+        }
+        surfacelight "ShaftGrate"
+        {
+            anchor surface
+            position 1660.84 -734 774.43
+            normal 0 1 0
+            size 16 30
+            rotation 90
+            offset 0.5
+            sector 802
+            fixture texture "#00707"
+            fixturematerialresponse on
+            type "point"
+            color 0.55 0.83 1
+            intensity 0.63
+            radius 327
+            sectorresponse on
+            signal sector 802
+            responseinputmin 0.08
+            responseinputmax 0.94
+            responsemin 0.0
+            responsemax 1.0
+        }
+        surfacelight "TunnelDrain"
+        {
+            anchor surface
+            position 1632.7 -730 245.49
+            normal 0 1 0
+            size 10 24
+            rotation 0
+            offset 0.5
+            sector 757
+            fixture texture "#00707"
+            fixturematerialresponse on
+            type "point"
+            color 0.66 0.89 1
+            intensity 0.35
+            radius 315
+            sectorresponse on
+            signal sector 757
+            responseinputmin 0.08
+            responseinputmax 0.94
+            responsemin 0.0
+            responsemax 1.0
+        }
+        surfacelight "StonePassage"
+        {
+            anchor surface
+            position 920.14 -702 878.91
+            normal 0 1 0
+            size 16 30
+            rotation 153.43
+            offset 0.5
+            sector 668
+            fixture texture "#00707"
+            fixturematerialresponse on
+            type "point"
+            color 0.55 0.83 1
+            intensity 0.52
+            radius 351
+            sectorresponse on
+            signal sector 668
+            responseinputmin 0.08
+            responseinputmax 0.94
+            responsemin 0.0
+            responsemax 1.0
+        }
+        surfacelight "GrateAtBend"
+        {
+            anchor surface
+            position 1415.02 -694 1202.9
+            normal 0 1 0
+            size 10 24
+            rotation 90
+            offset 0.5
+            sector 704
+            fixture texture "#00707"
+            fixturematerialresponse on
+            type "point"
+            color 0.66 0.89 1
+            intensity 0.3
+            radius 268
+            sectorresponse on
+            signal sector 704
+            responseinputmin 0.08
+            responseinputmax 0.94
+            responsemin 0.0
+            responsemax 1.0
+        }
+        surfacelight "FloodedArch"
+        {
+            anchor surface
+            position 1157.37 -684 -327.55
+            normal 0 1 0
+            size 16 30
+            rotation 0
+            offset 0.5
+            sector 472
+            fixture texture "#00707"
+            fixturematerialresponse on
+            type "point"
+            color 0.55 0.83 1
+            intensity 0.2
+            radius 290
+            sectorresponse on
+            signal sector 472
+            responseinputmin 0.08
+            responseinputmax 0.94
+            responsemin 0.0
+            responsemax 1.0
+        }
+        surfacelight "PillarGrate"
+        {
+            anchor surface
+            position 896.69 -666 -434.8
+            normal 0 1 0
+            size 16 30
+            rotation 157.38
+            offset 0.5
+            sector 178
+            fixture texture "#00707"
+            fixturematerialresponse on
+            type "point"
+            color 0.55 0.83 1
+            intensity 0.36
+            radius 346
+            sectorresponse on
+            signal sector 178
+            responseinputmin 0.08
+            responseinputmax 0.94
+            responsemin 0.0
+            responsemax 1.0
+        }
+        surfacelight "ColumnWalk"
+        {
+            anchor surface
+            position 2637.02 -396 -356.18
+            normal 0 -1 0
+            size 18 34
+            rotation 0
+            offset 0.5
+            sector 611
+            fixture texture "#00707"
+            fixturematerialresponse on
+            type "point"
+            color 1 0.855 0.64
+            intensity 0.48
+            radius 353
+            sectorresponse on
+            signal sector 611
+            responseinputmin 0.08
+            responseinputmax 0.94
+            responsemin 0.0
+            responsemax 1.0
+        }
+        surfacelight "WesternArch"
+        {
+            anchor surface
+            position 3040.7 -396 693.23
+            normal 0 -1 0
+            size 18 34
+            rotation 90
+            offset 0.5
+            sector 390
+            fixture texture "#00707"
+            fixturematerialresponse on
+            type "point"
+            color 1 0.855 0.64
+            intensity 0.74
+            radius 386
+            sectorresponse on
+            signal sector 390
+            responseinputmin 0.08
+            responseinputmax 0.94
+            responsemin 0.0
+            responsemax 1.0
+        }
+        surfacelight "PoolGrille"
+        {
+            anchor surface
+            position 3390.99 -400 392.09
+            normal 0 -1 0
+            size 18 34
+            rotation 56.31
+            offset 0.5
+            sector 804
+            fixture texture "#00707"
+            fixturematerialresponse on
+            type "point"
+            color 1 0.855 0.64
+            intensity 0.64
+            radius 408
+            sectorresponse on
+            signal sector 804
+            responseinputmin 0.08
+            responseinputmax 0.94
+            responsemin 0.0
+            responsemax 1.0
+        }
+        surfacelight "PipeMouth"
+        {
+            anchor surface
+            position 1140.73 -730 199.94
+            normal 0 1 0
+            size 10 24
+            rotation 90
+            offset 0.5
+            sector 45
+            fixture texture "#00707"
+            fixturematerialresponse on
+            type "point"
+            color 0.66 0.89 1
+            intensity 0.33
+            radius 250
+            sectorresponse on
+            signal sector 45
+            responseinputmin 0.08
+            responseinputmax 0.94
+            responsemin 0.0
+            responsemax 1.0
+        }
+        surfacelight "InspectionPort"
+        {
+            anchor surface
+            position 1605.26 -734 907.52
+            normal 0 1 0
+            size 10 24
+            rotation 0
+            offset 0.5
+            sector 65
+            fixture texture "#00707"
+            fixturematerialresponse on
+            type "point"
+            color 0.66 0.89 1
+            intensity 0.39
+            radius 258
+            sectorresponse on
+            signal sector 65
+            responseinputmin 0.08
+            responseinputmax 0.94
+            responsemin 0.0
+            responsemax 1.0
+        }
+        surfacelight "ChannelBend"
+        {
+            anchor surface
+            position 1011.48 -702 771.13
+            normal 0 1 0
+            size 10 24
+            rotation 177.4
+            offset 0.5
+            sector 668
+            fixture texture "#00707"
+            fixturematerialresponse on
+            type "point"
+            color 0.66 0.89 1
+            intensity 0.27
+            radius 264
+            sectorresponse on
+            signal sector 668
+            responseinputmin 0.08
+            responseinputmax 0.94
+            responsemin 0.0
+            responsemax 1.0
         }
     }
 }
