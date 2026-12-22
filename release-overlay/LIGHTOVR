@@ -12831,6 +12831,270 @@ LIGHTOVR
             responsemin 0.0
             responsemax 1.0
         }
+        surfacelight "WestOffice"
+        {
+            anchor surface
+            position -1488 -920 -2652
+            normal 0 -1 0
+            size 36 18
+            rotation 0
+            offset 0.5
+            sector 512
+            fixture texture "#00124"
+            fixturematerialresponse on
+            type "point"
+            color 1 0.93 0.82
+            intensity 0.33
+            radius 232
+            sectorresponse on
+            signal sector 512
+            responseinputmin 0.08
+            responseinputmax 0.94
+            responsemin 0.0
+            responsemax 1.0
+        }
+        surfacelight "EastOffice"
+        {
+            anchor surface
+            position -1120 -920 -2652
+            normal 0 -1 0
+            size 36 18
+            rotation 0
+            offset 0.5
+            sector 304
+            fixture texture "#00124"
+            fixturematerialresponse on
+            type "point"
+            color 1 0.93 0.82
+            intensity 0.33
+            radius 232
+            sectorresponse on
+            signal sector 304
+            responseinputmin 0.08
+            responseinputmax 0.94
+            responsemin 0.0
+            responsemax 1.0
+        }
+        surfacelight "SecurityCheckpoint"
+        {
+            anchor surface
+            position -1304 -8 -1776
+            normal 0 -1 0
+            size 36 18
+            rotation 90
+            offset 0.5
+            sector 352
+            fixture texture "#00124"
+            fixturematerialresponse on
+            type "point"
+            color 1 0.93 0.82
+            intensity 0.54
+            radius 310
+            sectorresponse on
+            signal sector 352
+            responseinputmin 0.08
+            responseinputmax 0.94
+            responsemin 0.0
+            responsemax 1.0
+        }
+        surfacelight "PanelRoom"
+        {
+            anchor surface
+            position -1472 -56 -1792
+            normal 0 -1 0
+            size 36 18
+            rotation 90
+            offset 0.5
+            sector 173
+            fixture texture "#00124"
+            fixturematerialresponse on
+            type "point"
+            color 1 0.93 0.82
+            intensity 0.32
+            radius 218
+            sectorresponse on
+            signal sector 173
+            responseinputmin 0.08
+            responseinputmax 0.94
+            responsemin 0.0
+            responsemax 1.0
+        }
+        surfacelight "SecurityDoors"
+        {
+            anchor surface
+            position -1304 -52 -1968
+            normal 0 -1 0
+            size 36 18
+            rotation 90
+            offset 0.5
+            sector 322
+            fixture texture "#00124"
+            fixturematerialresponse on
+            type "point"
+            color 1 0.93 0.82
+            intensity 0.36
+            radius 244
+            sectorresponse on
+            signal sector 322
+            responseinputmin 0.08
+            responseinputmax 0.94
+            responsemin 0.0
+            responsemax 1.0
+        }
+        surfacelight "DoubleDoors"
+        {
+            anchor surface
+            position -1304 -52 -2192
+            normal 0 -1 0
+            size 36 18
+            rotation 90
+            offset 0.5
+            sector 337
+            fixture texture "#00124"
+            fixturematerialresponse on
+            type "point"
+            color 1 0.93 0.82
+            intensity 0.36
+            radius 244
+            sectorresponse on
+            signal sector 337
+            responseinputmin 0.08
+            responseinputmax 0.94
+            responsemin 0.0
+            responsemax 1.0
+        }
+        surfacelight "PhoneLanding"
+        {
+            anchor surface
+            position -1304 -52 -2440
+            normal 0 -1 0
+            size 36 18
+            rotation 90
+            offset 0.5
+            sector 331
+            fixture texture "#00124"
+            fixturematerialresponse on
+            type "point"
+            color 1 0.93 0.82
+            intensity 0.32
+            radius 228
+            sectorresponse on
+            signal sector 331
+            responseinputmin 0.08
+            responseinputmax 0.94
+            responsemin 0.0
+            responsemax 1.0
+        }
+        surfacelight "ServiceJunction"
+        {
+            anchor surface
+            position -376 116 -2104
+            normal 0 -1 0
+            size 18 34
+            rotation 0
+            offset 0.5
+            sector 89
+            fixture texture "#00707"
+            fixturematerialresponse on
+            type "point"
+            color 1 0.855 0.64
+            intensity 0.3
+            radius 295
+            sectorresponse on
+            signal sector 89
+            responseinputmin 0.08
+            responseinputmax 0.94
+            responsemin 0.0
+            responsemax 1.0
+        }
+        surfacelight "LobbyWest"
+        {
+            anchor surface
+            position -80 136 -1664
+            normal 0 -1 0
+            size 44 12
+            rotation 0
+            offset 0.5
+            sector 485
+            fixture texture "#00703"
+            fixturematerialresponse on
+            type "point"
+            color 0.88 0.94 1
+            intensity 0.35
+            radius 298
+            sectorresponse on
+            signal sector 485
+            responseinputmin 0.08
+            responseinputmax 0.94
+            responsemin 0.0
+            responsemax 1.0
+        }
+        surfacelight "LobbyEast"
+        {
+            anchor surface
+            position 144 136 -1664
+            normal 0 -1 0
+            size 44 12
+            rotation 0
+            offset 0.5
+            sector 481
+            fixture texture "#00703"
+            fixturematerialresponse on
+            type "point"
+            color 0.88 0.94 1
+            intensity 0.35
+            radius 298
+            sectorresponse on
+            signal sector 481
+            responseinputmin 0.08
+            responseinputmax 0.94
+            responsemin 0.0
+            responsemax 1.0
+        }
+        surfacelight "VaultPassage"
+        {
+            anchor surface
+            position 720 88 -1888
+            normal 0 -1 0
+            size 12 24
+            rotation 0
+            offset 0.5
+            sector 374
+            fixture texture "#00701"
+            fixturematerialresponse on
+            type "point"
+            color 0.84 0.93 1
+            intensity 0.17
+            radius 195
+            sectorresponse on
+            signal sector 374
+            responseinputmin 0.08
+            responseinputmax 0.94
+            responsemin 0.0
+            responsemax 1.0
+        }
+        surfacelight "CommandReturn"
+        {
+            anchor surface
+            position -136 148 -2288
+            normal 0 -1 0
+            size 12 24
+            rotation 90
+            offset 0.5
+            sector 495
+            fixture texture "#00701"
+            fixturematerialresponse on
+            type "point"
+            color 0.84 0.93 1
+            intensity 0.18
+            radius 224
+            sectorresponse on
+            signal sector 495
+            responseinputmin 0.08
+            responseinputmax 0.94
+            responsemin 0.0
+            responsemax 1.0
+        }
     }
 
     map "E4L2"
